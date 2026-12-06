@@ -87,7 +87,7 @@ object Fixtures {
     private fun sevenZ(f: File, entries: Map<String, ByteArray>): File {
         SevenZOutputFile(f).use { s ->
             for ((name, bytes) in entries) {
-                val tmp = File.createTempFile("e", ".png").apply { writeBytes(bytes) }
+                val tmp = File.createTempFile("entry", ".png", f.parentFile).apply { writeBytes(bytes) }
                 s.putArchiveEntry(s.createArchiveEntry(tmp, name)); s.write(bytes); s.closeArchiveEntry()
                 tmp.delete()
             }

@@ -120,7 +120,7 @@ class Importer(
     /** Returns the id of the book (new, or the one already in the library), or null when it failed. */
     private suspend fun importOne(name: String, folder: Long?, open: () -> InputStream?): Long? {
         _state.update { it.copy(current = name) }
-        val tmp = File.createTempFile("in", ".tmp", storage.scratch)
+        val tmp = File.createTempFile("import", ".tmp", storage.scratch)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val input = open() ?: error("cannot read")
@@ -138,7 +138,7 @@ class Importer(
             // a zip holding one book (".fb2.zip"): take the book out
             if (name.endsWith(".zip", true)) {
                 Conversions.singleBookInZip(tmp, BookFormat.allExtensions - setOf("jpg", "jpeg", "png", "gif", "webp", "bmp"))?.let { entry ->
-                    val inner = File.createTempFile("in", ".tmp", storage.scratch)
+                    val inner = File.createTempFile("import", ".tmp", storage.scratch)
                     Conversions.extract(tmp, entry, inner)
                     src = inner; fileName = entry.substringAfterLast('/')
                 }
