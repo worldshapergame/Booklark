@@ -89,7 +89,8 @@ jobs:
           disk-size: 3000M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          # artifacts can't always be fetched, so failures are also printed to the log
+          script: gradle --no-daemon :app:connectedDebugAndroidTest || { find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; ; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
