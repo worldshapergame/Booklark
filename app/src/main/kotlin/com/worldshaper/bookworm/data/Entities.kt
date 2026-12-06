@@ -1,0 +1,102 @@
+package com.worldshaper.bookworm.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** A folder of the library. Folders nest without limit; a null parent is the top level. */
+@Entity(
+    tableName = "folders",
+    indices = [Index("parentId")],
+    foreignKeys = [ForeignKey(entity = FolderEntity::class, parentColumns = ["id"], childColumns = ["parentId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val parentId: Long?,
+    val name: String,
+    val created: Long = System.currentTimeMillis(),
+)
+
+/** Reading state of a book. */
+object BookStatus {
+    const val NEW = 0
+    const val READING = 1
+    const val FINISHED = 2
+}
+
+/** What a book shows as its cover in the library. */
+enum class CoverMode {
+    /** The book's first page (for EPUBs, the cover image the book declares, which is its first page). */
+    FIRST_PAGE,
+    /** A page picked by the reader ([BookEntity.coverPage]). */
+    CHOSEN_PAGE,
+    /** A generated binding with the title and author stamped on it. */
+    TITLE,
+}
+
+/** One book of the library and everything the app remembers about it. */
+@Entity(
+    tableName = "books",
+    indices = [Index("folderId"), Index(value = ["contentHash"], unique = true), Index("lastOpened")],
+    foreignKeys = [ForeignKey(entity = FolderEntity::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.SET_NULL)],
+)
+data class BookEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long?,
+    val title: String,
+    val author: String? = null,
+    val series: String? = null,
+    val seriesIndex: Float? = null,
+    val language: String? = null,
+    /** [com.worldshaper.bookworm.core.format.BookFormat] name of the original file. */
+    val format: String,
+    /** The original file in managed storage (under files/books). */
+    val fileName: String,
+    /** What MuPDF opens: the original, or a converted copy (CBR to CBZ, DjVu to PDF...). */
+    val openName: String,
+    val originalName: String,
+    val size: Long,
+    /** SHA-256 of the file: the same book imported twice is recognised. */
+    val contentHash: String,
+    val pageCount: Int = 0,
+    /** Image of the first page under files/covers, or null when there is none (a generated cover is shown). */
+    val coverFile: String? = null,
+    /** How the cover is chosen; null follows the library-wide default. */
+    val coverMode: CoverMode? = null,
+    /** The page shown when [coverMode] is [CoverMode.CHOSEN_PAGE], and its image under files/covers. */
+    @ColumnInfo(defaultValue = "0") val coverPage: Int = 0,
+    val pageCoverFile: String? = null,
+    val added: Long = System.currentTimeMillis(),
+    val lastOpened: Long? = null,
+    /** 0..1 through the book. */
+    val progress: Float = 0f,
+    /** The page last on screen, as a [com.worldshaper.bookworm.core.reading.ReadingPosition]. */
+    val position: String? = null,
+    /** The progress ribbon, if placed: the book opens here instead (see [com.worldshaper.bookworm.core.reading.Ribbon]). */
+    val ribbon: String? = null,
+    /** Whether the ribbon moves along as you read on from it. */
+    @ColumnInfo(defaultValue = "1") val ribbonFollows: Boolean = true,
+    val status: Int = BookStatus.NEW,
+    val favorite: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val borrowed: Boolean = false,
+    val loanUntil: Long? = null,
+)
+
+/** A bookmark with a name of the reader's choosing. */
+@Entity(
+    tableName = "bookmarks",
+    indices = [Index("bookId")],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+)
+data class BookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
+    val name: String,
+    /** A [com.worldshaper.bookworm.core.reading.ReadingPosition]. */
+    val position: String,
+    /** 0..1 through the book when it was made, for ordering. */
+    val progress: Float,
+    val created: Long = System.currentTimeMillis(),
+)

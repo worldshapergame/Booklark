@@ -1,0 +1,456 @@
+package com.worldshaper.bookworm.ui.library
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DriveFolderUpload
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.HeartBroken
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.worldshaper.bookworm.AppGraph
+import com.worldshaper.bookworm.data.BookStatus
+import com.worldshaper.bookworm.data.CoverMode
+import com.worldshaper.bookworm.data.ImportState
+import com.worldshaper.bookworm.data.LibrarySort
+import com.worldshaper.bookworm.data.LibraryView
+import com.worldshaper.bookworm.data.ShelfWood
+import com.worldshaper.bookworm.data.ThemeMode
+import com.worldshaper.bookworm.data.FolderEntity
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.roundToInt
+
+private sealed interface LibDialog {
+    data object NewFolder : LibDialog
+    data class Rename(val id: Long, val name: String) : LibDialog
+    data object Delete : LibDialog
+    data object Move : LibDialog
+    data object Cover : LibDialog
+}
+
+private val ShelfBar = Color(0xFF1A120C)
+private val ShelfInk = Color(0xFFF1E6CC)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Unit) {
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val imports by graph.importer.state.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    val drag = remember { DragDropState() }
+    val scope = rememberCoroutineScope()
+    var dialog by remember { mutableStateOf<LibDialog?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val coversDir = graph.storage.covers
+    val shelf = ui.settings.libraryView == LibraryView.SHELF && !searching
+    val coverWidth = (92 * ui.settings.coverScale / 100).dp
+
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { graph.importer.importUris(it, ui.folder) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let { u -> graph.importer.importTree(u, ui.folder) } }
+
+    LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
+
+    BackHandler(enabled = ui.selection.isNotEmpty() || searching || ui.folder != null) {
+        when {
+            ui.selection.isNotEmpty() -> model.clearSelection()
+            searching -> { searching = false; model.setQuery("") }
+            else -> model.up()
+        }
+    }
+
+    fun selectedFolders() = ui.selection.filterIsInstance<ItemKey.FolderKey>().map { it.id }.toSet()
+
+    val slot: ItemSlot = { item, mod ->
+        val folderId = (item as? ShelfItem.Folder)?.folder?.id
+        if (folderId != null) DisposableEffect(folderId) { onDispose { drag.targets.remove(DropTarget(folderId)) } }
+        ShelfThing(
+            item, coversDir, selected = item.key in ui.selection,
+            hover = folderId != null && drag.hover == DropTarget(folderId),
+            modifier = mod
+                .then(if (folderId != null) Modifier.dropTarget(drag, DropTarget(folderId)) else Modifier)
+                .graphicsLayer { alpha = if (drag.dragging.any { it.key == item.key }) 0.35f else 1f }
+                .shelfGestures(
+                    drag, item.key,
+                    onTap = {
+                        if (ui.selection.isNotEmpty()) model.toggle(item.key)
+                        else when (item) {
+                            is ShelfItem.Folder -> model.open(item.folder.id)
+                            is ShelfItem.Book -> onOpenBook(item.book.id)
+                        }
+                    },
+                    onLongPress = { model.select(item.key) },
+                    items = { if (item.key in ui.selection) ui.items.filter { it.key in ui.selection } else listOf(item) },
+                    forbidden = {
+                        val carried = if (item.key in ui.selection) selectedFolders() else setOfNotNull(folderId)
+                        carried.flatMap { ui.library.tree.subtree(it) }.toSet()
+                    },
+                    onDrop = { carried, target -> model.move(carried.map { it.key }, target.folder) },
+                ),
+        )
+    }
+
+    val header: @Composable () -> Unit = {
+        Column {
+            // never zero-height: the list anchors on its first item, so a growing header stays in view
+            Spacer(Modifier.height(1.dp))
+            ContinueReading(ui.reading, coversDir, { onOpenBook(it.id) }, onShelf = shelf)
+            if (ui.loaded && ui.items.isEmpty() && ui.query.isBlank()) EmptyShelf(shelf, ui.folder == null, { pickFiles.launch(arrayOf("*/*")) }, { pickFolder.launch(null) })
+            if (ui.query.isNotBlank() && ui.items.isEmpty()) Text("No books match “${ui.query}”", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    CompositionLocalProvider(LocalDefaultCover provides ui.settings.defaultCover) { Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                if (ui.selection.isNotEmpty()) SelectionBar(
+                    count = ui.selection.size,
+                    oneFolder = ui.selection.singleOrNull() as? ItemKey.FolderKey,
+                    onClose = model::clearSelection, onAll = model::selectAll,
+                    onMove = { dialog = LibDialog.Move }, onDelete = { dialog = LibDialog.Delete },
+                    hasBooks = ui.selection.any { it is ItemKey.BookKey },
+                    onFavorite = { model.setFavorite(ui.selection, it) },
+                    onStatus = { model.setStatus(ui.selection, it) },
+                    onCover = { dialog = LibDialog.Cover },
+                    onRename = { k -> ui.library.tree[k.id]?.let { dialog = LibDialog.Rename(it.id, it.name) } },
+                ) else LibraryBar(
+                    title = ui.path.lastOrNull()?.name ?: "Bookworm",
+                    inFolder = ui.folder != null, shelf = shelf, searching = searching, query = ui.query,
+                    view = ui.settings.libraryView, sort = ui.settings.librarySort, defaultCover = ui.settings.defaultCover,
+                    onBack = { model.up() },
+                    onSearch = { searching = it; if (!it) model.setQuery("") }, onQuery = model::setQuery,
+                    onView = { v -> scope.launch { graph.settings.setView(v) } },
+                    onSort = { s -> scope.launch { graph.settings.setSort(s) } },
+                    onWood = { w -> scope.launch { graph.settings.setWood(w) } },
+                    onTheme = { t -> scope.launch { graph.settings.setTheme(t) } },
+                    onCoverScale = { c -> scope.launch { graph.settings.setCoverScale(c) } },
+                    onDefaultCover = { c -> scope.launch { graph.settings.setDefaultCover(c) } },
+                )
+            },
+            floatingActionButton = {
+                if (ui.selection.isEmpty() && !searching) AddButton(
+                    onFiles = { pickFiles.launch(arrayOf("*/*")) },
+                    onFolder = { pickFolder.launch(null) },
+                    onNewFolder = { dialog = LibDialog.NewFolder },
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+            containerColor = if (shelf) ShelfBar else MaterialTheme.colorScheme.background,
+        ) { pad ->
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                if (!searching) Breadcrumbs(ui.path, drag, shelf, model::open)
+                ImportBanner(imports, shelf, graph.importer::clearFinished)
+                when {
+                    searching -> ListView(ui.items, header, slot)
+                    ui.settings.libraryView == LibraryView.SHELF -> ShelfView(ui.items, ui.settings.shelfWood, coverWidth, header, slot)
+                    ui.settings.libraryView == LibraryView.GRID -> GridView(ui.items, coverWidth, header, slot)
+                    else -> ListView(ui.items, header, slot)
+                }
+            }
+        }
+        DragPreview(drag, coversDir)
+    } }
+
+    when (val d = dialog) {
+        LibDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }) { model.newFolder(it); dialog = null }
+        is LibDialog.Rename -> NameDialog("Rename folder", d.name, "Rename", { dialog = null }) { model.renameFolder(d.id, it); dialog = null; model.clearSelection() }
+        LibDialog.Delete -> DeleteDialog(
+            ui.selection.count { it is ItemKey.BookKey }, ui.selection.count { it is ItemKey.FolderKey }, { dialog = null },
+        ) { withBooks -> model.delete(ui.selection, withBooks); dialog = null }
+        LibDialog.Move -> MoveDialog(ui.library, selectedFolders(), { dialog = null }) { target -> model.move(ui.selection, target); dialog = null }
+        LibDialog.Cover -> CoverDialog(
+            ui.items.filterIsInstance<ShelfItem.Book>().map { it.book }.filter { ItemKey.BookKey(it.id) in ui.selection },
+            graph.storage, ui.settings.defaultCover, { dialog = null },
+            onMode = { mode -> model.setCoverMode(ui.selection, mode); dialog = null },
+            onPage = { id, page -> model.usePageAsCover(id, page); dialog = null },
+        )
+        null -> {}
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryBar(
+    title: String, inFolder: Boolean, shelf: Boolean, searching: Boolean, query: String,
+    view: LibraryView, sort: LibrarySort, defaultCover: CoverMode,
+    onBack: () -> Unit, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
+    onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
+    onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
+) {
+    var sortMenu by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    val colors = if (shelf) TopAppBarDefaults.topAppBarColors(containerColor = ShelfBar, titleContentColor = ShelfInk,
+        navigationIconContentColor = ShelfInk, actionIconContentColor = ShelfInk) else TopAppBarDefaults.topAppBarColors()
+    TopAppBar(
+        colors = colors,
+        navigationIcon = {
+            when {
+                searching -> IconButton({ onSearch(false) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
+                inFolder -> IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
+                else -> Icon(Icons.Outlined.LocalLibrary, null, Modifier.padding(horizontal = 12.dp))
+            }
+        },
+        title = {
+            if (searching) TextField(
+                query, onQuery, placeholder = { Text("Title, author or series") }, singleLine = true,
+                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth(),
+            ) else Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        actions = {
+            if (!searching) {
+                IconButton({ onSearch(true) }) { Icon(Icons.Default.Search, "Search") }
+                val next = LibraryView.entries[(view.ordinal + 1) % LibraryView.entries.size]
+                IconButton({ onView(next) }) {
+                    Icon(when (next) { LibraryView.SHELF -> Icons.Default.TableRows; LibraryView.GRID -> Icons.Default.GridView; LibraryView.LIST -> Icons.AutoMirrored.Filled.ViewList }, "Show as ${next.name.lowercase()}")
+                }
+                Box {
+                    IconButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
+                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                        for (s in LibrarySort.entries) DropdownMenuItem(
+                            text = { Text((if (s == sort) "✓ " else "    ") + when (s) {
+                                LibrarySort.RECENT -> "Recently read"; LibrarySort.TITLE -> "Title"; LibrarySort.AUTHOR -> "Author and series"
+                                LibrarySort.ADDED -> "Recently added"; LibrarySort.PROGRESS -> "Progress"
+                            }) },
+                            onClick = { onSort(s); sortMenu = false },
+                        )
+                    }
+                }
+                Box {
+                    IconButton({ more = true }) { Icon(Icons.Default.MoreVert, "More") }
+                    DropdownMenu(more, { more = false }) {
+                        Text("Shelf wood", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                        for (w in ShelfWood.entries) DropdownMenuItem({ Text(w.name.lowercase().replaceFirstChar { it.uppercase() }) }, { onWood(w); more = false })
+                        HorizontalDivider()
+                        Text("Covers", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                        for ((label, v) in listOf("Small" to 80, "Medium" to 100, "Large" to 130)) DropdownMenuItem({ Text(label) }, { onCoverScale(v); more = false })
+                        for ((label, m) in listOf("Show the first page" to CoverMode.FIRST_PAGE, "Show a title cover" to CoverMode.TITLE))
+                            DropdownMenuItem({ Text((if (m == defaultCover) "✓ " else "    ") + label) }, { onDefaultCover(m); more = false })
+                        HorizontalDivider()
+                        Text("Theme", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                        for (t in ThemeMode.entries) DropdownMenuItem({ Text(when (t) { ThemeMode.SYSTEM -> "Like the phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }) }, { onTheme(t); more = false })
+                    }
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(
+    count: Int, oneFolder: ItemKey.FolderKey?, hasBooks: Boolean, onClose: () -> Unit, onAll: () -> Unit, onMove: () -> Unit,
+    onDelete: () -> Unit, onFavorite: (Boolean) -> Unit, onStatus: (Int) -> Unit, onCover: () -> Unit, onRename: (ItemKey.FolderKey) -> Unit,
+) {
+    var more by remember { mutableStateOf(false) }
+    TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        navigationIcon = { IconButton(onClose) { Icon(Icons.Default.Close, "Done") } },
+        title = { Text("$count selected") },
+        actions = {
+            IconButton(onAll) { Icon(Icons.Default.SelectAll, "Select all") }
+            IconButton(onMove) { Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Move") }
+            IconButton(onDelete) { Icon(Icons.Default.Delete, "Delete") }
+            Box {
+                IconButton({ more = true }) { Icon(Icons.Default.MoreVert, "More") }
+                DropdownMenu(more, { more = false }) {
+                    val close = { more = false }
+                    if (oneFolder != null) MenuItem("Rename", Icons.Default.Edit, close) { onRename(oneFolder) }
+                    if (hasBooks) {
+                        MenuItem("Cover…", Icons.Outlined.Image, close, onCover)
+                        MenuItem("Add to favourites", Icons.Default.FavoriteBorder, close) { onFavorite(true) }
+                        MenuItem("Remove from favourites", Icons.Outlined.HeartBroken, close) { onFavorite(false) }
+                        MenuItem("Mark as finished", Icons.Default.DoneAll, close) { onStatus(BookStatus.FINISHED) }
+                        MenuItem("Mark as unread", Icons.Outlined.MarkEmailUnread, close) { onStatus(BookStatus.NEW) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun MenuItem(label: String, icon: ImageVector, close: () -> Unit, action: () -> Unit) =
+    DropdownMenuItem({ Text(label) }, { close(); action() }, leadingIcon = { Icon(icon, null) })
+
+/** Library › Fiction › Fantasy: tap to go there, or drop things on it to move them there. */
+@Composable
+private fun Breadcrumbs(path: List<FolderEntity>, drag: DragDropState, shelf: Boolean, onOpen: (Long?) -> Unit) {
+    if (path.isEmpty() && !drag.active) return
+    val ink = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().background(if (shelf) ShelfBar else MaterialTheme.colorScheme.surface)
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val crumbs = listOf<Pair<Long?, String>>(null to "Library") + path.map { it.id to it.name }
+        crumbs.forEachIndexed { i, (id, name) ->
+            val target = DropTarget(id)
+            DisposableEffect(target) { onDispose { drag.targets.remove(target) } }
+            val hover = drag.hover == target
+            Text(
+                name,
+                modifier = Modifier.dropTarget(drag, target).clip(RoundedCornerShape(12.dp))
+                    .background(if (hover) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color.Transparent)
+                    .clickable { onOpen(id) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                color = if (i == crumbs.lastIndex) ink else ink.copy(alpha = 0.7f),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (i < crumbs.lastIndex) Text("›", color = ink.copy(alpha = 0.5f))
+        }
+    }
+}
+
+@Composable
+private fun AddButton(onFiles: () -> Unit, onFolder: () -> Unit, onNewFolder: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton({ open = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Default.Add, "Add") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Import books") }, { open = false; onFiles() }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
+            DropdownMenuItem({ Text("Import a folder with its subfolders") }, { open = false; onFolder() }, leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, null) })
+            DropdownMenuItem({ Text("New folder") }, { open = false; onNewFolder() }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) })
+        }
+    }
+}
+
+@Composable
+private fun ImportBanner(s: ImportState, shelf: Boolean, onDismiss: () -> Unit) {
+    AnimatedVisibility(s.running || s.done > 0) {
+        Surface(color = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                if (s.running) {
+                    Text("Importing ${s.done + 1} of ${s.total}" + (s.current?.let { " · $it" } ?: ""), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator({ if (s.total == 0) 0f else s.done / s.total.toFloat() }, Modifier.fillMaxWidth())
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(listOfNotNull(
+                            "Added ${s.added} ${if (s.added == 1) "book" else "books"}",
+                            s.duplicates.takeIf { it > 0 }?.let { "$it already in the library" },
+                            s.failed.size.takeIf { it > 0 }?.let { "$it could not be read" },
+                        ).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onDismiss) { Text("OK") }
+                    }
+                    for (f in s.failed.take(3)) Text(f, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyShelf(shelf: Boolean, top: Boolean, onFiles: () -> Unit, onFolder: () -> Unit) {
+    val ink = if (shelf) ShelfInk else MaterialTheme.colorScheme.onBackground
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (top) "Your shelves are empty" else "This folder is empty", style = MaterialTheme.typography.titleLarge, color = ink)
+        Spacer(Modifier.height(6.dp))
+        Text("Add PDF, EPUB, MOBI, FB2, DjVu, comics, Office files and more.", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.75f))
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onFiles) { Text("Import books") }
+            OutlinedButton(onFolder) { Text("Import a folder", color = ink) }
+        }
+    }
+}
+
+/** What is being dragged, following the finger. */
+@Composable
+private fun DragPreview(drag: DragDropState, coversDir: File) {
+    val first = drag.dragging.firstOrNull() ?: return
+    val density = LocalDensity.current
+    val w = 88.dp
+    Box(
+        Modifier.offset { IntOffset((drag.pointer.x - drag.grab.x).roundToInt(), (drag.pointer.y - drag.grab.y).roundToInt()) }
+            .width(w).graphicsLayer { scaleX = 1.08f; scaleY = 1.08f; rotationZ = -3f; alpha = 0.92f },
+    ) {
+        ShelfThing(first, coversDir, selected = false, hover = false, modifier = Modifier.fillMaxWidth())
+        if (drag.dragging.size > 1) {
+            Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-8).dp).size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center) {
+                Text("${drag.dragging.size}", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    density.hashCode()
+}
