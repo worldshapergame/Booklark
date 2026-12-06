@@ -2,8 +2,15 @@ package com.worldshaper.bookworm.doc
 
 import android.graphics.Bitmap
 import com.artifex.mupdf.fitz.Document
+import com.artifex.mupdf.fitz.Font
+import com.artifex.mupdf.fitz.Image
 import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Outline
+import com.artifex.mupdf.fitz.Point
+import com.artifex.mupdf.fitz.Quad
+import com.artifex.mupdf.fitz.Rect
+import com.artifex.mupdf.fitz.RectI
+import com.artifex.mupdf.fitz.StructuredTextWalker
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.reading.ReadingPosition
@@ -29,10 +36,13 @@ class MuBook private constructor(
 
     suspend fun <T> run(block: (Document) -> T): T = withContext(thread) { block(doc) }
 
-    /** Lays a reflowable book out for a page of [width]×[height] points with [em]-point type. */
-    suspend fun layout(width: Float, height: Float, em: Float, css: String? = null) = run {
+    /**
+     * Lays a reflowable book out for a page of [width]×[height] points with [em]-point type, styled with [css]
+     * on top of the book's own styles (or instead of them when [publisherCss] is false).
+     */
+    suspend fun layout(width: Float, height: Float, em: Float, css: String? = null, publisherCss: Boolean = true) = run {
         if (reflowable) {
-            if (css != null) it.style(true, css)
+            if (css != null) it.style(publisherCss, css)
             it.layout(width, height, em)
         }
     }
@@ -56,6 +66,61 @@ class MuBook private constructor(
             val b = page.bounds
             val scale = width / (b.x1 - b.x0)
             AndroidDrawDevice.drawPage(page, Matrix(scale))
+        } finally { page.destroy() }
+    }
+
+    /**
+     * Draws page [index] [width] pixels wide on a transparent background, for reflowable books: the type comes out
+     * in the theme's ink and the reader lays it on its own paper.
+     */
+    suspend fun renderInk(index: Int, width: Int): Bitmap = run { d ->
+        val page = d.loadPage(index)
+        try {
+            val b = page.bounds
+            val m = Matrix(width / (b.x1 - b.x0))
+            val r = RectI(b.transform(m))
+            val bmp = Bitmap.createBitmap((r.x1 - r.x0).coerceAtLeast(1), (r.y1 - r.y0).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val dev = AndroidDrawDevice(bmp, r.x0, r.y0, false) // false: keep the transparent background
+            try { page.run(dev, m, null); dev.close() } finally { dev.destroy() }
+            bmp
+        } finally { page.destroy() }
+    }
+
+    /**
+     * Draws page [index] as large as fits in [maxWidth]×[maxHeight] pixels, on white, with where its pictures are
+     * (in the bitmap's pixels) so a theme can recolour the page around them.
+     */
+    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int): RenderedPage = run { d ->
+        val page = d.loadPage(index)
+        try {
+            val b = page.bounds
+            val scale = minOf(maxWidth / (b.x1 - b.x0), maxHeight / (b.y1 - b.y0))
+            val m = Matrix(scale)
+            val r = RectI(b.transform(m))
+            val bmp = Bitmap.createBitmap((r.x1 - r.x0).coerceAtLeast(1), (r.y1 - r.y0).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val dev = AndroidDrawDevice(bmp, r.x0, r.y0, true)
+            try { page.run(dev, m, null); dev.close() } finally { dev.destroy() }
+            val pictures = ArrayList<android.graphics.Rect>()
+            runCatching {
+                val text = page.toStructuredText("preserve-images")
+                try {
+                    text.walk(object : StructuredTextWalker {
+                        override fun onImageBlock(bbox: Rect, transform: Matrix, image: Image) {
+                            val p = RectI(Rect(bbox).transform(m))
+                            pictures.add(android.graphics.Rect(p.x0 - r.x0, p.y0 - r.y0, p.x1 - r.x0, p.y1 - r.y0))
+                        }
+                        override fun beginTextBlock(bbox: Rect, justify: Int) {}
+                        override fun endTextBlock() {}
+                        override fun beginLine(bbox: Rect, wmode: Int, dir: Point) {}
+                        override fun endLine() {}
+                        override fun onChar(c: Int, origin: Point, font: Font, size: Float, quad: Quad, argb: Int, flags: Int, bidi: Int) {}
+                        override fun beginStruct(standard: String?, raw: String?, index: Int) {}
+                        override fun endStruct() {}
+                        override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
+                    })
+                } finally { text.destroy() }
+            }
+            RenderedPage(bmp, pictures)
         } finally { page.destroy() }
     }
 
@@ -127,3 +192,6 @@ class MuBook private constructor(
 }
 
 data class TocEntry(val title: String, val page: Int, val depth: Int)
+
+/** A drawn page and where its pictures are, in the bitmap's pixels. */
+class RenderedPage(val bitmap: Bitmap, val pictures: List<android.graphics.Rect>)

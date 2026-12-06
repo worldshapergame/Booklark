@@ -1,11 +1,18 @@
 package com.worldshaper.bookworm.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.worldshaper.bookworm.core.reading.ReaderFont
+import com.worldshaper.bookworm.core.reading.ReaderTheme
+import com.worldshaper.bookworm.core.reading.TapLayout
+import com.worldshaper.bookworm.core.reading.TypeSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -27,6 +34,27 @@ data class AppSettings(
     val defaultCover: CoverMode = CoverMode.FIRST_PAGE,
 )
 
+/** How books look and behave while reading. The same for every book. */
+data class ReaderPrefs(
+    val theme: ReaderTheme = ReaderTheme.PAPER,
+    val type: TypeSettings = TypeSettings(),
+    /** Side margin around reflowable text, in dp. */
+    val margin: Int = 22,
+    /** Recolour PDFs and scans with the theme too (comics and photos are always shown as they are). */
+    val toneFixedPages: Boolean = true,
+    val statusBar: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val volumeKeys: Boolean = true,
+    val fullScreen: Boolean = true,
+    val tapLayout: TapLayout = TapLayout.SIDES,
+    /** Screen brightness while reading, 0..1, or below 0 to follow the system. */
+    val brightness: Float = -1f,
+) {
+    companion object {
+        val MARGINS = 0..56
+    }
+}
+
 /** The app's settings, stored with DataStore. */
 class SettingsStore(private val context: Context) {
     private object K {
@@ -36,6 +64,26 @@ class SettingsStore(private val context: Context) {
         val wood = stringPreferencesKey("shelf_wood")
         val coverScale = intPreferencesKey("cover_scale")
         val defaultCover = stringPreferencesKey("default_cover")
+    }
+
+    private object R {
+        val theme = stringPreferencesKey("reader_theme")
+        val font = stringPreferencesKey("reader_font")
+        val size = intPreferencesKey("reader_size")
+        val lineSpacing = intPreferencesKey("reader_line_spacing")
+        val paragraphSpacing = intPreferencesKey("reader_paragraph_spacing")
+        val indent = booleanPreferencesKey("reader_indent")
+        val justify = booleanPreferencesKey("reader_justify")
+        val hyphenate = booleanPreferencesKey("reader_hyphenate")
+        val bookStyles = booleanPreferencesKey("reader_book_styles")
+        val margin = intPreferencesKey("reader_margin")
+        val tone = booleanPreferencesKey("reader_tone_fixed")
+        val statusBar = booleanPreferencesKey("reader_status_bar")
+        val screenOn = booleanPreferencesKey("reader_keep_screen_on")
+        val volumeKeys = booleanPreferencesKey("reader_volume_keys")
+        val fullScreen = booleanPreferencesKey("reader_full_screen")
+        val taps = stringPreferencesKey("reader_tap_layout")
+        val brightness = floatPreferencesKey("reader_brightness")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -51,6 +99,58 @@ class SettingsStore(private val context: Context) {
             coverScale = p[K.coverScale] ?: d.coverScale,
             defaultCover = p.enum(K.defaultCover, d.defaultCover),
         )
+    }
+
+    val reader: Flow<ReaderPrefs> = context.dataStore.data.map { parseReader(it) }
+
+    private fun parseReader(p: Preferences): ReaderPrefs {
+        val d = ReaderPrefs(); val t = d.type
+        return ReaderPrefs(
+            theme = p.enum(R.theme, d.theme),
+            type = TypeSettings(
+                font = p.enum(R.font, t.font),
+                size = (p[R.size] ?: t.size).coerceIn(TypeSettings.MIN_SIZE, TypeSettings.MAX_SIZE),
+                lineSpacing = (p[R.lineSpacing] ?: t.lineSpacing).coerceIn(TypeSettings.LINE_SPACINGS),
+                paragraphSpacing = p[R.paragraphSpacing] ?: t.paragraphSpacing,
+                indent = p[R.indent] ?: t.indent,
+                justify = p[R.justify] ?: t.justify,
+                hyphenate = p[R.hyphenate] ?: t.hyphenate,
+                bookStyles = p[R.bookStyles] ?: t.bookStyles,
+            ),
+            margin = (p[R.margin] ?: d.margin).coerceIn(ReaderPrefs.MARGINS),
+            toneFixedPages = p[R.tone] ?: d.toneFixedPages,
+            statusBar = p[R.statusBar] ?: d.statusBar,
+            keepScreenOn = p[R.screenOn] ?: d.keepScreenOn,
+            volumeKeys = p[R.volumeKeys] ?: d.volumeKeys,
+            fullScreen = p[R.fullScreen] ?: d.fullScreen,
+            tapLayout = p.enum(R.taps, d.tapLayout),
+            brightness = p[R.brightness] ?: d.brightness,
+        )
+    }
+
+    /** Changes the reader's settings with [change] applied to the current ones. */
+    suspend fun updateReader(change: (ReaderPrefs) -> ReaderPrefs) {
+        context.dataStore.edit { p -> write(p, change(parseReader(p))) }
+    }
+
+    private fun write(p: MutablePreferences, r: ReaderPrefs) {
+        p[R.theme] = r.theme.name
+        p[R.font] = r.type.font.name
+        p[R.size] = r.type.size
+        p[R.lineSpacing] = r.type.lineSpacing
+        p[R.paragraphSpacing] = r.type.paragraphSpacing
+        p[R.indent] = r.type.indent
+        p[R.justify] = r.type.justify
+        p[R.hyphenate] = r.type.hyphenate
+        p[R.bookStyles] = r.type.bookStyles
+        p[R.margin] = r.margin
+        p[R.tone] = r.toneFixedPages
+        p[R.statusBar] = r.statusBar
+        p[R.screenOn] = r.keepScreenOn
+        p[R.volumeKeys] = r.volumeKeys
+        p[R.fullScreen] = r.fullScreen
+        p[R.taps] = r.tapLayout.name
+        p[R.brightness] = r.brightness
     }
 
     suspend fun setView(v: LibraryView) = context.dataStore.edit { it[K.view] = v.name }

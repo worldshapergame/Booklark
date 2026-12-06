@@ -56,6 +56,12 @@ object Art {
         }
     }
 
+    /** The reading page's paper for textured themes, at half resolution. */
+    suspend fun paper(width: Int, height: Int, base: Int): ImageBitmap {
+        val w = (width / 2).coerceAtLeast(8); val h = (height / 2).coerceAtLeast(8)
+        return cached("paper:$w:$h:$base") { bitmap(w, h, Textures.paper(w, h, 17, base)) }
+    }
+
     suspend fun coverMaterial(design: CoverDesign, width: Int, height: Int): ImageBitmap {
         val w = (width / 2).coerceAtLeast(8); val h = (height / 2).coerceAtLeast(8)
         return cached("cover:${design.material}:${design.base}:${design.grainSeed}:$w:$h") {

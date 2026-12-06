@@ -7,118 +7,140 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worldshaper.bookworm.AppGraph
+import com.worldshaper.bookworm.core.format.BookFormat
+import com.worldshaper.bookworm.core.reading.ReaderCss
+import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.core.reading.Ribbon
+import com.worldshaper.bookworm.core.reading.TapAction
 import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.BookmarkEntity
+import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.doc.MuBook
 import com.worldshaper.bookworm.doc.TocEntry
+import com.worldshaper.bookworm.ui.common.Art
+import com.worldshaper.bookworm.ui.common.rememberArt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-private val Paper = Color(0xFFF7F1E3)
-private val Desk = Color(0xFF2A2420)
-private val Chrome = Color(0xF01F1915)
-private val ChromeInk = Color(0xFFF1E6CC)
-private val ChromeAccent = Color(0xFF8FD3AE)
+/** Comics and pictures are always shown as they are, whatever the theme. */
+private val naturalFormats = setOf(BookFormat.CBZ.name, BookFormat.CBR.name, BookFormat.CB7.name, BookFormat.CBT.name, BookFormat.IMAGE.name)
 
-/** A book opened for reading, laid out for this screen. */
-private class OpenBook(val book: BookEntity, val mu: MuBook, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
+/** An open book, and what the reader keeps about it from one layout to the next. */
+private class Session(val book: BookEntity, val mu: MuBook) {
+    /** Where the reader is, in a form that finds the same text after a relayout. */
+    var anchor: ReadingPosition? = ReadingPosition.parse(book.position)
+    var ribbon: ReadingPosition? = ReadingPosition.parse(book.ribbon)
+    private var version = 0
+
+    /**
+     * Lays the book out for a [width]×[height]-point text area (reflowable books only; pages of PDFs stay as they
+     * are) and works out where to open: the ribbon or the last page the first time, the same text afterwards.
+     */
+    suspend fun relayout(width: Float, height: Float, em: Float, css: String?, publisherCss: Boolean): Laid {
+        mu.layout(width, height, em, css, publisherCss)
+        val pages = mu.pageCount().coerceAtLeast(1)
+        val ribbonPage = ribbon?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
+        val here = anchor?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
+        val start = if (version == 0) Ribbon.startPage(ribbonPage, here, pages) else here ?: 0
+        val toc = runCatching { mu.outline() }.getOrDefault(emptyList())
+        return Laid(++version, pages, start, ribbonPage, toc)
+    }
+}
+
+/** One layout of the book. */
+private class Laid(val version: Int, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
+
+/** Where the text (or a PDF page) goes on the screen, in dp. */
+private data class Frame(val left: Float, val top: Float, val width: Float, val height: Float, val bottomInset: Float)
 
 /**
  * The reader. A book opens at its progress ribbon when it has one, otherwise at the page you were last on.
- * Tap the left or right third to turn the page and the middle for the controls.
+ * Taps on the page turn it or show the controls, depending on the tap layout chosen.
  */
 @Composable
 fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Desk)) {
-        val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
-        // reflowable books are laid out in dp-sized "points", so text has the same physical size on every screen
-        val pageW = maxWidth.value; val pageH = maxHeight.value
-        val opened by produceState<Result<OpenBook>?>(null, bookId, pageW, pageH) {
+    val prefs by graph.settings.reader.collectAsStateWithLifecycle(null)
+    val theme = prefs?.theme ?: ReaderTheme.PAPER
+    Box(Modifier.fillMaxSize().background(Color(theme.paper))) {
+        val session by produceState<Result<Session>?>(null, bookId) {
             var mu: MuBook? = null
             value = runCatching {
                 val book = graph.library.book(bookId) ?: error("This book is no longer in the library")
                 val m = MuBook.open(graph.storage, book).also { mu = it }
-                m.layout(pageW, pageH, 17f)
-                val pages = m.pageCount()
-                val ribbon = ReadingPosition.parse(book.ribbon)?.let { m.pageOf(it) }?.coerceIn(0, (pages - 1).coerceAtLeast(0))
-                val last = ReadingPosition.parse(book.position)?.let { m.pageOf(it) }
                 graph.library.opened(bookId)
-                OpenBook(book, m, pages, Ribbon.startPage(ribbon, last, pages), ribbon, runCatching { m.outline() }.getOrDefault(emptyList()))
+                Session(book, m)
             }
             awaitDispose { mu?.close() }
         }
-        when (val r = opened) {
-            null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+        val p = prefs
+        when (val r = session) {
+            null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.4f))
             else -> r.fold(
-                onSuccess = { Pages(graph, it, widthPx, onClose) },
+                onSuccess = { if (p != null) Reader(graph, it, p, onClose) },
                 onFailure = { e ->
                     Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("This book couldn't be opened", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Text(e.message ?: e.javaClass.simpleName, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                        Text("This book couldn't be opened", color = Color(theme.ink), style = MaterialTheme.typography.titleMedium)
+                        Text(e.message ?: e.javaClass.simpleName, color = Color(theme.ink).copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                 },
             )
@@ -126,25 +148,106 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
     }
 }
 
+@Composable
+private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var chrome by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    // brightness follows the finger on the page's left edge and is saved when it is let go
+    var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness) }
+    var adjusting by remember { mutableStateOf(false) }
+    ReaderWindow(prefs.copy(brightness = brightness), chrome || settings)
+
+    val reflow = s.mu.reflowable
+    val tone = !reflow && prefs.toneFixedPages && s.book.format !in naturalFormats
+    val ld = LocalLayoutDirection.current
+    val cut = WindowInsets.displayCutout.asPaddingValues()
+    val bars = if (prefs.fullScreen) PaddingValues(0.dp) else WindowInsets.systemBars.asPaddingValues()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val insetL = max(cut.calculateLeftPadding(ld).value, bars.calculateLeftPadding(ld).value)
+        val insetR = max(cut.calculateRightPadding(ld).value, bars.calculateRightPadding(ld).value)
+        val insetT = max(cut.calculateTopPadding().value, bars.calculateTopPadding().value)
+        val insetB = max(cut.calculateBottomPadding().value, bars.calculateBottomPadding().value)
+        val margin = if (reflow) prefs.margin.toFloat() else 0f
+        val edge = if (reflow) max(margin * 0.8f, 14f) else 0f
+        val top = insetT + edge
+        val bottom = insetB + if (prefs.statusBar) 28f else edge
+        val frame = Frame(
+            left = insetL + margin, top = top,
+            width = (maxWidth.value - insetL - insetR - 2 * margin).coerceAtLeast(80f),
+            height = (maxHeight.value - top - bottom).coerceAtLeast(80f),
+            bottomInset = insetB,
+        )
+
+        val css = if (reflow) ReaderCss.build(prefs.type, prefs.theme) else null
+        val em = prefs.type.size.toFloat()
+        var laid by remember { mutableStateOf<Laid?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        LaunchedEffect(frame.width, frame.height, css, em, prefs.type.bookStyles) {
+            if (laid != null) delay(120) // a burst of changes lays out once
+            busy = true
+            laid = s.relayout(frame.width, frame.height, em, css, prefs.type.bookStyles)
+            busy = false
+        }
+
+        val l = laid
+        if (l == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(prefs.theme.ink).copy(alpha = 0.4f))
+        else key(l.version) {
+            Pages(
+                graph, s, l, prefs, frame, tone, chrome, onChrome = { chrome = it }, onSettings = { settings = true; chrome = false },
+                onBrightness = { d ->
+                    adjusting = true
+                    brightness = ((if (brightness < 0f) 0.5f else brightness) + d).coerceIn(0.01f, 1f)
+                },
+                onBrightnessDone = { adjusting = false; scope.launch { graph.settings.updateReader { it.copy(brightness = brightness) } } },
+                onClose = onClose,
+            )
+        }
+        if (busy && l != null) CircularProgressIndicator(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(18.dp),
+            color = Color(prefs.theme.ink).copy(alpha = 0.5f), strokeWidth = 2.dp,
+        )
+        AnimatedVisibility(adjusting, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Chrome, contentColor = ChromeInk) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.LightMode, null)
+                    Text("  ${(brightness.coerceAtLeast(0f) * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+
+    if (settings) ReaderSettingsSheet(prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false })
+}
+
 private sealed interface MarkDialog {
     data class New(val page: Int, val suggested: String) : MarkDialog
     data class Edit(val bookmark: BookmarkEntity, val page: Int) : MarkDialog
 }
 
+/** Draws page [index] for the reader: reflowable type in the theme's ink, or a fixed page fitted and toned. */
+internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: Int, theme: ReaderTheme, tone: Boolean): ImageBitmap =
+    if (mu.reflowable) mu.renderInk(index, widthPx).asImageBitmap()
+    else mu.renderFit(index, widthPx, heightPx).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> Unit) {
-    val mu = open.mu
-    val id = open.book.id
-    val pager = rememberPagerState(initialPage = open.start) { open.pages }
+private fun Pages(
+    graph: AppGraph, s: Session, laid: Laid, prefs: ReaderPrefs, frame: Frame, tone: Boolean, chrome: Boolean,
+    onChrome: (Boolean) -> Unit, onSettings: () -> Unit, onBrightness: (Float) -> Unit, onBrightnessDone: () -> Unit, onClose: () -> Unit,
+) {
+    val mu = s.mu
+    val id = s.book.id
+    val theme = prefs.theme
+    val pager = rememberPagerState(initialPage = laid.start) { laid.pages }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var chrome by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
     var markDialog by remember { mutableStateOf<MarkDialog?>(null) }
 
-    var ribbon by remember { mutableStateOf(open.ribbon) }
-    var follows by remember { mutableStateOf(open.book.ribbonFollows) }
+    var ribbon by remember { mutableStateOf(laid.ribbon) }
+    var follows by remember { mutableStateOf(s.book.ribbonFollows) }
     var offerMove by remember { mutableStateOf(false) }
     var declinedAt by remember { mutableStateOf<Int?>(null) }
 
@@ -154,17 +257,24 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
     }
 
     suspend fun save(page: Int) {
-        graph.library.savePosition(id, mu.positionOf(page).format(), Ribbon.progress(ribbon, page, open.pages), open.pages)
+        val pos = mu.positionOf(page)
+        s.anchor = pos
+        graph.library.savePosition(id, pos.format(), Ribbon.progress(ribbon, page, laid.pages), laid.pages)
+    }
+    suspend fun storeRibbon(page: Int?) {
+        val pos = page?.let { mu.positionOf(it) }
+        s.ribbon = pos
+        graph.library.setRibbon(id, pos?.format())
     }
     fun placeRibbon(page: Int?) {
         ribbon = page
         offerMove = false
-        scope.launch {
-            graph.library.setRibbon(id, page?.let { mu.positionOf(it).format() })
-            save(pager.currentPage)
-        }
+        scope.launch { storeRibbon(page); save(pager.currentPage) }
     }
-    fun go(page: Int) = scope.launch { pager.scrollToPage(page.coerceIn(0, open.pages - 1)) }
+    fun go(page: Int) = scope.launch { pager.scrollToPage(page.coerceIn(0, laid.pages - 1)) }
+    fun turn(by: Int) = scope.launch { pager.animateScrollToPage((pager.currentPage + by).coerceIn(0, laid.pages - 1)) }
+
+    PageKeys(enabled = !chrome && !sheet && markDialog == null, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
     // remember where we are, and carry the ribbon along while reading on from it
     LaunchedEffect(pager) {
@@ -176,7 +286,7 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
             val r = ribbon
             if (r != null && follows) {
                 val moved = Ribbon.follow(r, prev, cur)
-                if (moved != r) { ribbon = moved; graph.library.setRibbon(id, mu.positionOf(moved).format()) }
+                if (moved != r) { ribbon = moved; storeRibbon(moved) }
             }
             val now = ribbon
             offerMove = now != null && now != declinedAt && Ribbon.offerMove(now, cur, streak)
@@ -186,40 +296,58 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
     }
 
     val current = pager.currentPage
-    val chapter = open.toc.lastOrNull { it.page in 0..current }?.title
+    val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
     val marksHere = bookmarks.filter { markPages[it.id] == current }
+    val density = LocalDensity.current
+    val paper = if (!theme.textured) null else rememberArt("paper" to theme to frame) {
+        Art.paper(with(density) { (frame.width + frame.left * 2).dp.roundToPx() }, with(density) { (frame.height + frame.top + 40).dp.roundToPx() }, theme.paper)
+    }.value
+    val currentChrome by rememberUpdatedState(chrome)
 
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { index ->
-            val page by produceState<ImageBitmap?>(null, index, widthPx) {
-                value = runCatching { mu.render(index, widthPx).asImageBitmap() }.getOrNull()
-            }
             Box(
-                Modifier.fillMaxSize().background(if (mu.reflowable) Paper else Desk)
-                    .pointerInput(Unit) {
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        val p = paper
+                        if (p != null) drawImage(p, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+                        else drawRect(Color(theme.paper))
+                    }
+                    .pointerInput(prefs.tapLayout) {
                         detectTapGestures { o ->
-                            val third = size.width / 3f
-                            when {
-                                chrome -> chrome = false
-                                o.x < third -> scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
-                                o.x > 2 * third -> scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(open.pages - 1)) }
-                                else -> chrome = true
+                            if (currentChrome) { onChrome(false); return@detectTapGestures }
+                            when (prefs.tapLayout.action(o.x, o.y, size.width.toFloat(), size.height.toFloat())) {
+                                TapAction.BACK -> turn(-1)
+                                TapAction.FORWARD -> turn(1)
+                                TapAction.MENU -> onChrome(true)
                             }
                         }
+                    }
+                    .pointerInput(Unit) {
+                        // slide along the left edge to change the brightness
+                        var active = false
+                        detectVerticalDragGestures(
+                            onDragStart = { o -> active = o.x < size.width * 0.12f },
+                            onDragEnd = { if (active) onBrightnessDone(); active = false },
+                            onDragCancel = { if (active) onBrightnessDone(); active = false },
+                        ) { change, dy -> if (active) { change.consume(); onBrightness(-dy / size.height * 1.4f) } }
                     },
-                contentAlignment = Alignment.Center,
             ) {
-                val img = page
-                if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                else CircularProgressIndicator(color = Color.Gray)
+                PageImage(mu, index, frame, theme, tone)
                 if (markPages.values.any { it == index }) BookmarkOnPage(Modifier.align(Alignment.TopStart).padding(start = 22.dp))
                 if (ribbon == index) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
             }
         }
 
+        if (prefs.statusBar) StatusLine(
+            Color(theme.ink), chapter, current, laid.pages,
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = max(frame.left, 16f).dp, end = max(frame.left, 16f).dp, bottom = (frame.bottomInset + 8f).dp),
+        )
+
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             ReaderTopBar(
-                open.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true },
+                s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = onSettings,
                 onBookmark = {
                     markDialog = marksHere.firstOrNull()?.let { MarkDialog.Edit(it, current) }
                         ?: MarkDialog.New(current, chapter ?: "Page ${current + 1}")
@@ -236,17 +364,17 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
 
         AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             ReaderBottomBar(
-                open.pages, current, chapter, ribbon, markPages.values.toSet(), follows,
+                laid.pages, current, chapter, ribbon, markPages.values.toSet(), follows,
                 onSeek = { go(it) }, onMoveRibbon = { placeRibbon(it) }, onPlaceRibbon = { placeRibbon(current) },
                 onRemoveRibbon = { placeRibbon(null) },
                 onFollows = { f -> follows = f; scope.launch { graph.library.setRibbonFollows(id, f) } },
-                preview = { PagePreview(mu, it) },
+                preview = { PagePreview(mu, it, theme, tone) },
             )
         }
 
         // reading on somewhere ahead of the ribbon: offer to bring it along
         val r = ribbon
-        AnimatedVisibility(offerMove && !chrome && r != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        AnimatedVisibility(offerMove && !chrome && r != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
             MoveRibbonOffer(r ?: 0, onMove = { placeRibbon(pager.currentPage) }, onDismiss = { offerMove = false; declinedAt = r })
         }
@@ -255,8 +383,8 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
     }
 
     if (sheet) ContentsSheet(
-        open.toc, bookmarks, markPages, ribbon, current,
-        onGo = { sheet = false; chrome = false; go(it) },
+        laid.toc, bookmarks, markPages, ribbon, current,
+        onGo = { sheet = false; onChrome(false); go(it) },
         onEdit = { b -> markDialog = MarkDialog.Edit(b, markPages[b.id] ?: 0) },
         onDismiss = { sheet = false },
     )
@@ -265,7 +393,7 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
         is MarkDialog.New -> BookmarkDialog(null, d.suggested, d.page, { markDialog = null }, {}) { name ->
             markDialog = null
             scope.launch {
-                graph.library.addBookmark(id, name, mu.positionOf(d.page).format(), Ribbon.progress(null, d.page, open.pages))
+                graph.library.addBookmark(id, name, mu.positionOf(d.page).format(), Ribbon.progress(null, d.page, laid.pages))
                 snackbar.showSnackbar("Bookmarked “$name”")
             }
         }
@@ -276,112 +404,21 @@ private fun Pages(graph: AppGraph, open: OpenBook, widthPx: Int, onClose: () -> 
     }
 }
 
-/** The reader's top bar: back, title, contents and bookmarks, this page's bookmark, more. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** One page's picture, drawn into the frame: reflowable type fills it from the top, fixed pages sit centred. */
 @Composable
-internal fun ReaderTopBar(
-    title: String, pageHasBookmark: Boolean, onClose: () -> Unit, onContents: () -> Unit, onBookmark: () -> Unit, onCover: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    TopAppBar(
-        modifier = Modifier.background(Chrome).statusBarsPadding(),
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = ChromeInk,
-            navigationIconContentColor = ChromeInk, actionIconContentColor = ChromeInk),
-        navigationIcon = { IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the library") } },
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        actions = {
-            IconButton(onContents) { Icon(Icons.AutoMirrored.Filled.List, "Contents and bookmarks") }
-            IconButton(onBookmark) {
-                if (pageHasBookmark) Icon(Icons.Default.Bookmark, "Edit this page's bookmark", tint = BookmarkBrass)
-                else Icon(Icons.Default.BookmarkBorder, "Add a bookmark")
-            }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Use this page as the cover") }, { menu = false; onCover() }, leadingIcon = { Icon(Icons.Outlined.Image, null) })
-                }
-            }
-        },
-    )
-}
-
-/** The reader's bottom panel: where you are, the book's track with bookmarks and the ribbon, and the ribbon's controls. */
-@Composable
-internal fun ReaderBottomBar(
-    pages: Int, current: Int, chapter: String?, ribbon: Int?, marks: Set<Int>, follows: Boolean,
-    onSeek: (Int) -> Unit, onMoveRibbon: (Int) -> Unit, onPlaceRibbon: () -> Unit, onRemoveRibbon: () -> Unit,
-    onFollows: (Boolean) -> Unit, preview: @Composable (Int) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().background(Chrome).navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${current + 1} / $pages", color = ChromeInk, style = MaterialTheme.typography.labelLarge)
-            if (chapter != null) Text(
-                chapter, Modifier.weight(1f).padding(start = 12.dp), color = ChromeInk.copy(alpha = 0.7f),
-                style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        BookScrubber(pages, current, ribbon, marks, ChromeInk, ChromeAccent, onSeek = onSeek, onMoveRibbon = onMoveRibbon, preview = preview)
-        RibbonBar(ribbon, current, follows, onPlace = onPlaceRibbon, onGo = onSeek, onRemove = onRemoveRibbon, onFollows = onFollows)
+private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, tone: Boolean) {
+    val density = LocalDensity.current
+    val wPx = with(density) { frame.width.dp.roundToPx() }
+    val hPx = with(density) { frame.height.dp.roundToPx() }
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
+        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
     }
-}
-
-/** "Ribbon is on page N — Move it here", shown while reading on ahead of the ribbon. */
-@Composable
-internal fun MoveRibbonOffer(ribbon: Int, onMove: () -> Unit, onDismiss: () -> Unit) {
-    Surface(shape = RoundedCornerShape(24.dp), color = Chrome, contentColor = ChromeInk, shadowElevation = 6.dp) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RibbonGlyph()
-            Text("Ribbon is on page ${ribbon + 1}", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge)
-            TextButton(onMove) { Text("Move it here", color = ChromeAccent) }
-            IconButton(onDismiss) { Icon(Icons.Default.Close, "Not now", Modifier.size(18.dp)) }
-        }
-    }
-}
-
-/** The ribbon's controls under the scrubber: place it, jump to it, bring it here, let it follow, take it out. */
-@Composable
-private fun RibbonBar(
-    ribbon: Int?, current: Int, follows: Boolean,
-    onPlace: () -> Unit, onGo: (Int) -> Unit, onRemove: () -> Unit, onFollows: (Boolean) -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        RibbonGlyph(Modifier.padding(start = 4.dp))
-        if (ribbon == null) {
-            TextButton(onPlace) { Text("Place the progress ribbon here", color = ChromeInk) }
-            return@Row
-        }
-        Text(
-            if (ribbon == current) "Ribbon is on this page" else "Ribbon on page ${ribbon + 1}",
-            Modifier.weight(1f).padding(start = 6.dp), color = ChromeInk, style = MaterialTheme.typography.labelLarge,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+    val img = image
+    Box(Modifier.offset(frame.left.dp, frame.top.dp).size(frame.width.dp, frame.height.dp)) {
+        if (img != null) Image(
+            img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+            alignment = if (mu.reflowable) Alignment.TopStart else Alignment.Center,
         )
-        if (ribbon != current) {
-            TextButton({ onGo(ribbon) }) { Text("Go to it", color = ChromeAccent) }
-            TextButton(onPlace) { Text("Move here", color = ChromeAccent) }
-        }
-        var more by remember { mutableStateOf(false) }
-        Box {
-            IconButton({ more = true }) { Icon(Icons.Default.MoreVert, "Ribbon options", tint = ChromeInk) }
-            DropdownMenu(more, { more = false }) {
-                DropdownMenuItem(
-                    { Column { Text("Moves on as I read"); Text("Turning on from its page carries it along", style = MaterialTheme.typography.bodySmall) } },
-                    { onFollows(!follows) },
-                    trailingIcon = { Checkbox(follows, { onFollows(it) }) },
-                )
-                HorizontalDivider()
-                DropdownMenuItem({ Text("Take the ribbon out") }, { more = false; onRemove() })
-            }
-        }
-        Spacer(Modifier.width(2.dp))
+        else CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.3f))
     }
-}
-
-/** A small render of a page for the scrubber's bubble. */
-@Composable
-internal fun PagePreview(mu: MuBook, page: Int) {
-    val image by produceState<ImageBitmap?>(null, page) {
-        delay(60) // while the finger is moving fast, don't queue up a render for every page passed
-        value = runCatching { mu.render(page, 200).asImageBitmap() }.getOrNull()
-    }
-    image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
 }

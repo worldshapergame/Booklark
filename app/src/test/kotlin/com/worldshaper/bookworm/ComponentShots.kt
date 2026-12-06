@@ -3,7 +3,12 @@ package com.worldshaper.bookworm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -28,12 +33,16 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.BookmarkEntity
 import com.worldshaper.bookworm.data.CoverMode
+import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.data.Storage
+import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.ui.library.CoverDialog
 import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
 import com.worldshaper.bookworm.ui.reader.ReaderBottomBar
+import com.worldshaper.bookworm.ui.reader.ReaderSettingsContent
+import com.worldshaper.bookworm.ui.reader.StatusLine
 import com.worldshaper.bookworm.ui.reader.ReaderTopBar
 import com.worldshaper.bookworm.ui.reader.RibbonOnPage
 import com.worldshaper.bookworm.ui.theme.BookwormTheme
@@ -55,16 +64,16 @@ class ComponentShots {
     private val storage by lazy { Storage(ApplicationProvider.getApplicationContext()) }
 
     @Composable
-    private fun FakePage() {
-        Column(Modifier.fillMaxSize().background(Color(0xFFF7F1E3)).padding(horizontal = 28.dp, vertical = 64.dp)) {
-            Text("VII", Modifier.padding(bottom = 6.dp).align(Alignment.CenterHorizontally), fontFamily = FontFamily.Serif, fontSize = 20.sp, color = Color(0xFF2A2119))
-            Text("The Long Field", Modifier.padding(bottom = 22.dp).align(Alignment.CenterHorizontally), fontFamily = FontFamily.Serif, fontSize = 24.sp, color = Color(0xFF2A2119))
+    private fun FakePage(paper: Color = Color(0xFFF7F1E3), ink: Color = Color(0xFF2A2119), family: FontFamily = FontFamily.Serif) {
+        Column(Modifier.fillMaxSize().background(paper).padding(horizontal = 28.dp, vertical = 64.dp)) {
+            Text("VII", Modifier.padding(bottom = 6.dp).align(Alignment.CenterHorizontally), fontFamily = family, fontSize = 20.sp, color = ink)
+            Text("The Long Field", Modifier.padding(bottom = 22.dp).align(Alignment.CenterHorizontally), fontFamily = family, fontSize = 24.sp, color = ink)
             repeat(4) {
                 Text(
                     "The orchard kept its silence the way an old house keeps the warmth of a fire long after the last log has burned down. " +
                         "Maren walked between the rows with her hands in her coat, counting the trees she had planted with her father.",
-                    Modifier.padding(bottom = 12.dp), fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp,
-                    textAlign = TextAlign.Justify, color = Color(0xFF2A2119),
+                    Modifier.padding(bottom = 12.dp), fontFamily = family, fontSize = 17.sp, lineHeight = 26.sp,
+                    textAlign = TextAlign.Justify, color = ink,
                 )
             }
         }
@@ -78,7 +87,7 @@ class ComponentShots {
                 BookmarkOnPage(Modifier.align(Alignment.TopStart).padding(start = 22.dp))
                 if (ribbon == current) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
                 if (chrome) {
-                    Box(Modifier.align(Alignment.TopCenter)) { ReaderTopBar("The Silent Orchard", true, {}, {}, {}, {}) }
+                    Box(Modifier.align(Alignment.TopCenter)) { ReaderTopBar("The Silent Orchard", true, {}, {}, {}, {}, {}) }
                     Box(Modifier.align(Alignment.BottomCenter)) {
                         ReaderBottomBar(
                             320, current, "VII · The Long Field", ribbon, setOf(20, 77, current, 210), true,
@@ -91,6 +100,45 @@ class ComponentShots {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int) {
+        BookwormTheme {
+            Box(Modifier.fillMaxSize()) {
+                FakePage(Color(prefs.theme.paper), Color(prefs.theme.ink))
+                Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 8.dp) {
+                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab)
+                }
+            }
+        }
+    }
+
+    @Test fun readerSettingsLook() {
+        compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.SEPIA), reflowable = true, tab = 0) }
+        compose.onRoot().captureRoboImage("build/shots/reader_settings_look.png")
+    }
+
+    @Test fun readerSettingsControls() {
+        compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.NIGHT, brightness = 0.4f), reflowable = true, tab = 1) }
+        compose.onRoot().captureRoboImage("build/shots/reader_settings_controls.png")
+    }
+
+    @Test fun readerThemes() {
+        compose.setContent {
+            BookwormTheme {
+                Row(Modifier.fillMaxSize()) {
+                    for ((t, f) in listOf(ReaderTheme.PAPER to FontFamily.Serif, ReaderTheme.DUSK to FontFamily.SansSerif, ReaderTheme.NIGHT to FontFamily.Serif)) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            FakePage(Color(t.paper), Color(t.ink), f)
+                            StatusLine(Color(t.ink), "VII · The Long Field", 133, 320,
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/shots/reader_themes.png")
     }
 
     @Test fun readerWithRibbonHere() {

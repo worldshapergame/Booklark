@@ -27,6 +27,14 @@ class TexturesTest {
         assertTrue(!Textures.wood(200, 40, 7).contentEquals(Textures.wood(200, 40, 8)))
     }
 
+    @Test fun paperIsQuietSoTypeStaysCrisp() {
+        val px = Textures.paper(256, 256, 4, 0xFFF1E6CC.toInt())
+        assertTrue(px.all { (it ushr 24) == 0xff }, "opaque")
+        val s = spread(px)
+        assertTrue(s > 0.01f, "has some texture: $s")
+        assertTrue(s < 0.15f, "but very little: $s")
+    }
+
     @Test fun woodKeepsItsSpeciesTone() {
         val walnut = Textures.wood(300, 60, 3, Textures.Wood.WALNUT).map { Rgb.luma(it) }.average()
         val maple = Textures.wood(300, 60, 3, Textures.Wood.MAPLE).map { Rgb.luma(it) }.average()

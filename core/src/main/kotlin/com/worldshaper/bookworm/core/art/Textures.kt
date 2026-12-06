@@ -92,6 +92,22 @@ object Textures {
         }
     }
 
+    /**
+     * Laid paper for the reading page: faint mottling, a few long fibres and the fine chain lines of a mould,
+     * kept very low in contrast so type stays crisp on it. Tiles horizontally only by chance, so draw it full size.
+     */
+    fun paper(width: Int, height: Int, seed: Int, base: Int): IntArray {
+        val n = Noise(seed)
+        return IntArray(width * height) { i ->
+            val x = i % width; val y = i / width
+            val cloud = n.fbm(x * 0.004f, y * 0.004f, 4) * 0.035f
+            val grain = n.noise(x * 0.6f, y * 0.6f) * 0.012f
+            val fibre = (abs(n.noise(x * 0.012f + 3f, y * 0.35f)) - 0.42f).coerceAtLeast(0f) * 0.09f
+            val chain = (0.5f + 0.5f * sin(y * 0.55f + n.noise(x * 0.01f, y * 0.01f) * 3f)) * 0.006f
+            Rgb.shade(base, 1f + cloud + grain - fibre - chain)
+        }
+    }
+
     /** Marbled endpaper: colours dragged into swirls by warped noise (the original look, which reads like green malachite). */
     fun marble(width: Int, height: Int, seed: Int, base: Int): IntArray {
         val n = Noise(seed)

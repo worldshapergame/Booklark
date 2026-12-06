@@ -3,6 +3,7 @@ package com.worldshaper.bookworm
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.worldshaper.bookworm.data.AppSettings
 import com.worldshaper.bookworm.ui.library.LibraryModel
 import com.worldshaper.bookworm.ui.library.LibraryScreen
+import com.worldshaper.bookworm.ui.reader.KeyRouter
 import com.worldshaper.bookworm.ui.reader.ReaderScreen
 import com.worldshaper.bookworm.ui.theme.BookwormTheme
 
@@ -43,6 +45,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // the reader may take hardware keys (volume keys turn pages)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = KeyRouter.dispatch(event) || super.dispatchKeyEvent(event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
