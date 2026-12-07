@@ -5,9 +5,11 @@
 # emulator down (the device vanishes, and adb then has nothing left to ask) still leaves a trace. Failures are
 # also printed to the job's log, since artifacts can't always be fetched.
 #
-# The tests run in three goes: everything that only reads, writes and draws; then the speaker on its own; then
-# reading aloud with the app on screen. The emulator has gone down while reading aloud, so each go says which part
-# was to blame, and the first go's results stand whatever happens after.
+# The tests run in three goes, each in a fresh app process: everything that only reads, writes and draws; then the
+# speaker on its own; then reading aloud with the app on screen. Reading aloud passes in a process of its own, but
+# twice took the whole emulator down (its host process died, nothing left in the device's log) when it ran after
+# the other twenty-odd tests in the same process: an emulator fault, which this keeps clear of. The first go's
+# results stand whatever happens after.
 set -u
 out=app/build/device-logs
 mkdir -p "$out"
