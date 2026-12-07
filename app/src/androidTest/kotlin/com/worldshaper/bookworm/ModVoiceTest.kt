@@ -36,7 +36,7 @@ class ModVoiceTest {
         assertEquals(440.0, frequency(pcm.copyOfRange(rate / 2, rate * 2), rate), 440 * 0.02)
     }
 
-    @Test fun aModSpeaksInMp3() = runBlocking {
+    @Test fun aModSpeaksInMp3() = runBlocking<Unit> {
         val zip = ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { z ->
                 fun add(name: String, bytes: ByteArray) { z.putNextEntry(ZipEntry(name)); z.write(bytes); z.closeEntry() }
