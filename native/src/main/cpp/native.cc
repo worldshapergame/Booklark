@@ -2,6 +2,7 @@
 #include <jni.h>
 
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -19,6 +20,29 @@ namespace {
 void throwIo(JNIEnv* env, const std::string& message) {
   jclass c = env->FindClass("java/io/IOException");
   if (c != nullptr) env->ThrowNew(c, message.c_str());
+}
+
+uint32_t crc32(const unsigned char* p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; i++) {
+    c ^= p[i];
+    for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+  }
+  return ~c;
+}
+
+// Whether the RAR 5 archive [path] ends with its end-of-archive block: CRC32, then the header (size 3, type 5, its
+// flags, the archive's flags). Every RAR 5 archive has one; libarchive doesn't say when it is missing, and an archive
+// cut short between two files would otherwise just seem to have fewer files.
+bool endsWhole(const char* path) {
+  FILE* f = fopen(path, "rb");
+  if (f == nullptr) return false;
+  unsigned char d[8];
+  bool ok = fseek(f, -8, SEEK_END) == 0 && fread(d, 1, 8, f) == 8;
+  fclose(f);
+  if (!ok || d[4] != 3 || d[5] != 5) return false;
+  uint32_t stored = d[0] | (d[1] << 8) | (d[2] << 16) | (static_cast<uint32_t>(d[3]) << 24);
+  return stored == crc32(d + 4, 4);
 }
 
 jbyteArray bytes(JNIEnv* env, const std::string& s) {
@@ -77,6 +101,8 @@ Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jst
     struct archive_entry* entry;
     long long total = 0;
     int index = 0;
+    long long written = 0;
+    int format = 0;
     std::string buffer(1 << 16, '\0');
     for (;;) {
       int r = archive_read_next_header(a, &entry);
@@ -85,6 +111,7 @@ Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jst
         error = std::string("damaged archive: ") + (archive_error_string(a) ? archive_error_string(a) : "unknown");
         break;
       }
+      if (format == 0) format = archive_format(a);
       if (archive_entry_filetype(entry) != AE_IFREG) continue;
       if (archive_entry_is_encrypted(entry)) {
         error = "the archive is encrypted";
@@ -98,6 +125,7 @@ Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jst
         error = std::string("can't write ") + path + ": " + strerror(errno);
         break;
       }
+      written = 0;
       for (;;) {
         la_ssize_t got = archive_read_data(a, &buffer[0], buffer.size());
         if (got == 0) break;
@@ -106,6 +134,7 @@ Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jst
           break;
         }
         total += got;
+        written += got;
         if (total > limit) {
           error = "the archive is too big to unpack here";
           break;
@@ -116,11 +145,16 @@ Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jst
         }
       }
       if (fclose(f) != 0 && error.empty()) error = std::string("can't write ") + path + ": " + strerror(errno);
+      // the archive cut short in the middle of a file: libarchive gives what there is without a word
+      if (error.empty() && archive_entry_size_is_set(entry) && written != archive_entry_size(entry)) {
+        error = std::string("damaged archive: ") + (name != nullptr ? name : "a file") + " is cut short";
+      }
       if (!error.empty()) break;
       names += name != nullptr ? name : "";
       names += '\0';
       index++;
     }
+    if (error.empty() && format == ARCHIVE_FORMAT_RAR_V5 && !endsWhole(src)) error = "damaged archive: it ends too soon";
   }
   archive_read_free(a);
   env->ReleaseStringUTFChars(jsrc, src);

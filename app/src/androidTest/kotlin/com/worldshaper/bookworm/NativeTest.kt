@@ -92,7 +92,16 @@ class NativeTest {
 
     @Test fun damagedRarIsRefused() {
         val bytes = asset("libarchive/rar5-multiple.rar").readBytes()
-        val cut = File(dir, "cut.rar").apply { writeBytes(bytes.copyOf(bytes.size / 2)) }
-        assertThrows(IOException::class.java) { Rar.extract(cut, File(dir, "cut")) }
+        fun refused(name: String, damaged: ByteArray): String {
+            val f = File(dir, "$name.rar").apply { writeBytes(damaged) }
+            return assertThrows(IOException::class.java) { Rar.extract(f, File(dir, name)) }.message!!
+        }
+        // cut between two files (libarchive alone would just give the first ones), in the middle of one, and garbled
+        assertTrue(refused("half", bytes.copyOf(bytes.size / 2)).contains("ends too soon"))
+        assertTrue(refused("end", bytes.copyOf(bytes.size - 8)).contains("cut short"))
+        val garbled = bytes.copyOf().also { for (i in 600 until 640) it[i] = (it[i].toInt() xor 0x5A).toByte() }
+        assertTrue(refused("garbled", garbled).contains("damaged"))
+        val rar4 = asset("libarchive/rar4-compressed.rar").readBytes()
+        assertTrue(refused("rar4", rar4.copyOf(rar4.size * 2 / 3)).contains("damaged"))
     }
 }
