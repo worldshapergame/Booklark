@@ -52,11 +52,20 @@ jobs:
           key: supertonic-3-724fb5abbf5502583fb520898d45929e62f02c0b
       - name: Voice model
         run: gradle --no-daemon -q :voices:fetchSupertonic -Pinto="$HOME/.cache/booklark/supertonic-3"
+      # one Piper voice (60 MB), the same way, for the Piper tests that really speak
+      - name: Piper voice cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/piper
+          key: piper-b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25-it_IT-paola-medium
+      - name: Piper voice
+        run: gradle --no-daemon -q :voices:fetchPiper -Pinto="$HOME/.cache/booklark/piper" -Pvoice=it_IT-paola-medium
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
         run: |
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
+          export BOOKLARK_PIPER="$HOME/.cache/booklark/piper"
           gradle --no-daemon :core:test :mods:test :voices:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()

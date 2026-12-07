@@ -113,6 +113,7 @@ class Narrator(
     private val mods: Mods,
     models: VoiceModels,
     private val supertonic: SupertonicVoices,
+    private val piper: PiperVoices,
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -135,12 +136,12 @@ class Narrator(
 
     /**
      * The engines to use, the preferred first: the mods' online voices when allowed, then mods' voices that need no
-     * connection, then Supertonic's (when downloaded), then the phone's own.
+     * connection, then Supertonic's (when downloaded), then Piper's (those downloaded), then the phone's own.
      */
     private suspend fun engines(online: Boolean = prefs.online): List<SpeechEngine> {
         mods.ready()
         val m = modEngines()
-        return m.filter { online && it.online } + m.filter { !it.online } + supertonic + system
+        return m.filter { online && it.online } + m.filter { !it.online } + supertonic + piper + system
     }
     private val backoff = Backoff(SystemClock::elapsedRealtime)
 
@@ -192,10 +193,12 @@ class Narrator(
         }
         // a voice model downloaded, deleted or timed: the same
         scope.launch {
-            models.changes.collect {
+            models.changes.collect { id ->
                 voiceLists = emptyMap()
                 backoff.forget(supertonic.id)
+                backoff.forget(piper.id)
                 if (!supertonic.usable()) supertonic.close()
+                piper.changed(id)
             }
         }
     }

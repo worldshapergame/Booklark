@@ -1,10 +1,16 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.MessageDigest
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The app's own native code: CLD2 (language identification) and libarchive (RAR), from the git submodules in
+// The app's own native code: CLD2 (language identification), libarchive (RAR) and espeak-ng (phonemes for Piper's
+// voices), from the git submodules in
 // third_party/. Built for the same ABIs as the app, with 16 KB pages.
 android {
     namespace = "com.brainiac.booklark.nativelib"
@@ -36,4 +42,86 @@ android {
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+/**
+ * The data espeak-ng reads (phoneme tables and dictionaries), compiled from the submodule's own sources by a build of
+ * espeak-ng for this machine, as Piper 1.9 compiles it (the same options, and its fix to the Kyrgyz phoneme table),
+ * so it is byte for byte the data Piper's voices were trained with. Only the dictionaries the app's Piper voices use
+ * are kept (piper-voices.json), with `voices.json` saying which each espeak-ng voice needs, and `VERSION` a digest of
+ * the whole, so the app knows when its unpacked copy is out of date.
+ */
+abstract class EspeakData : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Internal abstract val source: DirectoryProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val catalog: RegularFileProperty
+    @get:Input abstract val cmake: Property<String>
+    @get:Input abstract val ninja: Property<String>
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+    @get:Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun run() {
+        val work = temporaryDir.apply { deleteRecursively(); mkdirs() }
+        val src = File(work, "src")
+        files.copy { from(source); into(src); exclude(".git", "tests/**", "docs/**") }
+        // Piper's fix: five Kyrgyz consonants have an `ipa` line repeating their ASCII name, so they came out as letters
+        val kyrgyz = File(src, "phsource/ph_kyrgyz")
+        var ph = kyrgyz.readText()
+        for (m in listOf("tS", "dZ", "S", "N", "X")) ph = ph.replace("\n  ipa $m\n", "\n")
+        kyrgyz.writeText(ph)
+        val build = File(work, "build")
+        exec.exec {
+            commandLine(cmake.get(), "-S", src.path, "-B", build.path, "-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=${ninja.get()}",
+                "-DCMAKE_BUILD_TYPE=Release", "-DENABLE_TESTS=OFF", "-DUSE_ASYNC=OFF", "-DUSE_MBROLA=OFF",
+                "-DUSE_LIBSONIC=OFF", "-DUSE_LIBPCAUDIO=OFF", "-DUSE_KLATT=OFF", "-DUSE_SPEECHPLAYER=OFF",
+                // espeak-ng's CMake fetches sonic from the network unless it is told sonic is there; it isn't used
+                "-DSONIC_LIB=unused", "-DSONIC_INC=unused", "-DEXTRA_cmn=ON", "-DEXTRA_ru=ON")
+        }
+        exec.exec { commandLine(cmake.get(), "--build", build.path) }
+        val data = File(build, "espeak-ng-data")
+
+        // which dictionaries each voice reads: its `dictionary` line, else its language before any '-'; English too,
+        // which espeak-ng switches to for words in Latin letters
+        @Suppress("UNCHECKED_CAST")
+        val voices = ((JsonSlurper().parse(catalog.get().asFile) as Map<String, Any>)["voices"] as List<Map<String, Any>>)
+            .map { it["espeak"] as String }.toSortedSet()
+        val langs = File(data, "lang").walkTopDown().filter { it.isFile }.associateBy { it.name.lowercase() }
+        val needs = voices.associateWith { voice ->
+            val file = langs[voice.lowercase()] ?: throw GradleException("espeak-ng has no voice $voice")
+            val lines = file.readLines().map { it.trim().split(Regex("\\s+")) }
+            val dict = lines.firstOrNull { it[0] == "dictionary" }?.getOrNull(1)
+                ?: lines.first { it[0] == "language" }[1].substringBefore('-')
+            listOf("en", dict).distinct().map { "${it}_dict" }
+        }
+
+        val out = File(output.get().asFile.apply { deleteRecursively() }, "espeak-ng-data").apply { mkdirs() }
+        val kept = listOf("phondata", "phonindex", "phontab", "intonations") + needs.values.flatten().distinct().sorted()
+        for (name in kept) File(data, name).copyTo(File(out, name))
+        File(data, "lang").copyRecursively(File(out, "lang"))
+        File(out, "voices.json").writeText(JsonOutput.toJson(needs))
+        val digest = MessageDigest.getInstance("SHA-256")
+        out.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(out).path }.forEach {
+            digest.update(it.relativeTo(out).path.toByteArray()); digest.update(it.readBytes())
+        }
+        File(out, "VERSION").writeText(digest.digest().joinToString("") { "%02x".format(it) } + "\n")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val task = tasks.register<EspeakData>("espeak${name}Data") {
+            val root = rootProject.layout.projectDirectory
+            source.set(root.dir("native/third_party/espeak-ng"))
+            sources.from(fileTree(root.dir("native/third_party/espeak-ng")) {
+                include("CMakeLists.txt", "cmake/**", "src/**", "phsource/**", "dictsource/**", "espeak-ng-data/**")
+            })
+            catalog.set(root.file("voices/src/main/resources/piper-voices.json"))
+            val sdk = androidComponents.sdkComponents.sdkDirectory.get().asFile
+            cmake.set(File(sdk, "cmake/4.1.2/bin/cmake").path)
+            ninja.set(File(sdk, "cmake/4.1.2/bin/ninja").path)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, EspeakData::output)
+    }
 }

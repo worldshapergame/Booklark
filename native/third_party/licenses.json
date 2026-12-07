@@ -19,5 +19,16 @@
     "license": "COPYING",
     "marker": "Redistribution and use in source and binary forms",
     "url": "https://github.com/libarchive/libarchive"
+  },
+  {
+    "name": "eSpeak NG",
+    "path": "native/third_party/espeak-ng",
+    "commit": "724808c5a83f9ef95fdd0db886ba7ba537ff224a",
+    "version": "1.52.0.1 (724808c, the commit Piper 1.9 uses)",
+    "spdx": "GPL-3.0-or-later",
+    "note": "its phoneme data is built from the same source; the Unicode tables in ucd-tools come from Unicode's data files (COPYING.UCD)",
+    "license": "COPYING",
+    "marker": "GNU GENERAL PUBLIC LICENSE",
+    "url": "https://github.com/espeak-ng/espeak-ng"
   }
 ]

@@ -1,0 +1,3791 @@
+{
+    "revision": "b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25",
+    "voices": [
+        {
+            "key": "af_ZA-google-medium",
+            "name": "google",
+            "language": "af_ZA",
+            "quality": "medium",
+            "espeak": "af",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "afr_7214",
+                    "id": 0
+                },
+                {
+                    "name": "afr_8148",
+                    "id": 1
+                },
+                {
+                    "name": "afr_7130",
+                    "id": 2
+                },
+                {
+                    "name": "afr_1919",
+                    "id": 3
+                },
+                {
+                    "name": "afr_8963",
+                    "id": 4
+                },
+                {
+                    "name": "afr_2418",
+                    "id": 5
+                },
+                {
+                    "name": "afr_6590",
+                    "id": 6
+                },
+                {
+                    "name": "afr_8924",
+                    "id": 7
+                },
+                {
+                    "name": "afr_0184",
+                    "id": 8
+                }
+            ],
+            "files": [
+                {
+                    "path": "af/af_ZA/google/medium/MODEL_CARD",
+                    "size": 566,
+                    "sha256": "a9823fd99c1326b821e94fe4e0c50e4de3b631e5f07bc5550eee5193cbea492e"
+                },
+                {
+                    "path": "af/af_ZA/google/medium/af_ZA-google-medium.onnx",
+                    "size": 76768179,
+                    "sha256": "ba17e4a57f2f4a9da5947bc0066c461d2684a36d4085faf63c434ae8ce8ff795"
+                },
+                {
+                    "path": "af/af_ZA/google/medium/af_ZA-google-medium.onnx.json",
+                    "size": 6605,
+                    "sha256": "afa86761f3c6738bea27e20fa8174df0ce1f021b5a8d3504d9358880b1f53155"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/32/"
+        },
+        {
+            "key": "bg_BG-dimitar-medium",
+            "name": "dimitar",
+            "language": "bg_BG",
+            "quality": "medium",
+            "espeak": "bg",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "bg/bg_BG/dimitar/medium/MODEL_CARD",
+                    "size": 425,
+                    "sha256": "88fd2a9181a24bb4dbd21b76e2f8aad9eafb43fd1d78cd1ef4a5bbd0ac2eb6f8"
+                },
+                {
+                    "path": "bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "2305bc55def71c799fbfc866d15415f57a3465097b7bf9be41a14a26574ad6f3"
+                },
+                {
+                    "path": "bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx.json",
+                    "size": 6107,
+                    "sha256": "5e604812cfc68864643ae2b76bdfaea24142afb21f1830f099f2362a3280d514"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "ca_ES-upc_ona-medium",
+            "name": "upc_ona",
+            "language": "ca_ES",
+            "quality": "medium",
+            "espeak": "ca",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ca/ca_ES/upc_ona/medium/MODEL_CARD",
+                    "size": 474,
+                    "sha256": "4f22999ff8f5763e3a3af0be0bc4b0c08556915138d41a1052c2603da90493de"
+                },
+                {
+                    "path": "ca/ca_ES/upc_ona/medium/ca_ES-upc_ona-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "d210b23fe4752d116136c34c47fe4777ddb78d79dd5076a50a483034d5df0e1d"
+                },
+                {
+                    "path": "ca/ca_ES/upc_ona/medium/ca_ES-upc_ona-medium.onnx.json",
+                    "size": 6173,
+                    "sha256": "b3c310d1a0dacf092ffdf3f2fd7b797ce18d33ebe70e34cf9033a91c9053741d"
+                }
+            ],
+            "licences": [
+                "CC BY-SA 3.0 ES"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://collectivat.cat/asr#upc-festcat-tts-corpora"
+        },
+        {
+            "key": "ca_ES-upc_ona-x_low",
+            "name": "upc_ona",
+            "language": "ca_ES",
+            "quality": "x_low",
+            "espeak": "ca",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "ca/ca_ES/upc_ona/x_low/MODEL_CARD",
+                    "size": 258,
+                    "sha256": "f2163819cd82d535c060affadf04ffbb7b918cd4f5249e636c41d816fa40ba16"
+                },
+                {
+                    "path": "ca/ca_ES/upc_ona/x_low/ca_ES-upc_ona-x_low.onnx",
+                    "size": 20628813,
+                    "sha256": "13661d26423e0c791823823a5971f4e1aaf644a62e65e0e94d299c0e70560e14"
+                },
+                {
+                    "path": "ca/ca_ES/upc_ona/x_low/ca_ES-upc_ona-x_low.onnx.json",
+                    "size": 4159,
+                    "sha256": "00e12b206e6ca676e6f992973551b4e068edd9823608144a60365c010dc6bb2f"
+                }
+            ],
+            "licences": [
+                "CC BY-SA 3.0 ES"
+            ],
+            "dataset": "https://collectivat.cat/asr#upc-festcat-tts-corpora"
+        },
+        {
+            "key": "ca_ES-upc_pau-x_low",
+            "name": "upc_pau",
+            "language": "ca_ES",
+            "quality": "x_low",
+            "espeak": "ca",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "ca/ca_ES/upc_pau/x_low/MODEL_CARD",
+                    "size": 258,
+                    "sha256": "82d24aa9943e3b2f7303ef863fefb31a95c270ad62083ee37af77a92c74e918e"
+                },
+                {
+                    "path": "ca/ca_ES/upc_pau/x_low/ca_ES-upc_pau-x_low.onnx",
+                    "size": 28130791,
+                    "sha256": "c936a1a78b0a795af3c2422a0f2edb26303c389ff961616902ba12e26b489071"
+                },
+                {
+                    "path": "ca/ca_ES/upc_pau/x_low/ca_ES-upc_pau-x_low.onnx.json",
+                    "size": 4159,
+                    "sha256": "f3e76f0640c73a0a87482b37e5c85dd93532127f81e37ea2875e0dace28bb1e2"
+                }
+            ],
+            "licences": [
+                "CC BY-SA 3.0 ES"
+            ],
+            "dataset": "https://collectivat.cat/asr#upc-festcat-tts-corpora"
+        },
+        {
+            "key": "cs_CZ-jirka-medium",
+            "name": "jirka",
+            "language": "cs_CZ",
+            "quality": "medium",
+            "espeak": "cs",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "cs/cs_CZ/jirka/medium/MODEL_CARD",
+                    "size": 459,
+                    "sha256": "c78a2da422eef121685d066d7c3b0ad1ce28394ba279dbd7b8c2e02b6e6ac74d"
+                },
+                {
+                    "path": "cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "9bc0b76bb8f26e1d542bf7ed2ce8a6c764605a5f6edcc7663bd637d0b684c5d9"
+                },
+                {
+                    "path": "cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx.json",
+                    "size": 6154,
+                    "sha256": "0f3e02a631b1c17b4d6bb2fda7f113d5d52788c6494884f4e376b4b6f50cea1e"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "cs_CZ-kasandra-medium",
+            "name": "kasandra",
+            "language": "cs_CZ",
+            "quality": "medium",
+            "espeak": "cs",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "cs/cs_CZ/kasandra/medium/MODEL_CARD",
+                    "size": 424,
+                    "sha256": "328794737f2a0d0f8111f5c628a9965e9924712e55a0e9f50100f9dd3c34f639"
+                },
+                {
+                    "path": "cs/cs_CZ/kasandra/medium/cs_CZ-kasandra-medium.onnx",
+                    "size": 63511038,
+                    "sha256": "09d08aa23691ed2d53fb3db242cfe82b189adf9c1812dd5fe928b5789ed76df7"
+                },
+                {
+                    "path": "cs/cs_CZ/kasandra/medium/cs_CZ-kasandra-medium.onnx.json",
+                    "size": 3232,
+                    "sha256": "5039f9e49def4f4f8438db031868800a13bf4c6246b62afdb0947f4c5478770e"
+                }
+            ],
+            "licences": [
+                "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+            ],
+            "dataset": "https://huggingface.co/ondrazarici/Cassandra-Kasandra-piper-cz"
+        },
+        {
+            "key": "de_DE-kerstin-medium",
+            "name": "kerstin",
+            "language": "de_DE",
+            "quality": "medium",
+            "espeak": "de",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "de/de_DE/kerstin/medium/MODEL_CARD",
+                    "size": 388,
+                    "sha256": "839e83403012b52b1507510f28da2e782654b25d618aa99cabae5ae1a5e1a3b3"
+                },
+                {
+                    "path": "de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d"
+                },
+                {
+                    "path": "de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx.json",
+                    "size": 6390,
+                    "sha256": "cf620f4fa16400f7e49d16b08fda3979d50f12d245870c0657e3b2e7ebf05081"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "de_DE-mls-medium",
+            "name": "mls",
+            "language": "de_DE",
+            "quality": "medium",
+            "espeak": "de",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "2422",
+                    "id": 0
+                },
+                {
+                    "name": "4536",
+                    "id": 1
+                },
+                {
+                    "name": "2037",
+                    "id": 2
+                },
+                {
+                    "name": "9565",
+                    "id": 3
+                },
+                {
+                    "name": "10148",
+                    "id": 4
+                },
+                {
+                    "name": "6507",
+                    "id": 5
+                },
+                {
+                    "name": "5055",
+                    "id": 6
+                },
+                {
+                    "name": "3503",
+                    "id": 7
+                },
+                {
+                    "name": "252",
+                    "id": 8
+                },
+                {
+                    "name": "9132",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "de/de_DE/mls/medium/MODEL_CARD",
+                    "size": 223,
+                    "sha256": "ca1bf03a3c287fb6968acfa010e1917f85f0aa59db0f371efc3a2857f4035ffd"
+                },
+                {
+                    "path": "de/de_DE/mls/medium/de_DE-mls-medium.onnx",
+                    "size": 76961079,
+                    "sha256": "69cd1d2aa5a35839a518966fcc4924b5f93e5f8c948ed0752b1a616ad53f65bf"
+                },
+                {
+                    "path": "de/de_DE/mls/medium/de_DE-mls-medium.onnx.json",
+                    "size": 8948,
+                    "sha256": "b0af1c89ddfdc72d32e015729b0e89b99eec13c2c8caa1db7488d98e9e570b40"
+                }
+            ],
+            "licences": [
+                "CC-BY 4.0"
+            ],
+            "dataset": "http://openslr.org/94/"
+        },
+        {
+            "key": "de_DE-thorsten-medium",
+            "name": "thorsten",
+            "language": "de_DE",
+            "quality": "medium",
+            "espeak": "de",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "de/de_DE/thorsten/medium/MODEL_CARD",
+                    "size": 427,
+                    "sha256": "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0"
+                },
+                {
+                    "path": "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"
+                },
+                {
+                    "path": "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+                    "size": 6455,
+                    "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/thorstenMueller/Thorsten-Voice"
+        },
+        {
+            "key": "el_GR-rapunzelina-medium",
+            "name": "rapunzelina",
+            "language": "el_GR",
+            "quality": "medium",
+            "espeak": "el",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "el/el_GR/rapunzelina/medium/MODEL_CARD",
+                    "size": 276,
+                    "sha256": "dc69f15382dabed061fa8d31b65c14e5c4b57ba2fe6906012c756478da156b50"
+                },
+                {
+                    "path": "el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx",
+                    "size": 62950044,
+                    "sha256": "3ca9fb3092215ee92edfc019b43feb0115ff4dfe638eb34474833ab1de840952"
+                },
+                {
+                    "path": "el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx.json",
+                    "size": 4973,
+                    "sha256": "3a6182ec7c7550e14ef15e5d9badbb18f973a434086ac9658a1b10991fd192f8"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "dataset": "https://www.kaggle.com/datasets/bryanpark/greek-single-speaker-speech-dataset"
+        },
+        {
+            "key": "en_GB-alba-medium",
+            "name": "alba",
+            "language": "en_GB",
+            "quality": "medium",
+            "espeak": "en-gb-x-rp",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_GB/alba/medium/MODEL_CARD",
+                    "size": 501,
+                    "sha256": "0190e1016a03c46c23f8e920f395a83fc82705ed1b49ba1ded185d7d8357dd6a"
+                },
+                {
+                    "path": "en/en_GB/alba/medium/en_GB-alba-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7"
+                },
+                {
+                    "path": "en/en_GB/alba/medium/en_GB-alba-medium.onnx.json",
+                    "size": 6295,
+                    "sha256": "ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b"
+                }
+            ],
+            "licences": [
+                "https://creativecommons.org/licenses/by/4.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://datashare.ed.ac.uk/handle/10283/3270"
+        },
+        {
+            "key": "en_GB-aru-medium",
+            "name": "aru",
+            "language": "en_GB",
+            "quality": "medium",
+            "espeak": "en-gb-x-rp",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "03",
+                    "id": 0
+                },
+                {
+                    "name": "06",
+                    "id": 1
+                },
+                {
+                    "name": "10",
+                    "id": 2
+                },
+                {
+                    "name": "01",
+                    "id": 3
+                },
+                {
+                    "name": "09",
+                    "id": 4
+                },
+                {
+                    "name": "08",
+                    "id": 5
+                },
+                {
+                    "name": "11",
+                    "id": 6
+                },
+                {
+                    "name": "05",
+                    "id": 7
+                },
+                {
+                    "name": "12",
+                    "id": 8
+                },
+                {
+                    "name": "02",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "en/en_GB/aru/medium/MODEL_CARD",
+                    "size": 545,
+                    "sha256": "6d8461c0d1e5d5222b38d3cd00ec561d772257cf377330d8ea4fb24fa7b7f95b"
+                },
+                {
+                    "path": "en/en_GB/aru/medium/en_GB-aru-medium.onnx",
+                    "size": 76774323,
+                    "sha256": "cbdeeec713222dc17fb8f52212b62b30b8ddbaa521a6781022ed86a4a136e5bc"
+                },
+                {
+                    "path": "en/en_GB/aru/medium/en_GB-aru-medium.onnx.json",
+                    "size": 6385,
+                    "sha256": "3575c270d9bc0f8b3fe4e9a0190eef03492a4f35d4dffe5f1cbd0de258b6f3c8"
+                }
+            ],
+            "licences": [
+                "https://creativecommons.org/licenses/by/4.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://www.liverpool.ac.uk/architecture/research/acoustics-research-unit/speech-corpus/"
+        },
+        {
+            "key": "en_GB-cori-high",
+            "name": "cori",
+            "language": "en_GB",
+            "quality": "high",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_GB/cori/high/MODEL_CARD",
+                    "size": 468,
+                    "sha256": "136e7bd168b6c35b4a5df01a0253297e5773b5775ceae0af5160f264aa58208f"
+                },
+                {
+                    "path": "en/en_GB/cori/high/en_GB-cori-high.onnx",
+                    "size": 114219352,
+                    "sha256": "470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903"
+                },
+                {
+                    "path": "en/en_GB/cori/high/en_GB-cori-high.onnx.json",
+                    "size": 4963,
+                    "sha256": "9e7fb5b5671612c22f3c81cbe46c1ae87b031a4632bcb509e499dad6f1e2adec"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "dataset": "https://librivox.org"
+        },
+        {
+            "key": "en_GB-cori-medium",
+            "name": "cori",
+            "language": "en_GB",
+            "quality": "medium",
+            "espeak": "en-gb-x-rp",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_GB/cori/medium/MODEL_CARD",
+                    "size": 1171,
+                    "sha256": "b1cdf93d1b0586941518677eb69c4ebd2db65573c57daeb7e45d3a658aae6cb8"
+                },
+                {
+                    "path": "en/en_GB/cori/medium/en_GB-cori-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995"
+                },
+                {
+                    "path": "en/en_GB/cori/medium/en_GB-cori-medium.onnx.json",
+                    "size": 6354,
+                    "sha256": "7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac"
+                }
+            ],
+            "licences": [
+                "CC BY 4.0 (Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation)"
+            ],
+            "base": "the hifi_tts_92 base model (medium quality), which was",
+            "baseVoices": [
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://www.openslr.org/109/"
+        },
+        {
+            "key": "en_GB-northern_english_male-medium",
+            "name": "northern_english_male",
+            "language": "en_GB",
+            "quality": "medium",
+            "espeak": "en-gb-x-rp",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_GB/northern_english_male/medium/MODEL_CARD",
+                    "size": 447,
+                    "sha256": "a27eec63b7d43f040b0a691c15a3d9a2aeceab266768290efcb30584a6af832f"
+                },
+                {
+                    "path": "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb"
+                },
+                {
+                    "path": "en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json",
+                    "size": 6267,
+                    "sha256": "0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013"
+                }
+            ],
+            "licences": [
+                "CC-BY-SA 4.0 International"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "http://www.openslr.org/83/"
+        },
+        {
+            "key": "en_GB-vctk-medium",
+            "name": "vctk",
+            "language": "en_GB",
+            "quality": "medium",
+            "espeak": "en-gb-x-rp",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "p239",
+                    "id": 0
+                },
+                {
+                    "name": "p236",
+                    "id": 1
+                },
+                {
+                    "name": "p264",
+                    "id": 2
+                },
+                {
+                    "name": "p250",
+                    "id": 3
+                },
+                {
+                    "name": "p259",
+                    "id": 4
+                },
+                {
+                    "name": "p247",
+                    "id": 5
+                },
+                {
+                    "name": "p261",
+                    "id": 6
+                },
+                {
+                    "name": "p263",
+                    "id": 7
+                },
+                {
+                    "name": "p283",
+                    "id": 8
+                },
+                {
+                    "name": "p286",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "en/en_GB/vctk/medium/MODEL_CARD",
+                    "size": 581,
+                    "sha256": "ab7216e9aba1f493781c47fabab1078eeae2ea2b1ec29e41653249b007b959c0"
+                },
+                {
+                    "path": "en/en_GB/vctk/medium/en_GB-vctk-medium.onnx",
+                    "size": 76972979,
+                    "sha256": "fc3d92d266b1a6c03af2a38215e0eee430ca7fb360f641d7c3dcb17c7670c0f3"
+                },
+                {
+                    "path": "en/en_GB/vctk/medium/en_GB-vctk-medium.onnx.json",
+                    "size": 8061,
+                    "sha256": "8cc5a7678bf893c35cb6fde5d0812fb7e2b63e1eef54db250afd525277471f2d"
+                }
+            ],
+            "licences": [
+                "https://creativecommons.org/licenses/by/4.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://datashare.ed.ac.uk/handle/10283/3443"
+        },
+        {
+            "key": "en_US-hifi_tts_92-medium",
+            "name": "hifi_tts_92",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/hifi_tts_92/medium/MODEL_CARD",
+                    "size": 1422,
+                    "sha256": "62cafa98605100626d876aadcfd3dfa961cac263fa338b1fe17fe0989545e700"
+                },
+                {
+                    "path": "en/en_US/hifi_tts_92/medium/en_US-hifi_tts_92-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "14d19c09e5b08c9416ef856fd669118f91813b0772714e3d989adbd70f05ff91"
+                },
+                {
+                    "path": "en/en_US/hifi_tts_92/medium/en_US-hifi_tts_92-medium.onnx.json",
+                    "size": 6409,
+                    "sha256": "e593b75cb2795f02e3094831754746d1a9a5abfeb1f05f948c8d1753874e288b"
+                }
+            ],
+            "licences": [
+                "CC BY 4.0 (Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation)"
+            ],
+            "dataset": "https://www.openslr.org/109/"
+        },
+        {
+            "key": "en_US-joe-medium",
+            "name": "joe",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/joe/medium/MODEL_CARD",
+                    "size": 423,
+                    "sha256": "4b319248135916e8f5433ce7a9fe5271026b05cb598bab05807b22cb17fd129b"
+                },
+                {
+                    "path": "en/en_US/joe/medium/en_US-joe-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2"
+                },
+                {
+                    "path": "en/en_US/joe/medium/en_US-joe-medium.onnx.json",
+                    "size": 6284,
+                    "sha256": "9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "en_US-john-medium",
+            "name": "john",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/john/medium/MODEL_CARD",
+                    "size": 498,
+                    "sha256": "a056da65cd70dcbda96fc3420fe8d3442dbf3c8b75f49cdf800a715b42e299d1"
+                },
+                {
+                    "path": "en/en_US/john/medium/en_US-john-medium.onnx",
+                    "size": 63531379,
+                    "sha256": "789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988"
+                },
+                {
+                    "path": "en/en_US/john/medium/en_US-john-medium.onnx.json",
+                    "size": 4965,
+                    "sha256": "af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "base": "Kristin (above) on medium quality settings for an additional 600 epochs. I put together the dataset, which ended up with about 12.5 hours of recordings. All recordings came from LibriVox.org.",
+            "baseVoices": [
+                "en_US-kristin-medium"
+            ],
+            "dataset": "https://librivox.org"
+        },
+        {
+            "key": "en_US-kathleen-medium",
+            "name": "kathleen",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/kathleen/medium/MODEL_CARD",
+                    "size": 463,
+                    "sha256": "d3b55579642e55fede59e8ba0c5c6463d0ce09841fbffad4f657b77db8f11320"
+                },
+                {
+                    "path": "en/en_US/kathleen/medium/en_US-kathleen-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "173115e17ff8efb7aa895a4957fb0bccf7c6d9048d82f8c5821902a68f959cc3"
+                },
+                {
+                    "path": "en/en_US/kathleen/medium/en_US-kathleen-medium.onnx.json",
+                    "size": 6285,
+                    "sha256": "9cb87b28715abfe6d73a70df52283fe29849950ecce74d2c36556db91d93c124"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "en_US-kristin-medium",
+            "name": "kristin",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/kristin/medium/MODEL_CARD",
+                    "size": 479,
+                    "sha256": "8c181b1d5f7d8152b914faab941fcbe6b8f0495e63e5189d6f27b8c68c8393fc"
+                },
+                {
+                    "path": "en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+                    "size": 63531379,
+                    "sha256": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4"
+                },
+                {
+                    "path": "en/en_US/kristin/medium/en_US-kristin-medium.onnx.json",
+                    "size": 4968,
+                    "sha256": "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "dataset": "https://librivox.org"
+        },
+        {
+            "key": "en_US-libritts-high",
+            "name": "libritts",
+            "language": "en_US",
+            "quality": "high",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "p3922",
+                    "id": 0
+                },
+                {
+                    "name": "p8699",
+                    "id": 1
+                },
+                {
+                    "name": "p4535",
+                    "id": 2
+                },
+                {
+                    "name": "p6701",
+                    "id": 3
+                },
+                {
+                    "name": "p3638",
+                    "id": 4
+                },
+                {
+                    "name": "p922",
+                    "id": 5
+                },
+                {
+                    "name": "p2531",
+                    "id": 6
+                },
+                {
+                    "name": "p1638",
+                    "id": 7
+                },
+                {
+                    "name": "p8848",
+                    "id": 8
+                },
+                {
+                    "name": "p6544",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "en/en_US/libritts/high/MODEL_CARD",
+                    "size": 255,
+                    "sha256": "c478d826aae8a6332f69509271a56083b9ece014a993e16fc79cb94968106a5f"
+                },
+                {
+                    "path": "en/en_US/libritts/high/en_US-libritts-high.onnx",
+                    "size": 136673811,
+                    "sha256": "9127a559e11603f10b366d1a20ac7426826081dbc521de4c2420c57728d73f0f"
+                },
+                {
+                    "path": "en/en_US/libritts/high/en_US-libritts-high.onnx.json",
+                    "size": 20163,
+                    "sha256": "2efdc6d7f954588b8180132cbd9b8001933fdd00932c92bc92fd0d2028a9eb3d"
+                }
+            ],
+            "licences": [
+                "CC BY 4.0"
+            ],
+            "dataset": "http://www.openslr.org/60/"
+        },
+        {
+            "key": "en_US-ljspeech-high",
+            "name": "ljspeech",
+            "language": "en_US",
+            "quality": "high",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/ljspeech/high/MODEL_CARD",
+                    "size": 513,
+                    "sha256": "289f7421072d689a3d91f6c632f486af46f9b8b04417536104a4ea667b8a394b"
+                },
+                {
+                    "path": "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx",
+                    "size": 114199011,
+                    "sha256": "5d4f08ba6a2a48c44592eed3ce56bf85e9de3dd4e20df90541ae68a8310c029a"
+                },
+                {
+                    "path": "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx.json",
+                    "size": 4970,
+                    "sha256": "7e1f4634af596d83cca997fb7a931ba80b70f8a316a2655ee69c55365e0ace14"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "dataset": "https://keithito.com/LJ-Speech-Dataset/"
+        },
+        {
+            "key": "en_US-ljspeech-medium",
+            "name": "ljspeech",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/ljspeech/medium/MODEL_CARD",
+                    "size": 517,
+                    "sha256": "fbee1529c89d36b3fe76d7e9f3f832dce17f44900a52d76a9bda735654766b4d"
+                },
+                {
+                    "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx",
+                    "size": 63531379,
+                    "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"
+                },
+                {
+                    "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json",
+                    "size": 4972,
+                    "sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "dataset": "https://keithito.com/LJ-Speech-Dataset/"
+        },
+        {
+            "key": "en_US-mike-medium",
+            "name": "mike",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/mike/medium/MODEL_CARD",
+                    "size": 424,
+                    "sha256": "ea592884aef014bdb262cd40f8dc1bbdfa34872de4c444b3c3a56c4cdaa8dcb2"
+                },
+                {
+                    "path": "en/en_US/mike/medium/en_US-mike-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "6876866e3dfadc7f044bc5e4fbac16c47b5a1e79eaec04e3bb0c2c6e9da8a857"
+                },
+                {
+                    "path": "en/en_US/mike/medium/en_US-mike-medium.onnx.json",
+                    "size": 6282,
+                    "sha256": "8c6e040667a91624501e4b30c460ef389ad3c995164788c89dd9522151ecbc4c"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "en_US-norman-medium",
+            "name": "norman",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/norman/medium/MODEL_CARD",
+                    "size": 528,
+                    "sha256": "60eaf4d10009d1bd4a1aa555d337dae00f60421d72fee415b9139a021e7cb5d0"
+                },
+                {
+                    "path": "en/en_US/norman/medium/en_US-norman-medium.onnx",
+                    "size": 63531379,
+                    "sha256": "b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71"
+                },
+                {
+                    "path": "en/en_US/norman/medium/en_US-norman-medium.onnx.json",
+                    "size": 4968,
+                    "sha256": "6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d"
+                }
+            ],
+            "licences": [
+                "public domain"
+            ],
+            "dataset": "https://librivox.org"
+        },
+        {
+            "key": "en_US-sam-medium",
+            "name": "sam",
+            "language": "en_US",
+            "quality": "medium",
+            "espeak": "en-us",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "en/en_US/sam/medium/MODEL_CARD",
+                    "size": 496,
+                    "sha256": "d22abf79a44657ce39efecf64730bcabf479b2b430b18ffbcfffb95dd810d248"
+                },
+                {
+                    "path": "en/en_US/sam/medium/en_US-sam-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "c89f55564302e0d0e7e5baa0f45ab21d932018a334cfe6622abe46cc5713ac00"
+                },
+                {
+                    "path": "en/en_US/sam/medium/en_US-sam-medium.onnx.json",
+                    "size": 6325,
+                    "sha256": "d46b4a474fbb49e74818f90c1439d453e5203e0306ef6ed6d17319bc03b89cac"
+                }
+            ],
+            "licences": [
+                "https://www.apache.org/licenses/LICENSE-2.0.txt"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/Sam-Accenture-Non-Binary-Voice/non-binary-voice-files"
+        },
+        {
+            "key": "es_ES-carlfm-x_low",
+            "name": "carlfm",
+            "language": "es_ES",
+            "quality": "x_low",
+            "espeak": "es",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "es/es_ES/carlfm/x_low/MODEL_CARD",
+                    "size": 250,
+                    "sha256": "a6e62a3d36c37c7702d877f784001208b952e2bf4d17c72a6b5da442fbefb4b3"
+                },
+                {
+                    "path": "es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx",
+                    "size": 28130791,
+                    "sha256": "d69677323a907cd4963f42b29c20a98b5d6bfa7f3e64df339915e4650c00d125"
+                },
+                {
+                    "path": "es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx.json",
+                    "size": 4159,
+                    "sha256": "d9bdfa9ff01eb2bc9e62e7d2593939d1e4c4d8eb7cf75f972731539d12399966"
+                }
+            ],
+            "licences": [
+                "Public domain"
+            ],
+            "dataset": "https://github.com/carlfm01/my-speech-datasets"
+        },
+        {
+            "key": "es_ES-davefx-medium",
+            "name": "davefx",
+            "language": "es_ES",
+            "quality": "medium",
+            "espeak": "es",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "es/es_ES/davefx/medium/MODEL_CARD",
+                    "size": 418,
+                    "sha256": "2d55d0d84100cde9d9ed88866c2625c89d333a45507d88aa8bae40f6de94c134"
+                },
+                {
+                    "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+                },
+                {
+                    "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+                    "size": 6175,
+                    "sha256": "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "es_ES-sharvard-medium",
+            "name": "sharvard",
+            "language": "es_ES",
+            "quality": "medium",
+            "espeak": "es",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "M",
+                    "id": 0
+                },
+                {
+                    "name": "F",
+                    "id": 1
+                }
+            ],
+            "files": [
+                {
+                    "path": "es/es_ES/sharvard/medium/MODEL_CARD",
+                    "size": 882,
+                    "sha256": "05d80690fb21967f301e69a86c61b3c2320002f941a0d7f9423c805ae653b59f"
+                },
+                {
+                    "path": "es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+                    "size": 76753841,
+                    "sha256": "234dc4cf0fdb53ccb76b9b2c4d7ef1330364762674c1b78c1b62d8608c528a54"
+                },
+                {
+                    "path": "es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json",
+                    "size": 6160,
+                    "sha256": "c3d92a576c2fb5ac5120c9feeb6dd09e6577a564e20c75b91981ee1ceb441a90"
+                }
+            ],
+            "licences": [
+                "http://creativecommons.org/licenses/by/3.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://datashare.ed.ac.uk/handle/10283/574"
+        },
+        {
+            "key": "es_MX-ald-medium",
+            "name": "ald",
+            "language": "es_MX",
+            "quality": "medium",
+            "espeak": "es-419",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "es/es_MX/ald/medium/MODEL_CARD",
+                    "size": 467,
+                    "sha256": "89135c9d70f0b127f1c58e8a227c76b944ca7f3e49cb71f7efcf09b6fdb09d71"
+                },
+                {
+                    "path": "es/es_MX/ald/medium/es_MX-ald-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10"
+                },
+                {
+                    "path": "es/es_MX/ald/medium/es_MX-ald-medium.onnx.json",
+                    "size": 6173,
+                    "sha256": "94bd0137c7736b2b13ec5c04943e4a0a121b2793ad4bf20c64d625365839edc9"
+                }
+            ],
+            "licences": [
+                "http://unlicense.org"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://huggingface.co/datasets/rmcpantoja/Ald_Mexican_Spanish_speech_dataset"
+        },
+        {
+            "key": "es_MX-claude-high",
+            "name": "claude",
+            "language": "es_MX",
+            "quality": "high",
+            "espeak": "es-419",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "es/es_MX/claude/high/MODEL_CARD",
+                    "size": 247,
+                    "sha256": "f03da57c1e945f6d709b01e7699d26018e145570139de52ac7569aaa8962a174"
+                },
+                {
+                    "path": "es/es_MX/claude/high/es_MX-claude-high.onnx",
+                    "size": 63122309,
+                    "sha256": "3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0"
+                },
+                {
+                    "path": "es/es_MX/claude/high/es_MX-claude-high.onnx.json",
+                    "size": 4963,
+                    "sha256": "1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d"
+                }
+            ],
+            "licences": [
+                "apache-2.0"
+            ],
+            "dataset": "https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish"
+        },
+        {
+            "key": "et_EE-news-medium",
+            "name": "news",
+            "language": "et_EE",
+            "quality": "medium",
+            "espeak": "et",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "Albert",
+                    "id": 0
+                },
+                {
+                    "name": "Kalev",
+                    "id": 1
+                },
+                {
+                    "name": "Mari",
+                    "id": 2
+                },
+                {
+                    "name": "Vesta",
+                    "id": 3
+                }
+            ],
+            "files": [
+                {
+                    "path": "et/et_EE/news/medium/MODEL_CARD",
+                    "size": 647,
+                    "sha256": "e6e44df0a5e0abc1597690f1ba4eab4507c65e853514a33add760782f8be43ab"
+                },
+                {
+                    "path": "et/et_EE/news/medium/et_EE-news-medium.onnx",
+                    "size": 76757937,
+                    "sha256": "e4a55ec42364c5a2d060bf51ef7525b141b24cd56426f61a3702b44f68f5f21f"
+                },
+                {
+                    "path": "et/et_EE/news/medium/et_EE-news-medium.onnx.json",
+                    "size": 6353,
+                    "sha256": "281235a43df750a5ca3edc0c752a74c3487e63609c53468a7fce1d4b93d161af"
+                }
+            ],
+            "licences": [
+                "CC-BY (META-SHARE \"Available - Unrestricted Use\")"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://metashare.ut.ee/repository/browse/speech-corpus-of-estonian-news-sentences/37b7c5d6a0d411eebb4773db10791bcfb0c0cf788d2d4030bfaf2f2e6e55dd8d/"
+        },
+        {
+            "key": "eu_ES-antton-medium",
+            "name": "antton",
+            "language": "eu_ES",
+            "quality": "medium",
+            "espeak": "eu",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "eu/eu_ES/antton/medium/MODEL_CARD",
+                    "size": 456,
+                    "sha256": "d0404b93d7764243d2c6b555ca2673ddfcf2e7f8a081ee5839e25a675a3dd7e4"
+                },
+                {
+                    "path": "eu/eu_ES/antton/medium/eu_ES-antton-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "74b6685ac2f99414c69f7bee2578993e683943d98ceab61b77c16ba6a4406db3"
+                },
+                {
+                    "path": "eu/eu_ES/antton/medium/eu_ES-antton-medium.onnx.json",
+                    "size": 6227,
+                    "sha256": "a2acbda86fa93b70e695a92f8aa2f987a48ab52db04337758c4a3bab63c4dba2"
+                }
+            ],
+            "licences": [
+                "Creative Commons Attribution 4.0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://huggingface.co/datasets/itzune/antton-dataset"
+        },
+        {
+            "key": "eu_ES-maider-medium",
+            "name": "maider",
+            "language": "eu_ES",
+            "quality": "medium",
+            "espeak": "eu",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "eu/eu_ES/maider/medium/MODEL_CARD",
+                    "size": 491,
+                    "sha256": "cff7ca7558392f4c1ca0c25c690ebc7a2e50f8cce8c6a477a53627feabfd1177"
+                },
+                {
+                    "path": "eu/eu_ES/maider/medium/eu_ES-maider-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "29afdb42cad95c8785384fb5bdc666f5c5915da9a7a80ec5a314835893745dec"
+                },
+                {
+                    "path": "eu/eu_ES/maider/medium/eu_ES-maider-medium.onnx.json",
+                    "size": 6227,
+                    "sha256": "4bb997fc02562fad9e7c573d54d0616c180ae8e6f69ce13795bc9c2e932f2d24"
+                }
+            ],
+            "licences": [
+                "Creative Commons Attribution 4.0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://huggingface.co/datasets/itzune/maider-dataset"
+        },
+        {
+            "key": "fa_IR-amir-medium",
+            "name": "amir",
+            "language": "fa_IR",
+            "quality": "medium",
+            "espeak": "fa",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "fa/fa_IR/amir/medium/MODEL_CARD",
+                    "size": 406,
+                    "sha256": "6f7686ec67dfe4329bc4f5ad50f5837e46c53d63ccb5e0b4997de0e2bbd900ad"
+                },
+                {
+                    "path": "fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "e8c2f4c8381bec787bec81cedf6d0b32ddeb5eaeb136cc1c554014614eefe443"
+                },
+                {
+                    "path": "fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json",
+                    "size": 6067,
+                    "sha256": "fd8f253ea8b1233416d13fecc224ac72aede19e6eaf10a8ec9002dae46969130"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://datacula.com/tts-databases"
+        },
+        {
+            "key": "fa_IR-ganji-medium",
+            "name": "ganji",
+            "language": "fa_IR",
+            "quality": "medium",
+            "espeak": "fa",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "fa/fa_IR/ganji/medium/MODEL_CARD",
+                    "size": 247,
+                    "sha256": "8ad13000ccc8fa6e249b00659aa5b4a938661fa4ac272baf3a2d50faa2504c69"
+                },
+                {
+                    "path": "fa/fa_IR/ganji/medium/fa_IR-ganji-medium.onnx",
+                    "size": 63516050,
+                    "sha256": "6a98504bb77dc2fd3a863c977d37e67a6a525fdf661917385d569a3ff78e6cae"
+                },
+                {
+                    "path": "fa/fa_IR/ganji/medium/fa_IR-ganji-medium.onnx.json",
+                    "size": 4958,
+                    "sha256": "9d3e0c0cf00156d8bf38fb7f96bdfbcb21911b37e062a328da0632e3c2cbc465"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "fa_IR Amir voice (medium quality).",
+            "baseVoices": [
+                "fa_IR-amir-medium"
+            ],
+            "dataset": "https://tts.datacula.com/"
+        },
+        {
+            "key": "fa_IR-ganji_adabi-medium",
+            "name": "ganji_adabi",
+            "language": "fa_IR",
+            "quality": "medium",
+            "espeak": "fa",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "fa/fa_IR/ganji_adabi/medium/MODEL_CARD",
+                    "size": 253,
+                    "sha256": "9d4b44c97de206ab47d770ea6f3bbea3963a72c2b1b4306630aa88312a6ad575"
+                },
+                {
+                    "path": "fa/fa_IR/ganji_adabi/medium/fa_IR-ganji_adabi-medium.onnx",
+                    "size": 63516050,
+                    "sha256": "e9073b41ae65759dcf95778e569c8f3780406dac99549436f6ab8e7d2336ed72"
+                },
+                {
+                    "path": "fa/fa_IR/ganji_adabi/medium/fa_IR-ganji_adabi-medium.onnx.json",
+                    "size": 4964,
+                    "sha256": "aa430ceebaa7c96d9cd6b1e73231a393901cabb23a1b7f53e8d85178a5ae70c9"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "fa_IR Ganji voice (medium quality).",
+            "baseVoices": [
+                "fa_IR-ganji-medium"
+            ],
+            "dataset": "https://tts.datacula.com/"
+        },
+        {
+            "key": "fi_FI-harri-medium",
+            "name": "harri",
+            "language": "fi_FI",
+            "quality": "medium",
+            "espeak": "fi",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "fi/fi_FI/harri/medium/MODEL_CARD",
+                    "size": 446,
+                    "sha256": "49561a63fbbe0bf678a84102617615e2aa7b0b2396417e21773ba795dedd74f5"
+                },
+                {
+                    "path": "fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "315cd970fc5e3dbae98998cbe9926527196c0a3ebdc7e02e21bd9e7325fd085b"
+                },
+                {
+                    "path": "fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx.json",
+                    "size": 6079,
+                    "sha256": "716ad6fd8cadcdf2f926e76d6f5ce757a93a3fe55e78077319006ea27e60777f"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://www.kaggle.com/bryanpark/finnish-single-speaker-speech-dataset"
+        },
+        {
+            "key": "fr_FR-mls-medium",
+            "name": "mls",
+            "language": "fr_FR",
+            "quality": "medium",
+            "espeak": "fr",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "1840",
+                    "id": 0
+                },
+                {
+                    "name": "3698",
+                    "id": 1
+                },
+                {
+                    "name": "123",
+                    "id": 2
+                },
+                {
+                    "name": "1474",
+                    "id": 3
+                },
+                {
+                    "name": "12709",
+                    "id": 4
+                },
+                {
+                    "name": "7423",
+                    "id": 5
+                },
+                {
+                    "name": "9242",
+                    "id": 6
+                },
+                {
+                    "name": "8778",
+                    "id": 7
+                },
+                {
+                    "name": "3060",
+                    "id": 8
+                },
+                {
+                    "name": "4512",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "fr/fr_FR/mls/medium/MODEL_CARD",
+                    "size": 222,
+                    "sha256": "443ca90f1ed8e57d9fb802da6dc19c302d5d9b51ddbfbf27a17f3fb5c37ad154"
+                },
+                {
+                    "path": "fr/fr_FR/mls/medium/fr_FR-mls-medium.onnx",
+                    "size": 76733750,
+                    "sha256": "0ed223f78466917f2bae05ee90096ce69ab1fdeb251f55590d0e7422d234e162"
+                },
+                {
+                    "path": "fr/fr_FR/mls/medium/fr_FR-mls-medium.onnx.json",
+                    "size": 7036,
+                    "sha256": "252b0b0a6e4cc4949e23eccb956f9c779986c32f934f2f7e2191e5fdc2edca61"
+                }
+            ],
+            "licences": [
+                "CC-BY 4.0"
+            ],
+            "dataset": "http://openslr.org/94/"
+        },
+        {
+            "key": "fr_FR-siwis-medium",
+            "name": "siwis",
+            "language": "fr_FR",
+            "quality": "medium",
+            "espeak": "fr",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "fr/fr_FR/siwis/medium/MODEL_CARD",
+                    "size": 502,
+                    "sha256": "f75d76ec577b5e7a49a7462883d31ef65383022387818a9a0b75bdaf90b9010c"
+                },
+                {
+                    "path": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef"
+                },
+                {
+                    "path": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json",
+                    "size": 6369,
+                    "sha256": "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43"
+                }
+            ],
+            "licences": [
+                "CC-BY 4.0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://datashare.is.ed.ac.uk/handle/10283/2353"
+        },
+        {
+            "key": "fr_FR-tom-medium",
+            "name": "tom",
+            "language": "fr_FR",
+            "quality": "medium",
+            "espeak": "fr",
+            "sampleRate": 44100,
+            "files": [
+                {
+                    "path": "fr/fr_FR/tom/medium/MODEL_CARD",
+                    "size": 233,
+                    "sha256": "ece4132df4a1ae2f90e22c9f01539aec14acb7f8dc8ded64edd2051945d0f1e9"
+                },
+                {
+                    "path": "fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx",
+                    "size": 63511038,
+                    "sha256": "bf65074ccdeeeeaa832e75edb1c0a513c01c9a972bdf085ff8a6e71ea234fd41"
+                },
+                {
+                    "path": "fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx.json",
+                    "size": 4959,
+                    "sha256": "2f7f885ad5a0aad802e3cc24e4f57239febdcb142b4876de5d238094674361cc"
+                }
+            ],
+            "licences": [
+                "AGPLv3"
+            ],
+            "dataset": "https://git.bksp.space/Tjiho/French-tts-model-piper"
+        },
+        {
+            "key": "fr_FR-upmc-medium",
+            "name": "upmc",
+            "language": "fr_FR",
+            "quality": "medium",
+            "espeak": "fr",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "jessica",
+                    "id": 0
+                },
+                {
+                    "name": "pierre",
+                    "id": 1
+                }
+            ],
+            "files": [
+                {
+                    "path": "fr/fr_FR/upmc/medium/MODEL_CARD",
+                    "size": 653,
+                    "sha256": "a2bfe31ce1df02777c4e9e7c29f2cb212ad23f6f7cfd582e39e5b486c499b055"
+                },
+                {
+                    "path": "fr/fr_FR/upmc/medium/fr_FR-upmc-medium.onnx",
+                    "size": 76753841,
+                    "sha256": "5fb1f33170653efe62f5d209d7c89743c5402e24e6010cb0b66cd39ec836e315"
+                },
+                {
+                    "path": "fr/fr_FR/upmc/medium/fr_FR-upmc-medium.onnx.json",
+                    "size": 6307,
+                    "sha256": "ee6df9a4ee72b042c0f8dc666bf3045c8a0c126c71b7bc5e45d2c61bcbdf8954"
+                }
+            ],
+            "licences": [
+                "http://creativecommons.org/licenses/by-sa/4.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/marytts/upmc-jessica-data"
+        },
+        {
+            "key": "gu_IN-google-medium",
+            "name": "google",
+            "language": "gu_IN",
+            "quality": "medium",
+            "espeak": "gu",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "guf_03209",
+                    "id": 0
+                },
+                {
+                    "name": "guf_01414",
+                    "id": 1
+                },
+                {
+                    "name": "guf_04693",
+                    "id": 2
+                },
+                {
+                    "name": "guf_02898",
+                    "id": 3
+                },
+                {
+                    "name": "guf_02595",
+                    "id": 4
+                },
+                {
+                    "name": "guf_05004",
+                    "id": 5
+                },
+                {
+                    "name": "guf_09152",
+                    "id": 6
+                },
+                {
+                    "name": "guf_06488",
+                    "id": 7
+                },
+                {
+                    "name": "guf_06185",
+                    "id": 8
+                },
+                {
+                    "name": "guf_06536",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "gu/gu_IN/google/medium/MODEL_CARD",
+                    "size": 472,
+                    "sha256": "4ca041ef4ccf53452012617144709dc384b256dfe0a9629efd724d76466ce271"
+                },
+                {
+                    "path": "gu/gu_IN/google/medium/gu_IN-google-medium.onnx",
+                    "size": 76821427,
+                    "sha256": "3286099de6e8850145f4a0fc8e4b294b7f3120af77e756e4fa71b4329bbb04d7"
+                },
+                {
+                    "path": "gu/gu_IN/google/medium/gu_IN-google-medium.onnx.json",
+                    "size": 7060,
+                    "sha256": "056138f67848530afde5aa781c5a8df655574a1d86710b380cfe62f81ebd3de2"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/78/"
+        },
+        {
+            "key": "hu_HU-anna-medium",
+            "name": "anna",
+            "language": "hu_HU",
+            "quality": "medium",
+            "espeak": "hu",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "hu/hu_HU/anna/medium/MODEL_CARD",
+                    "size": 455,
+                    "sha256": "c72c488c237fbcf0c931cd6011da3ea55f3ced967811ba4d9e905a9b91a428af"
+                },
+                {
+                    "path": "hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "134086669d0c0565672a4d9db812d8a8578d8dfc8f675a3f730456cf535bd1f2"
+                },
+                {
+                    "path": "hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx.json",
+                    "size": 6106,
+                    "sha256": "29471452aad97f5d6143c2fe346bf205cb0e42acdb7b6595413695d792efe5e5"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "hu_HU-berta-medium",
+            "name": "berta",
+            "language": "hu_HU",
+            "quality": "medium",
+            "espeak": "hu",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "hu/hu_HU/berta/medium/MODEL_CARD",
+                    "size": 456,
+                    "sha256": "e2bc213dc52236ed55f88b164991ee9c0741b0f382473b5e241d2065f06f64c9"
+                },
+                {
+                    "path": "hu/hu_HU/berta/medium/hu_HU-berta-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "dfab34c778ca19b3c8aa9a87dc1f542def96810419920f51330567093068478b"
+                },
+                {
+                    "path": "hu/hu_HU/berta/medium/hu_HU-berta-medium.onnx.json",
+                    "size": 6109,
+                    "sha256": "82683edde9a71a9779660bfa5b06e277236d8c196dc75141d363a00c8aac8efa"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "hu_HU-imre-medium",
+            "name": "imre",
+            "language": "hu_HU",
+            "quality": "medium",
+            "espeak": "hu",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "hu/hu_HU/imre/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "948c1d744bfe1431ad06bcc3aa1e8be2ff275b46c80dda7e8c5d05ae4722bf4c"
+                },
+                {
+                    "path": "hu/hu_HU/imre/medium/hu_HU-imre-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "bcec8e6e5404baca0fcaf2895da4d02d414d3340b9f80bd94a2112b5c67061ae"
+                },
+                {
+                    "path": "hu/hu_HU/imre/medium/hu_HU-imre-medium.onnx.json",
+                    "size": 6106,
+                    "sha256": "76255f7f3e37ef4f8c10a3685ba1b6727647a002e902fcafa2a0e2ee233a05f1"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "it_IT-paola-medium",
+            "name": "paola",
+            "language": "it_IT",
+            "quality": "medium",
+            "espeak": "it",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "it/it_IT/paola/medium/MODEL_CARD",
+                    "size": 452,
+                    "sha256": "5213acedfdf04bacd511b8635697741a753aac40b769e64d9c52a58b56f78950"
+                },
+                {
+                    "path": "it/it_IT/paola/medium/it_IT-paola-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20"
+                },
+                {
+                    "path": "it/it_IT/paola/medium/it_IT-paola-medium.onnx.json",
+                    "size": 6114,
+                    "sha256": "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "it_IT-serena-high",
+            "name": "serena",
+            "language": "it_IT",
+            "quality": "high",
+            "espeak": "it",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "it/it_IT/serena/high/MODEL_CARD",
+                    "size": 262,
+                    "sha256": "5c388e5b6df184359af472b665a4318b8da8948455dcc39eb48de408ad2d693c"
+                },
+                {
+                    "path": "it/it_IT/serena/high/it_IT-serena-high.onnx",
+                    "size": 114204024,
+                    "sha256": "7462fbdf03727fb4c0c161286ad538fe6436b7e4b1c3059ef52930032475955f"
+                },
+                {
+                    "path": "it/it_IT/serena/high/it_IT-serena-high.onnx.json",
+                    "size": 5252,
+                    "sha256": "60597bac737a20766591fe24d1315df9a3811dc3509e69bc394cdee19eccbae7"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://huggingface.co/datasets/committa/serena-synthetic-it-27h"
+        },
+        {
+            "key": "it_IT-serena-medium",
+            "name": "serena",
+            "language": "it_IT",
+            "quality": "medium",
+            "espeak": "it",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "it/it_IT/serena/medium/MODEL_CARD",
+                    "size": 266,
+                    "sha256": "1d0dbdc0182d19f6510fd3dcd2893587912a65f8cafe6da57754863f168bbe7e"
+                },
+                {
+                    "path": "it/it_IT/serena/medium/it_IT-serena-medium.onnx",
+                    "size": 63516051,
+                    "sha256": "fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5"
+                },
+                {
+                    "path": "it/it_IT/serena/medium/it_IT-serena-medium.onnx.json",
+                    "size": 5254,
+                    "sha256": "14cb4995874138b2792ae07753b5540942124761af9ae6609f9b520f28837881"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://huggingface.co/datasets/committa/serena-synthetic-it-27h"
+        },
+        {
+            "key": "kk_KZ-iseke-x_low",
+            "name": "iseke",
+            "language": "kk_KZ",
+            "quality": "x_low",
+            "espeak": "kk",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "kk/kk_KZ/iseke/x_low/MODEL_CARD",
+                    "size": 239,
+                    "sha256": "331b0fc4cd0fa5f35fd84d4e6952840322f1e98b4de3b67ae235ba9165eb97f8"
+                },
+                {
+                    "path": "kk/kk_KZ/iseke/x_low/kk_KZ-iseke-x_low.onnx",
+                    "size": 28130791,
+                    "sha256": "dcf526e1c089823c9f896f8f7fddd9b05d538752e139c8a2b4cf4fba41c9715c"
+                },
+                {
+                    "path": "kk/kk_KZ/iseke/x_low/kk_KZ-iseke-x_low.onnx.json",
+                    "size": 4168,
+                    "sha256": "7af909edcbec3d595cb8cfb810dbf19ea3d6bed5edc18ed9e5ed80631fd5e3a9"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://github.com/IS2AI/Kazakh_TTS"
+        },
+        {
+            "key": "kk_KZ-issai-high",
+            "name": "issai",
+            "language": "kk_KZ",
+            "quality": "high",
+            "espeak": "kk",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "ISSAI_KazakhTTS2_M2",
+                    "id": 0
+                },
+                {
+                    "name": "ISSAI_KazakhTTS_M1_Iseke",
+                    "id": 1
+                },
+                {
+                    "name": "ISSAI_KazakhTTS2_F3",
+                    "id": 2
+                },
+                {
+                    "name": "ISSAI_KazakhTTS_F1_Raya",
+                    "id": 3
+                },
+                {
+                    "name": "ISSAI_KazakhTTS2_F1",
+                    "id": 4
+                },
+                {
+                    "name": "ISSAI_KazakhTTS2_F2",
+                    "id": 5
+                }
+            ],
+            "files": [
+                {
+                    "path": "kk/kk_KZ/issai/high/MODEL_CARD",
+                    "size": 237,
+                    "sha256": "1b0704348a17a5f84fba84caa20d14a116eea9953bb9bc147ada4234d18687a2"
+                },
+                {
+                    "path": "kk/kk_KZ/issai/high/kk_KZ-issai-high.onnx",
+                    "size": 127864258,
+                    "sha256": "4dee767c893e8535da821447d12cb030e3569e11254c14030a1da5d8b2222c16"
+                },
+                {
+                    "path": "kk/kk_KZ/issai/high/kk_KZ-issai-high.onnx.json",
+                    "size": 4358,
+                    "sha256": "eb145ac8712b87beda9f0266e95b98cad76acce89d4626cd8b1408234e9842f0"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://github.com/IS2AI/Kazakh_TTS"
+        },
+        {
+            "key": "kk_KZ-raya-x_low",
+            "name": "raya",
+            "language": "kk_KZ",
+            "quality": "x_low",
+            "espeak": "kk",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "kk/kk_KZ/raya/x_low/MODEL_CARD",
+                    "size": 238,
+                    "sha256": "e71341b5c00109f19061694306ce84d95de4cec4e403916397ba7d1147dbc87b"
+                },
+                {
+                    "path": "kk/kk_KZ/raya/x_low/kk_KZ-raya-x_low.onnx",
+                    "size": 28130791,
+                    "sha256": "75552af00254baee9f85b976877e039f9530ea86ddb83d70262b72925785a0aa"
+                },
+                {
+                    "path": "kk/kk_KZ/raya/x_low/kk_KZ-raya-x_low.onnx.json",
+                    "size": 4167,
+                    "sha256": "b8a239282afd4094e19a1aab0d44623e3bc4c7b4150d57c39ce972193c9e70e3"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://github.com/IS2AI/Kazakh_TTS"
+        },
+        {
+            "key": "kn_IN-google-medium",
+            "name": "google",
+            "language": "kn_IN",
+            "quality": "medium",
+            "espeak": "kn",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "knf_09696",
+                    "id": 0
+                },
+                {
+                    "name": "knf_00254",
+                    "id": 1
+                },
+                {
+                    "name": "knf_01493",
+                    "id": 2
+                },
+                {
+                    "name": "knf_03755",
+                    "id": 3
+                },
+                {
+                    "name": "knf_00557",
+                    "id": 4
+                },
+                {
+                    "name": "knf_05550",
+                    "id": 5
+                },
+                {
+                    "name": "knf_02049",
+                    "id": 6
+                },
+                {
+                    "name": "knf_06123",
+                    "id": 7
+                },
+                {
+                    "name": "knf_03271",
+                    "id": 8
+                },
+                {
+                    "name": "knf_02173",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "kn/kn_IN/google/medium/MODEL_CARD",
+                    "size": 471,
+                    "sha256": "4e43a5f43a8a21713ce0756520864bc7dcca088b480c2ba7d87751db02e7c666"
+                },
+                {
+                    "path": "kn/kn_IN/google/medium/kn_IN-google-medium.onnx",
+                    "size": 76841907,
+                    "sha256": "f64afb21c0545537f03606f86ea9870235184da53947b4f7c3d4286fb5a9a7b3"
+                },
+                {
+                    "path": "kn/kn_IN/google/medium/kn_IN-google-medium.onnx.json",
+                    "size": 7148,
+                    "sha256": "f9f94a32811703e658f19fa0d7cfa3a11301be6d145922fcecc0427b38bfc7b4"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/79/"
+        },
+        {
+            "key": "lv_LV-aivars-medium",
+            "name": "aivars",
+            "language": "lv_LV",
+            "quality": "medium",
+            "espeak": "lv",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "lv/lv_LV/aivars/medium/MODEL_CARD",
+                    "size": 257,
+                    "sha256": "6a950a9f9c95b893b7fd3553f5b42f5b1025fb5fbc004d3924d99e92250b69cf"
+                },
+                {
+                    "path": "lv/lv_LV/aivars/medium/lv_LV-aivars-medium.onnx",
+                    "size": 63511038,
+                    "sha256": "9d855a47c22e2b94795be9e0eb9e8c4c02ce251dc89461dede94de20ff08bd8e"
+                },
+                {
+                    "path": "lv/lv_LV/aivars/medium/lv_LV-aivars-medium.onnx.json",
+                    "size": 7242,
+                    "sha256": "08ae2c297be8aa04f15f3f97b7ffeae0146b30b0bd8f7baebcdc46bc2c2f33dc"
+                }
+            ],
+            "licences": [
+                "CC0 1.0 Universal"
+            ],
+            "dataset": "https://huggingface.co/RaivisDejus/Piper-lv_LV-Aivars-medium"
+        },
+        {
+            "key": "mr_IN-google-medium",
+            "name": "google",
+            "language": "mr_IN",
+            "quality": "medium",
+            "espeak": "mr",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "mrt_01523",
+                    "id": 0
+                },
+                {
+                    "name": "mrt_02436",
+                    "id": 1
+                },
+                {
+                    "name": "mrt_02484",
+                    "id": 2
+                },
+                {
+                    "name": "mrt_02624",
+                    "id": 3
+                },
+                {
+                    "name": "mrt_03349",
+                    "id": 4
+                },
+                {
+                    "name": "mrt_03397",
+                    "id": 5
+                },
+                {
+                    "name": "mrt_03398",
+                    "id": 6
+                },
+                {
+                    "name": "mrt_04310",
+                    "id": 7
+                },
+                {
+                    "name": "mrt_09697",
+                    "id": 8
+                }
+            ],
+            "files": [
+                {
+                    "path": "mr/mr_IN/google/medium/MODEL_CARD",
+                    "size": 470,
+                    "sha256": "694ee402eaa48000d6df6e6fdc455aeb24e599c7f1c748606d14b0762b5dd8cf"
+                },
+                {
+                    "path": "mr/mr_IN/google/medium/mr_IN-google-medium.onnx",
+                    "size": 76768179,
+                    "sha256": "c6a6e32a2e0791e0651a2df6758c46d06f1edf7c7041a0c2671657836343ccf0"
+                },
+                {
+                    "path": "mr/mr_IN/google/medium/mr_IN-google-medium.onnx.json",
+                    "size": 6467,
+                    "sha256": "69f67397abae6715d0f44366437817d7cbf8b3d72fe293be07d712f5979b05cc"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/64/"
+        },
+        {
+            "key": "ne_NP-chitwan-medium",
+            "name": "chitwan",
+            "language": "ne_NP",
+            "quality": "medium",
+            "espeak": "ne",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ne/ne_NP/chitwan/medium/MODEL_CARD",
+                    "size": 419,
+                    "sha256": "dbc908356b71858b89020de9aa81e5f35456f9d8ecdc417ced4712e27b708bb7"
+                },
+                {
+                    "path": "ne/ne_NP/chitwan/medium/ne_NP-chitwan-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "093c497b0cbe9385bb3af2f2cf3fbc400fe1e07803b2ab43e369c49991ba7e82"
+                },
+                {
+                    "path": "ne/ne_NP/chitwan/medium/ne_NP-chitwan-medium.onnx.json",
+                    "size": 6224,
+                    "sha256": "809d4d4b8656e85d9cb3aa48c716f3459e2c585609a22918558f2367e627e7b3"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "ne_NP-google-medium",
+            "name": "google",
+            "language": "ne_NP",
+            "quality": "medium",
+            "espeak": "ne",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "0546",
+                    "id": 0
+                },
+                {
+                    "name": "3614",
+                    "id": 1
+                },
+                {
+                    "name": "2099",
+                    "id": 2
+                },
+                {
+                    "name": "3960",
+                    "id": 3
+                },
+                {
+                    "name": "6834",
+                    "id": 4
+                },
+                {
+                    "name": "7957",
+                    "id": 5
+                },
+                {
+                    "name": "6329",
+                    "id": 6
+                },
+                {
+                    "name": "9407",
+                    "id": 7
+                },
+                {
+                    "name": "6587",
+                    "id": 8
+                },
+                {
+                    "name": "0258",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "ne/ne_NP/google/medium/MODEL_CARD",
+                    "size": 460,
+                    "sha256": "870cdf1848f9c9145fc3364dd431b52612e9e541f92dd355a7b1b53a538c249a"
+                },
+                {
+                    "path": "ne/ne_NP/google/medium/ne_NP-google-medium.onnx",
+                    "size": 76786611,
+                    "sha256": "4c917f2346a79d2f8d66eac1ecf5e7ca88777036e5930564d514c1e01f1e833c"
+                },
+                {
+                    "path": "ne/ne_NP/google/medium/ne_NP-google-medium.onnx.json",
+                    "size": 6447,
+                    "sha256": "c4cb91feaa283cb56527ae47b4737eadc518e8d5c6e310d6eb6addb711ffe355"
+                }
+            ],
+            "licences": [
+                "CC-BY-SA-4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "http://www.openslr.org/43/"
+        },
+        {
+            "key": "ne_NP-google-x_low",
+            "name": "google",
+            "language": "ne_NP",
+            "quality": "x_low",
+            "espeak": "ne",
+            "sampleRate": 16000,
+            "speakers": [
+                {
+                    "name": "0546",
+                    "id": 0
+                },
+                {
+                    "name": "3614",
+                    "id": 1
+                },
+                {
+                    "name": "2099",
+                    "id": 2
+                },
+                {
+                    "name": "3960",
+                    "id": 3
+                },
+                {
+                    "name": "6834",
+                    "id": 4
+                },
+                {
+                    "name": "7957",
+                    "id": 5
+                },
+                {
+                    "name": "6329",
+                    "id": 6
+                },
+                {
+                    "name": "9407",
+                    "id": 7
+                },
+                {
+                    "name": "6587",
+                    "id": 8
+                },
+                {
+                    "name": "0258",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "ne/ne_NP/google/x_low/MODEL_CARD",
+                    "size": 244,
+                    "sha256": "3dad407f45e6002d50495db69582b630fae222699eb36c2e7a9cf39edf3ae6f0"
+                },
+                {
+                    "path": "ne/ne_NP/google/x_low/ne_NP-google-x_low.onnx",
+                    "size": 27693157,
+                    "sha256": "283431c1f89be9b13a40f885da818b23ac13f6ca536e2a0a414c970d3b13f0f2"
+                },
+                {
+                    "path": "ne/ne_NP/google/x_low/ne_NP-google-x_low.onnx.json",
+                    "size": 4449,
+                    "sha256": "4013cdd2fc2bea03a2e9a3e5618ee14f61928cee8a0bc7a50a2a16e56de2fdb6"
+                }
+            ],
+            "licences": [
+                "CC-BY-SA-4.0 International"
+            ],
+            "dataset": "http://www.openslr.org/43/"
+        },
+        {
+            "key": "nl_BE-flemishguy-medium",
+            "name": "flemishguy",
+            "language": "nl_BE",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_BE/flemishguy/medium/MODEL_CARD",
+                    "size": 422,
+                    "sha256": "15308ef2d6d84033a0269cab826191f4776ad6208b4ff7fd9bb80a78283b8af5"
+                },
+                {
+                    "path": "nl/nl_BE/flemishguy/medium/nl_BE-flemishguy-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "09bdb83402af60c587dbb672cbca7d60d5c7911e2105d41d5beb9532c2b5e2c4"
+                },
+                {
+                    "path": "nl/nl_BE/flemishguy/medium/nl_BE-flemishguy-medium.onnx.json",
+                    "size": 6253,
+                    "sha256": "a7e68c357477390b63ff4690a66ee8e355bde98edbb91c49332943d89e57db43"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "nl_BE-nathalie-medium",
+            "name": "nathalie",
+            "language": "nl_BE",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_BE/nathalie/medium/MODEL_CARD",
+                    "size": 455,
+                    "sha256": "f3a3d03509b055f587999b26a78813859c926a0a7da67dcc42bf02552ee7b9b4"
+                },
+                {
+                    "path": "nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "2f12aea027806c24a0e9fb00080d2ee4cb0954604cc74e2fcdfe40b5d1015a09"
+                },
+                {
+                    "path": "nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx.json",
+                    "size": 6251,
+                    "sha256": "eb3acc456a61317d72c34a5ca97a047e60a6e7b8b31a9b9cb9318d5217374034"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "nl_BE-nathalie-x_low",
+            "name": "nathalie",
+            "language": "nl_BE",
+            "quality": "x_low",
+            "espeak": "nl",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "nl/nl_BE/nathalie/x_low/MODEL_CARD",
+                    "size": 246,
+                    "sha256": "25ac2af86bd2d49c02dd52a46377f3471695c359a64ea51cc891f7933c59547f"
+                },
+                {
+                    "path": "nl/nl_BE/nathalie/x_low/nl_BE-nathalie-x_low.onnx",
+                    "size": 20628813,
+                    "sha256": "7d005d2d9b3db4326fc4a1ac86b61ab40252ccf97b76d527f4ffd76d4e3f7dbe"
+                },
+                {
+                    "path": "nl/nl_BE/nathalie/x_low/nl_BE-nathalie-x_low.onnx.json",
+                    "size": 4163,
+                    "sha256": "390d21992bd734a49c015fcd7027e4af7b2779f5867ff762e6453e323f554bd8"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "dataset": "https://github.com/rhasspy/dataset-voice-nathalie"
+        },
+        {
+            "key": "nl_BE-rdh-medium",
+            "name": "rdh",
+            "language": "nl_BE",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_BE/rdh/medium/MODEL_CARD",
+                    "size": 462,
+                    "sha256": "f1d4eccf1292d42057550d5261e4d39959c02a7c509d8516da9f2ffd661ab8d6"
+                },
+                {
+                    "path": "nl/nl_BE/rdh/medium/nl_BE-rdh-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "59fcf2d6037e1c12386e3d2cf6721c727f286cfeec9db5617407d3bfb4c32559"
+                },
+                {
+                    "path": "nl/nl_BE/rdh/medium/nl_BE-rdh-medium.onnx.json",
+                    "size": 5457,
+                    "sha256": "83a5719c3cf138cc5fd4a9ad7d6752982a7fb5ccf94b6b6d4a9637bcee1b5d46"
+                }
+            ],
+            "licences": [
+                "CC0 1.0 Universal"
+            ],
+            "dataset": "https://github.com/r-dh/dutch-vl-tts"
+        },
+        {
+            "key": "nl_BE-rdh-x_low",
+            "name": "rdh",
+            "language": "nl_BE",
+            "quality": "x_low",
+            "espeak": "nl",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "nl/nl_BE/rdh/x_low/MODEL_CARD",
+                    "size": 242,
+                    "sha256": "93803121905ddba966ad0ea89fdf26b7e34f1f700c0c3bbbd504fdeaede98009"
+                },
+                {
+                    "path": "nl/nl_BE/rdh/x_low/nl_BE-rdh-x_low.onnx",
+                    "size": 20628813,
+                    "sha256": "fe43651248219b4e816e47d9708f2812f2a09af99470ed822113f3e913430d52"
+                },
+                {
+                    "path": "nl/nl_BE/rdh/x_low/nl_BE-rdh-x_low.onnx.json",
+                    "size": 4158,
+                    "sha256": "15724b7ef0247d566d9c2bac252c1b0b6ec9ceb7ccbb2c0a0d1ed57bf03b4f5d"
+                }
+            ],
+            "licences": [
+                "CC0 1.0 Universal"
+            ],
+            "dataset": "https://github.com/r-dh/dutch-vl-tts"
+        },
+        {
+            "key": "nl_NL-alex-medium",
+            "name": "alex",
+            "language": "nl_NL",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_NL/alex/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "07138cae7ed81849738f51254f648438f2f3e00bf3133d3b3024de2d04140bdb"
+                },
+                {
+                    "path": "nl/nl_NL/alex/medium/nl_NL-alex-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "758fa64ec461545972fc3e509511b48849c6f3f5c821ad55c71d9741d4352bdc"
+                },
+                {
+                    "path": "nl/nl_NL/alex/medium/nl_NL-alex-medium.onnx.json",
+                    "size": 6289,
+                    "sha256": "01eb08f80975aa4643c267abed81e6289463bad77be7b5a96d1773385586519b"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "nl_NL-mls-medium",
+            "name": "mls",
+            "language": "nl_NL",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "2450",
+                    "id": 0
+                },
+                {
+                    "name": "1724",
+                    "id": 1
+                },
+                {
+                    "name": "1666",
+                    "id": 2
+                },
+                {
+                    "name": "5809",
+                    "id": 3
+                },
+                {
+                    "name": "496",
+                    "id": 4
+                },
+                {
+                    "name": "2506",
+                    "id": 5
+                },
+                {
+                    "name": "7432",
+                    "id": 6
+                },
+                {
+                    "name": "3619",
+                    "id": 7
+                },
+                {
+                    "name": "4429",
+                    "id": 8
+                },
+                {
+                    "name": "3798",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "nl/nl_NL/mls/medium/MODEL_CARD",
+                    "size": 225,
+                    "sha256": "73d70ff5a8501a80335498135bd773cd9ae01133cf0ac33916538f4d51e13e6e"
+                },
+                {
+                    "path": "nl/nl_NL/mls/medium/nl_NL-mls-medium.onnx",
+                    "size": 76584246,
+                    "sha256": "88312e0fbf505b87caf2373d94c1384892e86b1bf2ee482cf65dc8ba179cc7d3"
+                },
+                {
+                    "path": "nl/nl_NL/mls/medium/nl_NL-mls-medium.onnx.json",
+                    "size": 5856,
+                    "sha256": "6ddb215d38f1392ab935ad45441b82ada1eeae0452a2d6849ed71ea4f2e0aa63"
+                }
+            ],
+            "licences": [
+                "CC-BY 4.0"
+            ],
+            "dataset": "http://openslr.org/94/"
+        },
+        {
+            "key": "nl_NL-pim-medium",
+            "name": "pim",
+            "language": "nl_NL",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_NL/pim/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "3f7439321a995ecd70fdf480d4702147abb06fc9deca6d195fe5b339fb2b6d15"
+                },
+                {
+                    "path": "nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "1e1ed370c3b60ca734e525bdcd1f05f71b42bfb0a15693f1e89c012d72052d2a"
+                },
+                {
+                    "path": "nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx.json",
+                    "size": 6288,
+                    "sha256": "eaf09475a6b62191e2f3045202d63b9eb77d5f9769cf2de2f12d4d3c046bf3ac"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "nl_NL-ronnie-medium",
+            "name": "ronnie",
+            "language": "nl_NL",
+            "quality": "medium",
+            "espeak": "nl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "nl/nl_NL/ronnie/medium/MODEL_CARD",
+                    "size": 423,
+                    "sha256": "2077f51d464729bea701f602b84dbf364f9ca0b27041b434edd44fddc4e4798e"
+                },
+                {
+                    "path": "nl/nl_NL/ronnie/medium/nl_NL-ronnie-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "c6b69203247c9ff9aaadf59ec51147fffb16bb2c2892eb92d5b75d2f9d096622"
+                },
+                {
+                    "path": "nl/nl_NL/ronnie/medium/nl_NL-ronnie-medium.onnx.json",
+                    "size": 6291,
+                    "sha256": "bc75a8810d25fe8e12f44b70f5964913ab7ffbc253cf342d82ed8f112cc527b8"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "no_NO-nvcc-medium",
+            "name": "nvcc",
+            "language": "no_NO",
+            "quality": "medium",
+            "espeak": "nb",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "KNN",
+                    "id": 0
+                },
+                {
+                    "name": "KSV",
+                    "id": 1
+                },
+                {
+                    "name": "MMN",
+                    "id": 2
+                },
+                {
+                    "name": "KON",
+                    "id": 3
+                },
+                {
+                    "name": "MNN",
+                    "id": 4
+                },
+                {
+                    "name": "MSV",
+                    "id": 5
+                },
+                {
+                    "name": "MON",
+                    "id": 6
+                },
+                {
+                    "name": "MNV",
+                    "id": 7
+                },
+                {
+                    "name": "KMN",
+                    "id": 8
+                },
+                {
+                    "name": "KNV",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "no/no_NO/nvcc/medium/MODEL_CARD",
+                    "size": 268,
+                    "sha256": "309bb60e631d9c826e862bb0f5732eefd9d2fc4a2ca442b8f93fcf69c78cb3bd"
+                },
+                {
+                    "path": "no/no_NO/nvcc/medium/no_NO-nvcc-medium.onnx",
+                    "size": 76770227,
+                    "sha256": "3f51702946d9544898440a1a66906155661a9d680ee103130ff68f73360b512e"
+                },
+                {
+                    "path": "no/no_NO/nvcc/medium/no_NO-nvcc-medium.onnx.json",
+                    "size": 5397,
+                    "sha256": "98410e911e5a9076ac4677a79b08b20f98c54f550c4388e29978f6bafa32b83d"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "dataset": "https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/"
+        },
+        {
+            "key": "no_NO-talesyntese-medium",
+            "name": "talesyntese",
+            "language": "no_NO",
+            "quality": "medium",
+            "espeak": "nb",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "no/no_NO/talesyntese/medium/MODEL_CARD",
+                    "size": 453,
+                    "sha256": "d728ecea4943d315ee7e4cd5de00f425a40b79c691e01f72062f4c9ebaaa8bb6"
+                },
+                {
+                    "path": "no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "f5f33d4e2a67cbef7cc5bab6d4b773a815e6a5cb02438509ea9b7493696f539f"
+                },
+                {
+                    "path": "no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx.json",
+                    "size": 6256,
+                    "sha256": "373bcab7364e99f8ab9d4ffc79dfb7599171000e62c010d4354a3268bd2d404c"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-15/"
+        },
+        {
+            "key": "pl_PL-darkman-medium",
+            "name": "darkman",
+            "language": "pl_PL",
+            "quality": "medium",
+            "espeak": "pl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pl/pl_PL/darkman/medium/MODEL_CARD",
+                    "size": 419,
+                    "sha256": "a2c89d3059a830d47fb0159973088c02ae3a4c7e56235a3abe63b9507340bdab"
+                },
+                {
+                    "path": "pl/pl_PL/darkman/medium/pl_PL-darkman-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "cf757ee307e3a7c23d5d8f69934deab51683d01c1c6be376d3e13146020f1530"
+                },
+                {
+                    "path": "pl/pl_PL/darkman/medium/pl_PL-darkman-medium.onnx.json",
+                    "size": 6133,
+                    "sha256": "1208a7d257daba8d0a421e9f55ec8210db009d785cd4f7e0b0c9936b3168f1a0"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "pl_PL-gosia-medium",
+            "name": "gosia",
+            "language": "pl_PL",
+            "quality": "medium",
+            "espeak": "pl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pl/pl_PL/gosia/medium/MODEL_CARD",
+                    "size": 452,
+                    "sha256": "238bae411adb04592aedec7f297270323b6f6f4a41542232cfc1c25fb61f75a9"
+                },
+                {
+                    "path": "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "d322ded1f1daffeab41bbacd43d6f62ac83a4a5d4d63a297aa39f345f506b358"
+                },
+                {
+                    "path": "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx.json",
+                    "size": 6131,
+                    "sha256": "f0cc2f4f53d60274a79bf6ec9d8d17c02e188ae3c7cc170f6d308a97526c351b"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "pl_PL-mc_speech-medium",
+            "name": "mc_speech",
+            "language": "pl_PL",
+            "quality": "medium",
+            "espeak": "pl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pl/pl_PL/mc_speech/medium/MODEL_CARD",
+                    "size": 438,
+                    "sha256": "5bbf1e3e7ece56293a294bfbd5a36b84f7515f153eb20ce8ef97c31cf6e420b5"
+                },
+                {
+                    "path": "pl/pl_PL/mc_speech/medium/pl_PL-mc_speech-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "4c926111b26753c1b0804bebc239ab490e9d5a16d1b1f5b6aed291cd884e370a"
+                },
+                {
+                    "path": "pl/pl_PL/mc_speech/medium/pl_PL-mc_speech-medium.onnx.json",
+                    "size": 6205,
+                    "sha256": "1271c137539ca544acb94d66cea23430b54be8011ce3fba41cff5c8dbed82a16"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://www.kaggle.com/datasets/czyzi0/the-mc-speech-dataset"
+        },
+        {
+            "key": "pt_BR-cadu-medium",
+            "name": "cadu",
+            "language": "pt_BR",
+            "quality": "medium",
+            "espeak": "pt-br",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pt/pt_BR/cadu/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "ccd97b4369f50e6fba3a4fb730643ef2675f87b43c5d22298404c58f8204a375"
+                },
+                {
+                    "path": "pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de"
+                },
+                {
+                    "path": "pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx.json",
+                    "size": 6256,
+                    "sha256": "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "pt_BR-faber-medium",
+            "name": "faber",
+            "language": "pt_BR",
+            "quality": "medium",
+            "espeak": "pt-br",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pt/pt_BR/faber/medium/MODEL_CARD",
+                    "size": 456,
+                    "sha256": "a99caaa7e04fea58294ba4dea46a7ba07fa1f7902c6dff65b6ea2be0e98c5132"
+                },
+                {
+                    "path": "pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc"
+                },
+                {
+                    "path": "pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json",
+                    "size": 6257,
+                    "sha256": "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "pt_BR-jeff-medium",
+            "name": "jeff",
+            "language": "pt_BR",
+            "quality": "medium",
+            "espeak": "pt-br",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pt/pt_BR/jeff/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "a81ea309434fe2fa23ed89c8ae270bc8aa40908b14e182fae54c021cc368f7a8"
+                },
+                {
+                    "path": "pt/pt_BR/jeff/medium/pt_BR-jeff-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "82ddcdb01a0342f078bd89ce2815eda27185818d15e15f06fb9a72ac3bce94e1"
+                },
+                {
+                    "path": "pt/pt_BR/jeff/medium/pt_BR-jeff-medium.onnx.json",
+                    "size": 6256,
+                    "sha256": "8dc6e33760a02bc217ae83f8a8ede973c08b0e46c240f48f7f9fb9f0dbe45e0b"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "pt_PT-tugão-medium",
+            "name": "tugão",
+            "language": "pt_PT",
+            "quality": "medium",
+            "espeak": "pt",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "pt/pt_PT/tugão/medium/MODEL_CARD",
+                    "size": 459,
+                    "sha256": "81ef346f74b0f33b176435437bc345ab22efde5dccd87acf6f44afc0bc7a034d"
+                },
+                {
+                    "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "f90d87efaa88ba0d24018f7e74a0ea3feeddeb407bf46332322a3824e9451219"
+                },
+                {
+                    "path": "pt/pt_PT/tugão/medium/pt_PT-tugão-medium.onnx.json",
+                    "size": 6280,
+                    "sha256": "511b014b3baeeb7dabc0c96b35ebdc1a039e9436f6912ec94cd85e6a7a6a533e"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "ro_RO-mihai-medium",
+            "name": "mihai",
+            "language": "ro_RO",
+            "quality": "medium",
+            "espeak": "ro",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ro/ro_RO/mihai/medium/MODEL_CARD",
+                    "size": 420,
+                    "sha256": "40fc63296c26be3d826390102a39e6e90b299b6431210c33a368338a3f9f2a8b"
+                },
+                {
+                    "path": "ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "ac9e1be65c059279c53500f11e8c276657c7e48a2d33b733add35dbe75748e29"
+                },
+                {
+                    "path": "ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx.json",
+                    "size": 6164,
+                    "sha256": "676076b40563fd494fca394265b0a90f9a984f2949b89ed3c83447917b3e8f3a"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "ru_RU-denis-medium",
+            "name": "denis",
+            "language": "ru_RU",
+            "quality": "medium",
+            "espeak": "ru",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ru/ru_RU/denis/medium/MODEL_CARD",
+                    "size": 418,
+                    "sha256": "917110d5056810771fd3daea2644bbadf1341816b7631f2043b33be245903432"
+                },
+                {
+                    "path": "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841"
+                },
+                {
+                    "path": "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json",
+                    "size": 6196,
+                    "sha256": "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.",
+            "baseVoices": [
+                "nl_BE-rdh-medium",
+                "nl_BE-rdh-x_low"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "ru_RU-dmitri-medium",
+            "name": "dmitri",
+            "language": "ru_RU",
+            "quality": "medium",
+            "espeak": "ru",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ru/ru_RU/dmitri/medium/MODEL_CARD",
+                    "size": 454,
+                    "sha256": "4da875aca6642bd96f0327705e874cbbcc44bc1790ee1d08b3fc0eb266523e5d"
+                },
+                {
+                    "path": "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "9ed9941bac7373f2ec1be36627e0e71a349a59ca5522d4363fd50701db05193a"
+                },
+                {
+                    "path": "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx.json",
+                    "size": 6197,
+                    "sha256": "c3741c9c1558fc38e902fd80d39155c32a7d019d7d17e3a43eac66b7bd3fbe09"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "si_LK-google-medium",
+            "name": "google",
+            "language": "si_LK",
+            "quality": "medium",
+            "espeak": "si",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "sin_6314",
+                    "id": 0
+                },
+                {
+                    "name": "sin_5681",
+                    "id": 1
+                },
+                {
+                    "name": "sin_2282",
+                    "id": 2
+                },
+                {
+                    "name": "sin_2241",
+                    "id": 3
+                },
+                {
+                    "name": "sin_4191",
+                    "id": 4
+                },
+                {
+                    "name": "sin_7183",
+                    "id": 5
+                },
+                {
+                    "name": "sin_6897",
+                    "id": 6
+                },
+                {
+                    "name": "sin_9228",
+                    "id": 7
+                },
+                {
+                    "name": "sin_3531",
+                    "id": 8
+                },
+                {
+                    "name": "sin_3688",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "si/si_LK/google/medium/MODEL_CARD",
+                    "size": 555,
+                    "sha256": "a7700ef76e198797b95826600b213e0d84bc9aed3847a6fb23e03a3ed627c40d"
+                },
+                {
+                    "path": "si/si_LK/google/medium/si_LK-google-medium.onnx",
+                    "size": 76772275,
+                    "sha256": "dc957b3851683c0f036490bf4cd5e951faa7bc6cf207a539dd9f54427abdd530"
+                },
+                {
+                    "path": "si/si_LK/google/medium/si_LK-google-medium.onnx.json",
+                    "size": 6396,
+                    "sha256": "6f058dca09261ad6619b2724c322c5a5f3aa8f9182e8f7ce0e436baabbfdc33c"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/30/"
+        },
+        {
+            "key": "sk_SK-lili-medium",
+            "name": "lili",
+            "language": "sk_SK",
+            "quality": "medium",
+            "espeak": "sk",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "sk/sk_SK/lili/medium/MODEL_CARD",
+                    "size": 453,
+                    "sha256": "adabb92f43f3a02b2312e328731cd2d0161126c028988fa77cd4939cf91253d1"
+                },
+                {
+                    "path": "sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "5e157712483b66d99289e663ca5728bceb4b4e48d84d837c58796b2f9690de16"
+                },
+                {
+                    "path": "sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx.json",
+                    "size": 6151,
+                    "sha256": "3dd2ed090b681d8ddd9117c8413d9c8a5b56e6845b7bdcae8e2269447917e464"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://github.com/OHF-Voice/voice-datasets"
+        },
+        {
+            "key": "sl_SI-artur-medium",
+            "name": "artur",
+            "language": "sl_SI",
+            "quality": "medium",
+            "espeak": "sl",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "sl/sl_SI/artur/medium/MODEL_CARD",
+                    "size": 329,
+                    "sha256": "fe8431d0830a41260379ba7f8813e3dfb515c02684a0663702f45e047e31bba9"
+                },
+                {
+                    "path": "sl/sl_SI/artur/medium/sl_SI-artur-medium.onnx",
+                    "size": 63200492,
+                    "sha256": "9222ed93ef425524ad4be0b083369af8ea8db18455576a6016b154192f4ed38c"
+                },
+                {
+                    "path": "sl/sl_SI/artur/medium/sl_SI-artur-medium.onnx.json",
+                    "size": 4970,
+                    "sha256": "741283430f1fa2be5c61717c6f1fe795a7b9f537491927340dd12f90f3b3cc04"
+                }
+            ],
+            "licences": [
+                "https://creativecommons.org/licenses/by/4.0/"
+            ],
+            "dataset": "https://huggingface.co/datasets/ppisljar/artur_studio_tts/"
+        },
+        {
+            "key": "sv_SE-alma-medium",
+            "name": "alma",
+            "language": "sv_SE",
+            "quality": "medium",
+            "espeak": "sv",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "sv/sv_SE/alma/medium/MODEL_CARD",
+                    "size": 462,
+                    "sha256": "3e4347b72a1d396ca0905470094331fee8dd3a9a641a834466cdbf7812df9396"
+                },
+                {
+                    "path": "sv/sv_SE/alma/medium/sv_SE-alma-medium.onnx",
+                    "size": 63434611,
+                    "sha256": "f75455eb6afeb1db9e2905d5bd7e4115afcd3710e0d399b6a40981766d32fedc"
+                },
+                {
+                    "path": "sv/sv_SE/alma/medium/sv_SE-alma-medium.onnx.json",
+                    "size": 6059,
+                    "sha256": "6924380892f769afa92fc6b28ff91d558690d7fb4e3ef8cbf821cefadc8f38fe"
+                }
+            ],
+            "licences": [
+                "The model weights are released under CC BY 4.0, following the license of the NST training data."
+            ],
+            "dataset": "https://huggingface.co/yeagersthlm/piper-voice-sv-alma"
+        },
+        {
+            "key": "sv_SE-nst-medium",
+            "name": "nst",
+            "language": "sv_SE",
+            "quality": "medium",
+            "espeak": "sv",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "sv/sv_SE/nst/medium/MODEL_CARD",
+                    "size": 306,
+                    "sha256": "c85d3e26e47d93e9d9b8572d3c89537c3f8ff212595cb9a3fbd2e07c19432317"
+                },
+                {
+                    "path": "sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx",
+                    "size": 63104526,
+                    "sha256": "df011f56825a59dd1efc080c38a65a1ef70407e60f63050e9246f43a3d7e471e"
+                },
+                {
+                    "path": "sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx.json",
+                    "size": 4157,
+                    "sha256": "d45dd74cbb4eca58694bf04a97e243044092476f28a55ae26424f0653086980a"
+                }
+            ],
+            "licences": [
+                "CC0"
+            ],
+            "dataset": "https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-17/"
+        },
+        {
+            "key": "ta_IN-google-medium",
+            "name": "google",
+            "language": "ta_IN",
+            "quality": "medium",
+            "espeak": "ta",
+            "sampleRate": 22050,
+            "speakers": [
+                {
+                    "name": "taf_04125",
+                    "id": 0
+                },
+                {
+                    "name": "taf_05572",
+                    "id": 1
+                },
+                {
+                    "name": "taf_03219",
+                    "id": 2
+                },
+                {
+                    "name": "taf_06478",
+                    "id": 3
+                },
+                {
+                    "name": "taf_03822",
+                    "id": 4
+                },
+                {
+                    "name": "taf_04696",
+                    "id": 5
+                },
+                {
+                    "name": "taf_02916",
+                    "id": 6
+                },
+                {
+                    "name": "taf_02330",
+                    "id": 7
+                },
+                {
+                    "name": "taf_08213",
+                    "id": 8
+                },
+                {
+                    "name": "taf_09705",
+                    "id": 9
+                }
+            ],
+            "files": [
+                {
+                    "path": "ta/ta_IN/google/medium/MODEL_CARD",
+                    "size": 469,
+                    "sha256": "f6a283093fc81136a968be781361079c4352af6e98629bac4d27825872b233ab"
+                },
+                {
+                    "path": "ta/ta_IN/google/medium/ta_IN-google-medium.onnx",
+                    "size": 76831667,
+                    "sha256": "1a2c7e0e2aa79dc5992dd4c09a49e780d6604faa71b9e2219d0ea863c760f523"
+                },
+                {
+                    "path": "ta/ta_IN/google/medium/ta_IN-google-medium.onnx.json",
+                    "size": 7036,
+                    "sha256": "f6eea46edf7d9b055b4630baa0f6b1ad86c09d858a981815780c61f906404846"
+                }
+            ],
+            "licences": [
+                "Attribution-ShareAlike 4.0 International"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://openslr.org/65/"
+        },
+        {
+            "key": "te_IN-padmavathi-medium",
+            "name": "padmavathi",
+            "language": "te_IN",
+            "quality": "medium",
+            "espeak": "te",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "te/te_IN/padmavathi/medium/MODEL_CARD",
+                    "size": 278,
+                    "sha256": "8cdccd0ca4c26d1e949431f03180bcf9eaeb3c013f627087c6a806a3f7487b07"
+                },
+                {
+                    "path": "te/te_IN/padmavathi/medium/te_IN-padmavathi-medium.onnx",
+                    "size": 63516050,
+                    "sha256": "414aa5960d91ceb6e45bbdf8c27fdc71af09f205130d7be4e99470f3c2cfa57d"
+                },
+                {
+                    "path": "te/te_IN/padmavathi/medium/te_IN-padmavathi-medium.onnx.json",
+                    "size": 4974,
+                    "sha256": "6c86e4ee99d379815f78a75f23cdad62ccf50370062dd915c233d6e22de7109f"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://huggingface.co/datasets/ai4bharat/indicvoices_r"
+        },
+        {
+            "key": "te_IN-venkatesh-medium",
+            "name": "venkatesh",
+            "language": "te_IN",
+            "quality": "medium",
+            "espeak": "te",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "te/te_IN/venkatesh/medium/MODEL_CARD",
+                    "size": 277,
+                    "sha256": "1e72b79b6453653bd6c43722f80fb34f429dbeccaf18116480d6faa20b01e685"
+                },
+                {
+                    "path": "te/te_IN/venkatesh/medium/te_IN-venkatesh-medium.onnx",
+                    "size": 63516050,
+                    "sha256": "dfaa5b7833cd48d946f3fe18c9c934aaa4e8590aac6922fddf34783a694c3c87"
+                },
+                {
+                    "path": "te/te_IN/venkatesh/medium/te_IN-venkatesh-medium.onnx.json",
+                    "size": 4973,
+                    "sha256": "59bad556763d1f24b3434201d7bdee275bb1a70db3e1c65d38e6c3d39b224343"
+                }
+            ],
+            "licences": [
+                "CC-BY-4.0"
+            ],
+            "dataset": "https://huggingface.co/datasets/ai4bharat/indicvoices_r"
+        },
+        {
+            "key": "uk_UA-lada-medium",
+            "name": "lada",
+            "language": "uk_UA",
+            "quality": "medium",
+            "espeak": "uk",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "uk/uk_UA/lada/medium/MODEL_CARD",
+                    "size": 661,
+                    "sha256": "62a27a3c622e5108f7c8da5d6a73046d16ba162ebcfd4a33bc9848d7a0a499bc"
+                },
+                {
+                    "path": "uk/uk_UA/lada/medium/uk_UA-lada-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "12a880820fa1088643a46c8d483624ca7df7bdca945c3496f5f9fa4386c75317"
+                },
+                {
+                    "path": "uk/uk_UA/lada/medium/uk_UA-lada-medium.onnx.json",
+                    "size": 6159,
+                    "sha256": "75fd595669f0777880f9a0d9d6548151ffe827e799fb67a069ce50af90a1993a"
+                }
+            ],
+            "licences": [
+                "Apache 2.0"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://huggingface.co/datasets/speech-uk/opentts-lada"
+        },
+        {
+            "key": "uk_UA-lada-x_low",
+            "name": "lada",
+            "language": "uk_UA",
+            "quality": "x_low",
+            "espeak": "uk",
+            "sampleRate": 16000,
+            "files": [
+                {
+                    "path": "uk/uk_UA/lada/x_low/MODEL_CARD",
+                    "size": 267,
+                    "sha256": "e573364d00e4497e2aa96475d785887eb3ce901b3af9fda49f7f772c3cc5ff4a"
+                },
+                {
+                    "path": "uk/uk_UA/lada/x_low/uk_UA-lada-x_low.onnx",
+                    "size": 20628813,
+                    "sha256": "f8d015d3fc19ea6bd8ac3ca1fd0c0fbac5054c609599ee73799235fd2cf5c786"
+                },
+                {
+                    "path": "uk/uk_UA/lada/x_low/uk_UA-lada-x_low.onnx.json",
+                    "size": 4186,
+                    "sha256": "2df74b622e78930e8a62432d1cc8380f79f34f02c8c58ebd68e6ccbc857d80aa"
+                }
+            ],
+            "licences": [
+                "Apache 2.0"
+            ],
+            "dataset": "https://github.com/egorsmkv/ukrainian-tts-datasets/tree/main/lada"
+        },
+        {
+            "key": "uk_UA-mykyta-high",
+            "name": "mykyta",
+            "language": "uk_UA",
+            "quality": "high",
+            "espeak": "uk",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "uk/uk_UA/mykyta/high/MODEL_CARD",
+                    "size": 292,
+                    "sha256": "2fb2c84c0e89b91f3e69bdc94dedc07c60f2b95d51ae6e4245942c65d4c06b61"
+                },
+                {
+                    "path": "uk/uk_UA/mykyta/high/uk_UA-mykyta-high.onnx",
+                    "size": 114204024,
+                    "sha256": "081d253cd246d7d4d698c6dd147b74cad498dafd213527887a3a490519138243"
+                },
+                {
+                    "path": "uk/uk_UA/mykyta/high/uk_UA-mykyta-high.onnx.json",
+                    "size": 4904,
+                    "sha256": "b5db6b4efb02d4a0e8f128253fd64e82dfa72d1105e9060b0c6fd9610eec6a4f"
+                }
+            ],
+            "licences": [
+                "Apache 2.0"
+            ],
+            "dataset": "https://github.com/egorsmkv/ukrainian-tts-datasets"
+        },
+        {
+            "key": "uk_UA-oleksa-high",
+            "name": "oleksa",
+            "language": "uk_UA",
+            "quality": "high",
+            "espeak": "uk",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "uk/uk_UA/oleksa/high/MODEL_CARD",
+                    "size": 292,
+                    "sha256": "38740dbed053f7e944332b06d47c0f231e174032a4beb973e0abae5be5649057"
+                },
+                {
+                    "path": "uk/uk_UA/oleksa/high/uk_UA-oleksa-high.onnx",
+                    "size": 114204024,
+                    "sha256": "e5524d8d6b3685abd6daa616edae22c782b1eaa1541c0e5922183cf5f2d155b7"
+                },
+                {
+                    "path": "uk/uk_UA/oleksa/high/uk_UA-oleksa-high.onnx.json",
+                    "size": 4904,
+                    "sha256": "296374263ad11d2c6c187a9e4cedf72a5b7ba3ddfc438da5eb8bf32fda3ede42"
+                }
+            ],
+            "licences": [
+                "Apache 2.0"
+            ],
+            "dataset": "https://github.com/egorsmkv/ukrainian-tts-datasets"
+        },
+        {
+            "key": "uk_UA-tetiana-high",
+            "name": "tetiana",
+            "language": "uk_UA",
+            "quality": "high",
+            "espeak": "uk",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "uk/uk_UA/tetiana/high/MODEL_CARD",
+                    "size": 294,
+                    "sha256": "78aa34be26a6b2bc087767f28d824831f1e8614dcbc92f2d80fd745011fffdcc"
+                },
+                {
+                    "path": "uk/uk_UA/tetiana/high/uk_UA-tetiana-high.onnx",
+                    "size": 114204024,
+                    "sha256": "1206d8447b99632badeb63d6132241f76cf551874e5254eb8836db36aed7c85c"
+                },
+                {
+                    "path": "uk/uk_UA/tetiana/high/uk_UA-tetiana-high.onnx.json",
+                    "size": 4905,
+                    "sha256": "c96a051028976afc74269f73470651384deb6872431f890cad3b6424d09e812b"
+                }
+            ],
+            "licences": [
+                "Apache 2.0"
+            ],
+            "dataset": "https://github.com/egorsmkv/ukrainian-tts-datasets"
+        },
+        {
+            "key": "ur_PK-aegis_female-medium",
+            "name": "aegis_female",
+            "language": "ur_PK",
+            "quality": "medium",
+            "espeak": "ur",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "ur/ur_PK/aegis_female/medium/MODEL_CARD",
+                    "size": 611,
+                    "sha256": "f9f16fbcfeec2c233be21c734125d6c1ada7ac0037c6ffd7751065f566b53b6e"
+                },
+                {
+                    "path": "ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx",
+                    "size": 63515589,
+                    "sha256": "3ec306035cfd0bbc22342fee5890450708a16dd231809522731678aa583c961f"
+                },
+                {
+                    "path": "ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx.json",
+                    "size": 5236,
+                    "sha256": "a8385c217a7e276acf5234bf01dbd0adb007a57c32ffbcc57d2db7eac3979bb6"
+                }
+            ],
+            "licences": [
+                "mit",
+                "MIT"
+            ]
+        },
+        {
+            "key": "vi_VN-vais1000-medium",
+            "name": "vais1000",
+            "language": "vi_VN",
+            "quality": "medium",
+            "espeak": "vi",
+            "sampleRate": 22050,
+            "files": [
+                {
+                    "path": "vi/vi_VN/vais1000/medium/MODEL_CARD",
+                    "size": 538,
+                    "sha256": "30ddb0c918c28fea1af865c7b2e0b23b77a938734e5db8e667dc50b3b80e9993"
+                },
+                {
+                    "path": "vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx",
+                    "size": 63221984,
+                    "sha256": "0567643f67b8329a46b3f0b549befc58e1e7e21ef558677768068d23a41d8471"
+                },
+                {
+                    "path": "vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json",
+                    "size": 6197,
+                    "sha256": "19240ab1eb13e5eb9c7dd00f9d1de5db08ff88d591c5008cbd24f1a25f51e13a"
+                }
+            ],
+            "licences": [
+                "https://creativecommons.org/licenses/by/4.0/"
+            ],
+            "base": "the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.",
+            "baseVoices": [
+                "en_GB-cori-high",
+                "en_GB-cori-medium",
+                "en_US-hifi_tts_92-medium"
+            ],
+            "dataset": "https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus"
+        }
+    ]
+}

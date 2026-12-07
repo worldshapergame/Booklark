@@ -81,12 +81,6 @@ class Supertonic(private val dir: File, threads: Int = defaultThreads()) : AutoC
         return OnnxTensor.createTensor(env, FloatBuffer.wrap(flat), dims)
     }
 
-    /** Speech: [samples] at [sampleRate], and where each stretch of the text said begins and ends in them. */
-    class Speech(val samples: FloatArray, val rate: Int, val parts: List<Part>)
-
-    /** Letters [range] of the text are heard in samples [first] until [first] + [frames]. */
-    data class Part(val range: IntRange, val first: Int, val frames: Int)
-
     /**
      * [text] said in [language] (one of [SupertonicText.LANGUAGES]) by [voice] (one of [VOICES]), [speed] times its pace
      * (0.7 to 2), denoised over [steps] steps (more is better and slower). [random] makes the starting noise: fixed, it
@@ -97,13 +91,13 @@ class Supertonic(private val dir: File, threads: Int = defaultThreads()) : AutoC
         val pace = speed.coerceIn(MIN_SPEED, MAX_SPEED)
         val chunks = SupertonicText.chunks(text, SupertonicText.maxChunk(language))
         val pieces = ArrayList<FloatArray>()
-        val parts = ArrayList<Part>()
+        val parts = ArrayList<Speech.Part>()
         var at = 0
         val gap = (sampleRate * GAP_SECONDS).toInt()
         for ((k, r) in chunks.withIndex()) {
             val wav = infer(text.substring(r.first, r.last + 1), language, st, pace, steps, random)
             if (k > 0) { pieces += FloatArray(gap); at += gap }
-            parts += Part(r, at, wav.size)
+            parts += Speech.Part(r, at, wav.size)
             pieces += wav
             at += wav.size
         }

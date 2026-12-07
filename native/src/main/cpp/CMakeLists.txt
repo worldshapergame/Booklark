@@ -1,5 +1,5 @@
-# The app's own native code: language identification (CLD2) and reading RAR archives (libarchive).
-# Both come from git submodules in native/third_party, pinned to a commit.
+# The app's own native code: language identification (CLD2), reading RAR archives (libarchive) and the phonemes Piper's
+# voices speak from (espeak-ng). Each comes from a git submodule in native/third_party, pinned to a commit.
 cmake_minimum_required(VERSION 3.22)
 project(booklark_native C CXX)
 
@@ -32,9 +32,50 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${THIRD_PARTY}/libarchive libarchive EXCLUDE_FROM_ALL)
 target_compile_options(archive_static PRIVATE -ffunction-sections -fdata-sections)
 
-add_library(booklark_native SHARED native.cc)
+# espeak-ng (GPL-3.0-or-later), at the commit Piper 1.9 builds with, so its phonemes are the ones Piper's voices were
+# trained on. Only text to phonemes is used: no audio, MBROLA, sonic, Klatt or speech-player, and no thread of its own.
+# Its sources are listed here rather than through its CMake, which fetches sonic from the network when configured.
+set(ESPEAK ${THIRD_PARTY}/espeak-ng/src)
+set(ESPEAK_CONFIG ${CMAKE_CURRENT_BINARY_DIR}/espeak-config)
+file(WRITE ${ESPEAK_CONFIG}/config.h [=[
+#define HAVE_MKSTEMP 1
+#define HAVE_NBTOOL_CONFIG_H 0
+#define HAVE_DECL_OPTRESET 0
+#define HAVE_SYS_ENDIAN_H 0
+#define HAVE_ISWBLANK 1
+#define USE_ASYNC 0
+#define USE_KLATT 0
+#define USE_LIBPCAUDIO 0
+#define USE_LIBSONIC 0
+#define USE_MBROLA 0
+#define USE_SPEECHPLAYER 0
+#define PACKAGE_VERSION "1.52.0.1"
+]=])
+add_library(ucd STATIC
+    ${ESPEAK}/ucd-tools/src/case.c ${ESPEAK}/ucd-tools/src/categories.c ${ESPEAK}/ucd-tools/src/ctype.c
+    ${ESPEAK}/ucd-tools/src/proplist.c ${ESPEAK}/ucd-tools/src/scripts.c ${ESPEAK}/ucd-tools/src/tostring.c)
+target_include_directories(ucd PUBLIC ${ESPEAK}/ucd-tools/src/include)
+target_compile_options(ucd PRIVATE -ffunction-sections -fdata-sections)
+set(ESPEAK_LIB ${ESPEAK}/libespeak-ng)
+add_library(espeak STATIC
+    ${ESPEAK_LIB}/common.c ${ESPEAK_LIB}/mnemonics.c ${ESPEAK_LIB}/error.c ${ESPEAK_LIB}/ieee80.c
+    ${ESPEAK_LIB}/compiledata.c ${ESPEAK_LIB}/compiledict.c ${ESPEAK_LIB}/dictionary.c ${ESPEAK_LIB}/encoding.c
+    ${ESPEAK_LIB}/intonation.c ${ESPEAK_LIB}/langopts.c ${ESPEAK_LIB}/numbers.c ${ESPEAK_LIB}/phoneme.c
+    ${ESPEAK_LIB}/phonemelist.c ${ESPEAK_LIB}/readclause.c ${ESPEAK_LIB}/setlengths.c ${ESPEAK_LIB}/soundicon.c
+    ${ESPEAK_LIB}/spect.c ${ESPEAK_LIB}/ssml.c ${ESPEAK_LIB}/synthdata.c ${ESPEAK_LIB}/synthesize.c
+    ${ESPEAK_LIB}/tr_languages.c ${ESPEAK_LIB}/translate.c ${ESPEAK_LIB}/translateword.c ${ESPEAK_LIB}/voices.c
+    ${ESPEAK_LIB}/wavegen.c ${ESPEAK_LIB}/speech.c ${ESPEAK_LIB}/espeak_api.c)
+target_include_directories(espeak BEFORE PRIVATE ${ESPEAK}/include/compat ${ESPEAK_CONFIG})
+target_include_directories(espeak PUBLIC ${ESPEAK}/include)
+# N_PATH_HOME: room for the data folder's path (160 bytes otherwise; a longer one would be cut short). Its own warnings
+# are its own business.
+target_compile_definitions(espeak PRIVATE LIBESPEAK_NG_EXPORT=1 N_PATH_HOME=4096 PATH_ESPEAK_DATA="/nonexistent")
+target_compile_options(espeak PRIVATE -w -fvisibility=hidden -fno-exceptions -fwrapv -ffunction-sections -fdata-sections)
+target_link_libraries(espeak PRIVATE ucd)
+
+add_library(booklark_native SHARED native.cc espeak.cc)
 target_include_directories(booklark_native PRIVATE ${THIRD_PARTY}/libarchive/libarchive)
 target_compile_options(booklark_native PRIVATE -Wall -Werror)
-target_link_libraries(booklark_native PRIVATE cld2 archive_static)
+target_link_libraries(booklark_native PRIVATE cld2 archive_static espeak ucd)
 # keep only what is used; 16 KB pages (the default from NDK r28, stated so it stays true)
 target_link_options(booklark_native PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)

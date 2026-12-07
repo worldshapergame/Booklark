@@ -10,9 +10,14 @@ import com.brainiac.booklark.data.LibraryRepository
 import com.brainiac.booklark.data.SettingsStore
 import com.brainiac.booklark.data.Storage
 import com.brainiac.booklark.mods.Mods
+import com.brainiac.booklark.nativelib.EspeakData
+import com.brainiac.booklark.speech.EspeakPhonemizer
 import com.brainiac.booklark.speech.Narrator
+import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.voices.ModelPack
+import com.brainiac.booklark.voices.PiperCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +53,18 @@ class AppGraph(app: Application) {
         .build()
     /** The mods added to the app; those turned on are loaded in the background. */
     val mods = Mods(File(app.filesDir, "mods"), http, scope)
-    /** Voice models downloaded when wanted, and the voices of Supertonic, one of them. */
+    /** Voice models downloaded when wanted, and the voices they bring: Supertonic's, and Piper's. */
     val models = VoiceModels(app, http)
     val supertonic = SupertonicVoices(models)
+    val piper = PiperVoices(models, EspeakPhonemizer(EspeakData(app)))
+
+    /** Measures how fast [pack] speaks on this phone, once downloaded. */
+    suspend fun time(pack: ModelPack) {
+        if (pack.id.startsWith(PiperCatalog.PACK_PREFIX)) piper.time(pack) else supertonic.time()
+    }
+
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
-    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic) }
+    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper) }
 }
 
 class BooklarkApp : Application() {

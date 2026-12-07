@@ -64,6 +64,9 @@ android {
         unitTests { isIncludeAndroidResources = true }
     }
 
+    // the emulator tests check espeak-ng on the phone against what piper-tts made of the same texts
+    sourceSets["androidTest"].assets.srcDir(rootProject.file("voices/src/test/resources"))
+
     packaging {
         resources { excludes += listOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/LICENSE*", "META-INF/NOTICE*") }
     }
@@ -93,6 +96,8 @@ licensee {
 abstract class AboutAssets : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val jars: ConfigurableFileCollection
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val appLicense: RegularFileProperty
+    /** The GPL's text, for Piper (whose code the app's Piper runner follows), from espeak-ng's copy. */
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val gplLicense: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val nativeList: RegularFileProperty
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val nativeLicenses: ConfigurableFileCollection
     @get:Internal abstract val root: DirectoryProperty
@@ -105,6 +110,7 @@ abstract class AboutAssets : DefaultTask() {
         File(about, "build.json").writeText(JsonOutput.toJson(mapOf("commit" to commit.get())))
         File(out, "licenses").mkdirs()
         appLicense.get().asFile.copyTo(File(out, "licenses/AGPL-3.0-or-later.txt"))
+        gplLicense.get().asFile.copyTo(File(out, "licenses/GPL-3.0-or-later.txt"))
         @Suppress("UNCHECKED_CAST")
         val list = JsonSlurper().parse(nativeList.get().asFile) as List<Map<String, Any>>
         val native = list.mapIndexed { i, e ->
@@ -148,6 +154,7 @@ androidComponents {
                 }.files
             })
             appLicense.set(rootProject.layout.projectDirectory.file("LICENSE"))
+            gplLicense.set(rootProject.layout.projectDirectory.file("native/third_party/espeak-ng/COPYING"))
             nativeList.set(rootProject.layout.projectDirectory.file("native/third_party/licenses.json"))
             @Suppress("UNCHECKED_CAST")
             val list = JsonSlurper().parse(rootProject.file("native/third_party/licenses.json")) as List<Map<String, Any>>

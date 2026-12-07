@@ -4,3 +4,6 @@
 [submodule "native/third_party/libarchive"]
 	path = native/third_party/libarchive
 	url = https://github.com/libarchive/libarchive
+[submodule "native/third_party/espeak-ng"]
+	path = native/third_party/espeak-ng
+	url = https://github.com/espeak-ng/espeak-ng

@@ -1,7 +1,17 @@
 package com.brainiac.booklark
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -11,7 +21,10 @@ import com.brainiac.booklark.ui.library.LicenceAgreement
 import com.brainiac.booklark.ui.library.SUPERTONIC_LICENCE
 import com.brainiac.booklark.ui.library.VoicesScreen
 import com.brainiac.booklark.ui.theme.BooklarkTheme
+import com.brainiac.booklark.ui.library.PiperSection
 import com.brainiac.booklark.voices.Packs
+import com.brainiac.booklark.voices.PiperCatalog
+import com.brainiac.booklark.voices.PiperVoice
 import com.brainiac.booklark.voices.SupertonicSpeed
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -97,5 +110,52 @@ class VoicesShots {
         captureScreenRoboImage("build/shots/voices_licence.png")
         compose.onNodeWithText("Agree and download").performClick()
         assertEquals(1, agreed)
+    }
+
+    // ---- Piper's voices ----
+
+    private val catalog = PiperCatalog.BUILT_IN
+
+    private fun piper(open: String?, name: String, states: Map<String, VoiceModels.State> = emptyMap(), installed: Set<String> = emptySet(),
+                      onOpen: (String?) -> Unit = {}, onDownload: (PiperVoice) -> Unit = {}, onCredit: (PiperVoice) -> Unit = {}) {
+        compose.setContent {
+            BooklarkTheme {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    PiperSection(catalog, installed, open, onOpen, state = { states[it.key] ?: VoiceModels.State.Absent(0) },
+                        onDownload = onDownload, onCredit = onCredit)
+                }
+            }
+        }
+        // the open language's voices in view
+        if (open != null) compose.onAllNodesWithText("Licence and credit").onLast().performScrollTo()
+        compose.onRoot().captureRoboImage("build/shots/$name.png")
+    }
+
+    @Test fun piperLanguages() {
+        var opened: String? = null
+        piper(null, "voices_piper", installed = setOf("piper-it_IT-paola-medium"), onOpen = { opened = it })
+        compose.onNodeWithText("Piper voices").assertExists()
+        compose.onNodeWithText("Catalan (Spain)").assertExists()
+        compose.onNodeWithText("3 voices · 1 downloaded").assertExists()
+        compose.onNodeWithText("Italian (Italy)").performScrollTo().performClick()
+        assertEquals("it_IT", opened)
+    }
+
+    @Test fun piperVoicesOfALanguage() {
+        var downloading: PiperVoice? = null
+        var credited: PiperVoice? = null
+        piper("it_IT", "voices_piper_italian", mapOf(
+            "it_IT-paola-medium" to VoiceModels.State.Ready(SupertonicSpeed(14.2, 14.2)),
+            "it_IT-serena-medium" to VoiceModels.State.Fetching(9_000_000, catalog.voice("it_IT-serena-medium")!!.size),
+        ), installed = setOf("piper-it_IT-paola-medium"), onDownload = { downloading = it }, onCredit = { credited = it })
+        compose.onNodeWithText("Suggested").assertExists()
+        compose.onNodeWithText("Ready. On this phone it speaks 14.2 times as fast as you listen.").assertExists()
+        compose.onNodeWithText("Medium quality · 63 MB · CC0").assertExists()
+        compose.onNodeWithText("Downloading: 9 MB of 63 MB").assertExists()
+        // the best voice first
+        compose.onAllNodesWithText("Licence and credit").onFirst().performScrollTo().performClick()
+        assertEquals("it_IT-serena-high", credited?.key)
+        compose.onNodeWithText("Download (114 MB)").performScrollTo().performClick()
+        assertEquals("it_IT-serena-high", downloading?.key)
     }
 }

@@ -40,8 +40,8 @@ class AboutTest {
         assertEquals("AGPL-3.0", mupdf.licence)
         assertEquals(AboutInfo.LICENCE_TEXT, mupdf.text)
         // every licence can be read in the app
-        assertEquals("without a licence text", emptyList<String>(), info.credits.filter { it.text == null }.map { it.name })
-        for (c in info.credits) context.assets.open(c.text!!).close()
+        assertEquals("without a licence text", emptyList<String>(), info.credits.filter { it.text == null && it.inline == null }.map { it.name })
+        for (c in info.credits) c.text?.let { context.assets.open(it).close() }
         assertTrue(info.notices, info.notices.contains("Apache Commons Compress"))
         assertTrue(info.credits.none { it.name.contains("ML Kit", ignoreCase = true) || it.name.contains("junrar", ignoreCase = true) })
         // ONNX Runtime with its own copyright and the notices of what it contains; the voice model with its licence
@@ -51,6 +51,15 @@ class AboutTest {
         assertTrue(ortText.contains("Copyright (c) Microsoft Corporation") && ortText.contains("protobuf"))
         val voices = info.credits.single { it.name.startsWith("Supertonic 3") }
         assertEquals("OpenRAIL-M", voices.licence)
+        // Piper: espeak-ng (native, GPL), Piper's own code (GPL) and each voice's makers, with what it was finetuned from
+        val espeak = info.credits.single { it.name.startsWith("eSpeak NG") }
+        assertEquals("GPL-3.0-or-later", espeak.licence)
+        val piper = info.credits.single { it.name.startsWith("Piper,") }
+        assertEquals(AboutInfo.GPL_TEXT, piper.text)
+        assertTrue(context.assets.open(piper.text!!).use { it.readBytes().toString(Charsets.UTF_8) }.contains("GNU GENERAL PUBLIC LICENSE"))
+        val piperVoices = info.credits.single { it.name.startsWith("Piper voices") }
+        assertTrue(piperVoices.inline!!.contains("Paola, a Piper voice speaking Italian (Italy)"))
+        assertTrue(piperVoices.inline!!.contains("hifi_tts_92"))
         // the source code of exactly this build
         assertTrue(info.commit, info.commit.length >= 7)
         assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)

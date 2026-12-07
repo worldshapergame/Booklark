@@ -5,7 +5,6 @@ import com.brainiac.booklark.voices.Packs
 import com.brainiac.booklark.voices.Supertonic
 import com.brainiac.booklark.voices.SupertonicSpeed
 import com.brainiac.booklark.voices.SupertonicText
-import com.brainiac.booklark.voices.WordTimes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -15,8 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Random
 import java.util.concurrent.Executors
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Supertone's Supertonic 3 voices, on this phone once downloaded (see [VoiceModels]): ten voices, each in 31
@@ -48,7 +45,7 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
         val sound = onThread {
             // the same sentence is said the same way each time
             val seed = text.hashCode().toLong() * 31 + style.hashCode()
-            sound(text, it.speak(text, language, style, pace, steps, Random(seed)))
+            soundOf(text, it.speak(text, language, style, pace, steps, Random(seed)))
         }
         // faster than the voice goes by itself
         return if (speed > pace * 1.005f) Stretch.faster(sound, speed / pace) else sound
@@ -113,24 +110,6 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
                 val female = v.startsWith("F")
                 Voice(ID, "$lang/$v", "${if (female) "Female" else "Male"} ${v.drop(1)} (Supertonic)", lang, female = female, quality = 500)
             }
-        }
-
-        /** Speech as 16-bit sound, with each word placed where it is likely heard. */
-        internal fun sound(text: String, speech: Supertonic.Speech): Sound {
-            val f = speech.samples
-            val pcm = ShortArray(f.size) { (f[it].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort() }
-            val words = speech.parts.flatMap { p ->
-                WordTimes.estimate(text, p.range, p.first, p.frames, lead(f, p.first, p.frames, speech.rate))
-                    .map { WordAt(it.start, it.end, it.frame) }
-            }
-            return Sound(pcm, speech.rate, words)
-        }
-
-        /** The quiet at the start of a stretch of speech, in samples: up to the first sound louder than a breath. */
-        internal fun lead(samples: FloatArray, first: Int, frames: Int, rate: Int): Int {
-            val most = minOf(frames / 3, rate * 2 / 5)
-            for (i in 0 until most) if (abs(samples[first + i]) > 0.02f) return i
-            return most
         }
     }
 }

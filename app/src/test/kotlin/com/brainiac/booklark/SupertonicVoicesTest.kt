@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.brainiac.booklark.speech.SpeechUnavailable
 import com.brainiac.booklark.speech.SupertonicVoices
+import com.brainiac.booklark.speech.soundOf
 import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.ui.library.SUPERTONIC_LICENCE
 import com.brainiac.booklark.ui.library.reflow
 import com.brainiac.booklark.ui.library.useRestrictions
 import com.brainiac.booklark.voices.ModelFile
 import com.brainiac.booklark.voices.ModelPack
+import com.brainiac.booklark.voices.Speech
 import com.brainiac.booklark.voices.Supertonic
 import com.brainiac.booklark.voices.SupertonicSpeed
 import kotlinx.coroutines.runBlocking
@@ -90,8 +92,8 @@ class SupertonicVoicesTest {
             if (inFirst || inSecond) 0.3f * kotlin.math.sin(i * 0.05f) else 0f
         }
         samples[rate / 2] = 1.7f
-        val speech = Supertonic.Speech(samples, rate, listOf(Supertonic.Part(first, 0, rate), Supertonic.Part(second, rate, rate * 2)))
-        val sound = SupertonicVoices.sound(text, speech)
+        val speech = Speech(samples, rate, listOf(Speech.Part(first, 0, rate), Speech.Part(second, rate, rate * 2)))
+        val sound = soundOf(text, speech)
         assertEquals(rate, sound.rate)
         assertEquals(samples.size, sound.pcm.size)
         assertEquals("clipped, not wrapped", Short.MAX_VALUE, sound.pcm[rate / 2])

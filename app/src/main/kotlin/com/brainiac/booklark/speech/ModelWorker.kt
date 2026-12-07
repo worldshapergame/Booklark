@@ -58,7 +58,7 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         // how fast it is here, so it is used only where it keeps up with the listener
         setProgress(workDataOf(PHASE to TIMING))
         if (inForeground) foreground(info(pack, pack.size, pack.size, timing = true))
-        runCatching { graph.supertonic.time() }
+        runCatching { graph.time(pack) }
         return Result.success()
     }
 

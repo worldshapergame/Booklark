@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,18 +51,22 @@ import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.Packs
+import com.brainiac.booklark.voices.PiperLicences
+import com.brainiac.booklark.voices.PiperVoice
 import com.brainiac.booklark.voices.SupertonicText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 /** Where Supertonic's licence is in the app, to be read before it is downloaded. */
 const val SUPERTONIC_LICENCE = "licenses/Supertonic-3-OpenRAIL-M.txt"
 
 /**
- * Voices and models, over the whole screen: the voice models that can be downloaded, each one's download, and its
- * licence, which is shown (with what it may not be used for) before it is downloaded.
+ * Voices and models, over the whole screen: the voice models that can be downloaded (Supertonic, and each of Piper's
+ * voices), each one's download, and its licence. Supertonic's is shown, with what it may not be used for, before it is
+ * downloaded; a Piper voice's licence and credit are a tap away.
  */
 @Composable
 fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
@@ -70,47 +75,74 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
     val pack = Packs.SUPERTONIC_3
     val models = graph.models
     val state by remember(pack) { models.state(pack) }.collectAsStateWithLifecycle(null)
+    val installed by remember { models.installedIds() }.collectAsStateWithLifecycle(emptySet())
     val wifiOnly by graph.settings.modelsWifiOnly.collectAsStateWithLifecycle(true)
     val licence by produceState<String?>(null) {
         value = withContext(Dispatchers.IO) { runCatching { context.assets.open(SUPERTONIC_LICENCE).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() }
     }
     var agreeing by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ModelPack?>(null) }
+    var reading by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     // the download's progress is shown in a notification, which needs leave on Android 13 and later
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun download() {
+    fun download(p: ModelPack) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        models.download(pack, wifiOnly)
+        models.download(p, wifiOnly)
+    }
+    fun credit(v: PiperVoice) {
+        val p = graph.piper.pack(v)
+        scope.launch {
+            // the voice's model card, as its makers wrote it, once it is here
+            val card = withContext(Dispatchers.IO) {
+                runCatching { File(models.dir(p), v.card).takeIf { models.installed(p) }?.readText() }.getOrNull()
+            }
+            reading = "${p.name}: ${v.licences.map(PiperLicences::short).distinct().joinToString(" and ")}" to
+                (models.piper.credit(v) + (card?.let { "\n\nIts model card:\n\n$it" } ?: ""))
+        }
     }
 
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        if (reading) {
-            LicenceScreen("${pack.name}: ${pack.licence}", licence) { reading = false }
+        val r = reading
+        if (r != null) {
+            LicenceScreen(r.first, r.second) { reading = null }
         } else {
             VoicesScreen(
                 pack, state, wifiOnly, onClose,
                 // starting afresh asks for the licence to be agreed to; going on with a stopped download doesn't
-                onDownload = { if ((state as? VoiceModels.State.Absent)?.present?.let { it > 0 } == true) download() else agreeing = true },
+                onDownload = { if ((state as? VoiceModels.State.Absent)?.present?.let { it > 0 } == true) download(pack) else agreeing = true },
                 onStop = { models.stop(pack) },
-                onDelete = { deleting = true },
-                onTime = { graph.scope.launch { graph.supertonic.time() } },
+                onDelete = { deleting = pack },
+                onTime = { graph.scope.launch { graph.time(pack) } },
                 onWifiOnly = { on -> scope.launch { graph.settings.setModelsWifiOnly(on); models.rule(on) } },
-                onLicence = { reading = true },
+                onLicence = { reading = "${pack.name}: ${pack.licence}" to licence },
+                piper = {
+                    PiperSection(
+                        models.piper, installed, open, { open = it },
+                        state = { v -> remember(v.key) { models.state(graph.piper.pack(v)) }.collectAsStateWithLifecycle(null).value },
+                        onDownload = { download(graph.piper.pack(it)) },
+                        onStop = { models.stop(graph.piper.pack(it)) },
+                        onDelete = { deleting = graph.piper.pack(it) },
+                        onTime = { v -> graph.scope.launch { graph.time(graph.piper.pack(v)) } },
+                        onCredit = ::credit,
+                    )
+                },
             )
         }
-        if (agreeing) LicenceAgreement(pack, licence, onRead = { agreeing = false; reading = true }, onAgree = { agreeing = false; download() },
-            onCancel = { agreeing = false })
-        if (deleting) AlertDialog(
-            onDismissRequest = { deleting = false },
-            confirmButton = { TextButton({ deleting = false; scope.launch { models.delete(pack) } }) { Text("Delete") } },
-            dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } },
-            title = { Text("Delete ${pack.name}?") },
-            text = { Text("Its voices go, and ${size(pack.size)} are freed. It can be downloaded again.") },
-        )
+        if (agreeing) LicenceAgreement(pack, licence, onRead = { agreeing = false; reading = "${pack.name}: ${pack.licence}" to licence },
+            onAgree = { agreeing = false; download(pack) }, onCancel = { agreeing = false })
+        deleting?.let { p ->
+            AlertDialog(
+                onDismissRequest = { deleting = null },
+                confirmButton = { TextButton({ deleting = null; scope.launch { models.delete(p) } }) { Text("Delete") } },
+                dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+                title = { Text("Delete ${p.name}?") },
+                text = { Text("${if (p == pack) "Its voices go" else "The voice goes"}, and ${size(p.size)} are freed. It can be downloaded again.") },
+            )
+        }
     }
 }
 
@@ -128,6 +160,7 @@ fun VoicesScreen(
     onTime: () -> Unit = {},
     onWifiOnly: (Boolean) -> Unit = {},
     onLicence: () -> Unit = {},
+    piper: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Voices and models") }, navigationIcon = { IconButton(onClose) { Icon(Icons.Default.Close, "Close") } }) },
@@ -141,6 +174,14 @@ fun VoicesScreen(
                     "the phone's own voices, in the languages they speak.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Download over Wi-Fi only", style = MaterialTheme.typography.bodyLarge)
+                    Text("Voices are tens or hundreds of megabytes: mobile data can cost", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(wifiOnly, onWifiOnly)
+            }
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(pack.name, style = MaterialTheme.typography.titleLarge)
@@ -153,17 +194,10 @@ fun VoicesScreen(
                     TextButton(onLicence) { Text("Licence and use restrictions") }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Download over Wi-Fi only", style = MaterialTheme.typography.bodyLarge)
-                    Text("Models are hundreds of megabytes: mobile data can cost", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(wifiOnly, onWifiOnly)
-            }
+            piper()
             Text(
-                "A download goes on with Booklark closed, and picks up where it stopped. Once downloaded, the model is tried " +
-                    "on this phone: its voices are used only if it speaks faster than you listen.",
+                "A download goes on with Booklark closed, and picks up where it stopped. Once downloaded, a voice is tried " +
+                    "on this phone: it is used only if it speaks faster than you listen.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -171,7 +205,7 @@ fun VoicesScreen(
 }
 
 @Composable
-private fun ModelState(pack: ModelPack, state: VoiceModels.State?, onDownload: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit, onTime: () -> Unit) {
+internal fun ModelState(pack: ModelPack, state: VoiceModels.State?, onDownload: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit, onTime: () -> Unit) {
     val total = pack.size
     @Composable fun progress(done: Long) = LinearProgressIndicator({ (done.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 4.dp))
     @Composable fun note(text: String, error: Boolean = false) = Text(text, style = MaterialTheme.typography.bodyMedium,
@@ -288,7 +322,7 @@ fun LicenceScreen(title: String, text: String?, onBack: () -> Unit) {
 }
 
 /** Sizes as people read them: "401 MB". */
-private fun size(bytes: Long): String = when {
+internal fun size(bytes: Long): String = when {
     bytes >= 1_000_000 -> "%d MB".format(bytes / 1_000_000)
     bytes >= 1_000 -> "%d kB".format(bytes / 1_000)
     else -> "$bytes bytes"

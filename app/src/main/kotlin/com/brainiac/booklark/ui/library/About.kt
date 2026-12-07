@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.brainiac.booklark.voices.PiperCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -50,9 +51,15 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Something in the app that isn't its own code, and its licence. [text] is the licence's text in the assets. */
+/**
+ * Something in the app that isn't its own code, and its licence. [text] is the licence's text in the assets, or [inline]
+ * the text itself.
+ */
 @Immutable
-data class Credit(val name: String, val version: String, val licence: String, val text: String?, val url: String?, val note: String? = null)
+data class Credit(
+    val name: String, val version: String, val licence: String, val text: String?, val url: String?, val note: String? = null,
+    val inline: String? = null,
+)
 
 /** What the About screen shows: the app's version, the commit its source code is at, and everything it is built with. */
 @Immutable
@@ -65,6 +72,7 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
         const val PUBLISHER = "Brainiac"
         const val LICENCE = "GNU AGPL 3.0 or later"
         const val LICENCE_TEXT = "licenses/AGPL-3.0-or-later.txt"
+        const val GPL_TEXT = "licenses/GPL-3.0-or-later.txt"
 
         /** Read from the assets the build makes (see app/build.gradle.kts: licensee and AboutAssets). */
         fun load(context: Context): AboutInfo {
@@ -105,6 +113,13 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
                 "https://huggingface.co/Supertone/supertonic-3", note = "downloaded only when you choose to")
             credits += Credit("Supertonic reference code, by Supertone", "", "MIT", "licenses/supertonic-code.txt",
                 "https://github.com/supertone-inc/supertonic", note = "how the voices are run")
+            credits += Credit("Piper, by the Open Home Foundation", "1.9.0", "GPL-3.0-or-later", GPL_TEXT,
+                "https://github.com/OHF-Voice/piper1-gpl", note = "how its voices are run, rewritten in Kotlin")
+            val piper = PiperCatalog.BUILT_IN
+            credits += Credit("Piper voices, by their makers", piper.revision.take(7), "each its own", null,
+                "https://huggingface.co/rhasspy/piper-voices", note = "downloaded only when you choose to",
+                inline = "Each Piper voice is shared by its makers under the licence named below, and was trained on the " +
+                    "data named. Those downloaded come with their model cards.\n\n" + piper.credits())
             val commit = read("about/build.json")?.let { json.parseToJsonElement(it).jsonObject.str("commit") } ?: "unknown"
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
             return AboutInfo(version, commit, credits.sortedBy { it.name.lowercase() }, read("about/notices.txt").orEmpty().trim())
@@ -124,8 +139,8 @@ fun AboutDialog(onClose: () -> Unit) {
     }
 }
 
-/** A licence's text, read from the assets: [path] null shows only where to find it. */
-private data class Reading(val title: String, val path: String?, val url: String?)
+/** A licence's text, read from the assets ([path]) or given ([inline]): with neither, only where to find it. */
+private data class Reading(val title: String, val path: String?, val url: String?, val inline: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,7 +190,7 @@ fun AboutScreen(info: AboutInfo?, onClose: () -> Unit) {
                     ListItem(
                         headlineContent = { Text(c.name) },
                         supportingContent = { Text(listOfNotNull(c.version.ifEmpty { null }, c.licence, c.note).joinToString(" · ")) },
-                        modifier = Modifier.clickable { reading = Reading("${c.name}: ${c.licence}", c.text, c.url) },
+                        modifier = Modifier.clickable { reading = Reading("${c.name}: ${c.licence}", c.text, c.url, c.inline) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
@@ -193,14 +208,14 @@ fun AboutScreen(info: AboutInfo?, onClose: () -> Unit) {
 @Composable
 private fun LicenceText(r: Reading, modifier: Modifier, open: (String) -> Unit) {
     val context = LocalContext.current
-    val text by produceState<String?>(null, r.path) {
-        value = r.path?.let { p -> withContext(Dispatchers.IO) { runCatching { context.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() } }
+    val text by produceState(r.inline, r) {
+        r.path?.let { p -> value = withContext(Dispatchers.IO) { runCatching { context.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() } }
     }
     // a paragraph at a time: some notices run to hundreds of pages
     val paragraphs = remember(text) { text?.let { reflow(it).split("\n\n") }.orEmpty() }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         r.url?.let { url -> item { OutlinedButton({ open(url) }) { Text("Website") } } }
-        if (text == null && r.path == null) item { Text("Its licence is on its website.", style = MaterialTheme.typography.bodyMedium) }
+        if (text == null && r.path == null && r.inline == null) item { Text("Its licence is on its website.", style = MaterialTheme.typography.bodyMedium) }
         items(paragraphs) { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }

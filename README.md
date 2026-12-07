@@ -36,30 +36,32 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 **Reading aloud**
 - From any page, with the sentence and word being said highlighted and the pages turning along. It goes on with the screen off, with controls in the notification, on the lock screen and on headsets, and a sleep timer.
 - Page numbers are never read and running heads only once. Footnotes are read right after the word that cites them, with a soft chime. A passage in another language is read by that language's voice.
-- **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, then the phone's own.
+- **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, Piper's voices downloaded, then the phone's own. A voice you choose for a language is used first, whatever its kind.
 - **Voices that speak on the phone:** ⋮ menu > **Voices and models** (or **Download voices** in the reader's Voice settings).
   - Supertonic 3, by Supertone: five women's and five men's voices, each speaking 31 languages, with no connection needed.
   - 401 MB, downloaded from Hugging Face at a fixed revision, every file checked against its SHA-256. Over Wi-Fi only unless you say otherwise. The download goes on with the app closed and picks up where it stopped.
   - Once downloaded it is timed on the phone. It is used with its full 8 steps if it keeps well ahead of the listener, with 4 quicker steps if only those do, and not at all if it is too slow there.
   - Its licence (OpenRAIL-M) and what it may not be used for are shown before it is downloaded, and in About.
   - It runs on ONNX Runtime, whose telemetry to Microsoft is switched off. Nothing you read leaves the phone.
+  - Piper voices: 96 lighter voices in 40 languages (36 without counting regions), among them Afrikaans, Basque, Catalan, Gujarati, Kazakh, Kannada, Marathi, Nepali, Norwegian, Persian, Sinhala, Tamil and Telugu, which Supertonic doesn't speak. Each is downloaded on its own (20 to 137 MB) and timed on the phone the same way.
+  - Only voices whose model card names a licence that allows a paid app (CC0, public domain, CC BY, CC BY-SA, Apache, MIT, GPL) are offered, and only when the voice they were finetuned from allows it too. The list is pinned to one revision of rhasspy/piper-voices and every file is checked against its SHA-256.
+  - Their phonemes come from eSpeak NG, built into the app at the commit Piper 1.9 uses, so each voice hears what it was trained on. Each voice's licence and credit (its makers, its training data, the voice it was finetuned from) are a tap away, and all of them are in About.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Piper voices on the phone, for languages Supertonic doesn't speak (only voices whose licence allows a paid app).
-2. Scan to PDF with OCR.
-3. Translation (live, on the page, read aloud).
-4. Faithful upscaling, per page or the whole book.
-5. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
-6. Audiobook export, and a pass for slower phones.
-7. Google Play.
+1. Scan to PDF with OCR.
+2. Translation (live, on the page, read aloud).
+3. Faithful upscaling, per page or the whole book.
+4. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+5. Audiobook export, and a pass for slower phones.
+6. Google Play.
 
 ## Building
 
-You need JDK 17, the Android SDK with `platforms;android-37.1`, `build-tools;36.1.0`, `ndk;29.0.14206865` and `cmake;4.1.2`, Python 3, and Gradle 9.9.3. No wrapper jar is kept in the repository; CI installs Gradle with `gradle/actions/setup-gradle`.
+You need JDK 17, the Android SDK with `platforms;android-37.1`, `build-tools;36.1.0`, `ndk;29.0.14206865` and `cmake;4.1.2`, a C and C++ compiler for this machine (the build compiles eSpeak NG's data with it), Python 3, and Gradle 9.9.3. No wrapper jar is kept in the repository; CI installs Gradle with `gradle/actions/setup-gradle`.
 
 The native libraries come in as git submodules, so clone with them:
 
@@ -70,9 +72,11 @@ git clone --recursive https://github.com/worldshapergame/bookworm      # or, in 
 ```sh
 gradle :core:test                                    # text, library and conversion logic (plain JVM)
 gradle :mods:test                                    # the mod sandbox and API (plain JVM)
-gradle :voices:test                                  # Supertonic's text handling, word timing and downloads (plain JVM)
+gradle :voices:test                                  # Supertonic and Piper: text, phonemes, word timing, licences, downloads (plain JVM)
 gradle :voices:fetchSupertonic -Pinto=$HOME/supertonic-3    # the model (401 MB), checked as the app checks it
-BOOKLARK_SUPERTONIC=$HOME/supertonic-3 gradle :voices:test   # ...then the tests that really speak run too
+gradle :voices:fetchPiper -Pinto=$HOME/piper                # one Piper voice (it_IT-paola-medium, 63 MB), the same way
+BOOKLARK_SUPERTONIC=$HOME/supertonic-3 BOOKLARK_PIPER=$HOME/piper gradle :voices:test   # ...then the tests that really speak run too
+gradle :voices:piperCatalog                          # read every Piper model card again and rewrite the list of voices offered
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle :app:assembleRelease                          # the APK
@@ -82,9 +86,9 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 
 **Modules:**
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
-- `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics. Their sources are git submodules in `native/third_party`, pinned to a commit.
+- `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes. Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
-- `:voices`: pure Kotlin. Supertonic 3 on ONNX Runtime (text clean-up, the four models in turn, word timing) and the checked, resumable model downloader.
+- `:voices`: pure Kotlin. Supertonic 3 and Piper on ONNX Runtime (text clean-up, phonemes to ids as Piper does them, word timing), the Piper voice list and its licence rule, and the checked, resumable model downloader.
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI

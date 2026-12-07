@@ -12,6 +12,7 @@ import androidx.work.workDataOf
 import com.brainiac.booklark.voices.ModelDownloader
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.Packs
+import com.brainiac.booklark.voices.PiperCatalog
 import com.brainiac.booklark.voices.SupertonicSpeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -28,15 +30,21 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The voice models that are downloaded when wanted (Supertonic 3 for now): where each is kept, whether it is all
- * there, its download (a [ModelWorker], which goes on with the app closed and picks up where it stopped), and how fast
+ * The voice models that are downloaded when wanted (Supertonic 3, and each of Piper's voices in [piper]): where each is
+ * kept, whether it is all there, its download (a [ModelWorker], which goes on with the app closed and picks up where it stopped), and how fast
  * it speaks on this phone. Models are kept out of backups: they are large, and can be downloaded again.
  */
-class VoiceModels(private val context: Context, http: OkHttpClient, val root: File = File(context.noBackupFilesDir, "models")) {
+class VoiceModels(
+    private val context: Context,
+    http: OkHttpClient,
+    val root: File = File(context.noBackupFilesDir, "models"),
+    val piper: PiperCatalog = PiperCatalog.BUILT_IN,
+) {
     val downloader = ModelDownloader(http)
-    val packs: List<ModelPack> = listOf(Packs.SUPERTONIC_3)
+    val packs: List<ModelPack> by lazy { listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) }
+    private val byId by lazy { packs.associateBy { it.id } }
 
-    fun pack(id: String?): ModelPack? = packs.firstOrNull { it.id == id }
+    fun pack(id: String?): ModelPack? = id?.let(byId::get)
     fun dir(pack: ModelPack) = File(root, pack.id)
     fun installed(pack: ModelPack) = downloader.installed(pack, dir(pack))
 
@@ -105,6 +113,10 @@ class VoiceModels(private val context: Context, http: OkHttpClient, val root: Fi
 
     private val work by lazy { WorkManager.getInstance(context) }
 
+    /** The ids of the models that are here, as they change. */
+    fun installedIds(): Flow<Set<String>> =
+        version.map { packs.filter(::installed).map { it.id }.toSet() }.flowOn(Dispatchers.IO)
+
     fun state(pack: ModelPack): Flow<State> =
         combine(work.getWorkInfosForUniqueWorkFlow(workName(pack)), version, testing) { infos, _, t ->
             state(pack, infos.lastOrNull(), pack.id in t)
@@ -137,6 +149,7 @@ class VoiceModels(private val context: Context, http: OkHttpClient, val root: Fi
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(TAG)
+            .addTag(PACK_TAG + pack.id)
             .build()
         // a download already on its way starts again under the new rule, from where it got to
         work.enqueueUniqueWork(workName(pack), ExistingWorkPolicy.REPLACE, request)
@@ -144,9 +157,11 @@ class VoiceModels(private val context: Context, http: OkHttpClient, val root: Fi
 
     /** A download waiting or under way takes the new Wi-Fi rule. */
     suspend fun rule(wifiOnly: Boolean) = withContext(Dispatchers.IO) {
-        for (p in packs) {
-            val info = runCatching { work.getWorkInfosForUniqueWork(workName(p)).get().lastOrNull() }.getOrNull() ?: continue
-            if (!info.state.isFinished) download(p, wifiOnly)
+        val infos = runCatching { work.getWorkInfosByTag(TAG).get() }.getOrNull().orEmpty()
+        for (info in infos) {
+            if (info.state.isFinished) continue
+            val p = info.tags.firstNotNullOfOrNull { t -> t.takeIf { it.startsWith(PACK_TAG) }?.let { pack(it.removePrefix(PACK_TAG)) } } ?: continue
+            download(p, wifiOnly)
         }
     }
 
@@ -164,6 +179,7 @@ class VoiceModels(private val context: Context, http: OkHttpClient, val root: Fi
 
     companion object {
         const val TAG = "voice-model"
+        private const val PACK_TAG = "pack:"
         private const val SPEED = "speed.json"
         fun workName(pack: ModelPack) = "model:${pack.id}"
     }
