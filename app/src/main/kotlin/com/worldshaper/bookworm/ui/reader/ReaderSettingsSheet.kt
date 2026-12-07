@@ -101,9 +101,12 @@ fun ReaderSettingsSheet(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, onDismiss: () -> Unit,
     rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {},
     fonts: FontChoices = FontChoices(),
+    /** For a PDF: whether its text is shown reflowed (null for books that can't be). */
+    reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
 ) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Black.copy(alpha = 0.12f)) {
-        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft, fonts = fonts)
+        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft, fonts = fonts,
+            reflowText = reflowText, onReflowText = onReflowText)
     }
 }
 
@@ -119,6 +122,7 @@ class FontChoices(
 internal fun ReaderSettingsContent(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, startTab: Int = 0,
     rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {}, fonts: FontChoices = FontChoices(),
+    reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
     Column(Modifier.navigationBarsPadding()) {
@@ -127,7 +131,7 @@ internal fun ReaderSettingsContent(
             Tab(tab == 1, { tab = 1 }, text = { Text("Controls") })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft, fonts) else ControlsTab(prefs, onChange)
+            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft, fonts, reflowText, onReflowText) else ControlsTab(prefs, onChange)
         }
     }
 }
@@ -135,7 +139,7 @@ internal fun ReaderSettingsContent(
 @Composable
 private fun LookTab(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, rightToLeft: Boolean, onRightToLeft: (Boolean) -> Unit,
-    fonts: FontChoices,
+    fonts: FontChoices, reflowText: Boolean?, onReflowText: (Boolean) -> Unit,
 ) {
     val type = prefs.type
     fun setType(t: TypeSettings) = onChange(prefs.copy(type = t))
@@ -157,8 +161,13 @@ private fun LookTab(
         }
         SwitchRow("Two pages side by side", "When the phone is turned sideways", prefs.spreads) { onChange(prefs.copy(spreads = it)) }
         Heading("This book")
+        if (reflowText != null) ReflowRow(reflowText, onReflowText)
         SwitchRow("Read right to left", "For manga, and books in Arabic or Hebrew", rightToLeft, onRightToLeft)
         return
+    }
+    if (reflowText != null) {
+        Heading("This book")
+        ReflowRow(reflowText, onReflowText)
     }
 
     Heading("Typeface")
@@ -312,3 +321,8 @@ private fun TapChoice(layout: TapLayout, selected: Boolean, modifier: Modifier, 
         Text(layout.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, maxLines = 3)
     }
 }
+
+/** The switch between a PDF's pages and its text reflowed. */
+@Composable
+private fun ReflowRow(on: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow("Reflow the text", "Laid out like an ebook at your type size, without running heads and page numbers", on, onChange)

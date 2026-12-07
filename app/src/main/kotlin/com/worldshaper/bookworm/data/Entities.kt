@@ -87,6 +87,8 @@ data class BookEntity(
     val loanUntil: Long? = null,
     /** Pages turn the other way, for manga and books in Arabic or Hebrew script. */
     @ColumnInfo(defaultValue = "0") val rightToLeft: Boolean = false,
+    /** A PDF's text is shown reflowed, laid out like an EPUB, instead of its pages. */
+    @ColumnInfo(defaultValue = "0") val reflow: Boolean = false,
 )
 
 /** A bookmark with a name of the reader's choosing. */

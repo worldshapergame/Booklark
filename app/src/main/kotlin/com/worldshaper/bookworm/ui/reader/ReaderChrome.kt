@@ -2,6 +2,8 @@ package com.worldshaper.bookworm.ui.reader
 
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Remove
@@ -97,6 +99,8 @@ internal fun ReaderTopBar(
     title: String, pageHasBookmark: Boolean, onClose: () -> Unit, onContents: () -> Unit, onSettings: () -> Unit,
     onBookmark: () -> Unit, onCover: () -> Unit, onSearch: () -> Unit = {}, onStats: () -> Unit = {},
     autoLabel: String = "Turn pages by themselves", onAuto: () -> Unit = {},
+    /** For a PDF: whether its text is shown reflowed (null for books that can't be). */
+    reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -116,6 +120,10 @@ internal fun ReaderTopBar(
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(menu, { menu = false }) {
+                    if (reflowText != null) DropdownMenuItem(
+                        { Text(if (reflowText) "Show the pages" else "Reflow the text") }, { menu = false; onReflowText(!reflowText) },
+                        leadingIcon = { Icon(if (reflowText) Icons.Outlined.Description else Icons.AutoMirrored.Outlined.WrapText, null) },
+                    )
                     DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
                     DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })
                     DropdownMenuItem({ Text("Use this page as the cover") }, { menu = false; onCover() }, leadingIcon = { Icon(Icons.Outlined.Image, null) })

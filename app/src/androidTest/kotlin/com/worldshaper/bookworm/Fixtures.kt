@@ -61,6 +61,73 @@ object Fixtures {
         return f
     }
 
+    /** A PDF made like a printed book, and what reflowing it should show. */
+    class PrintedBook(val file: File, val pages: Int, val across: String)
+
+    /**
+     * A PDF set like a printed book: 11-point text wrapped to the measure, a running head and a page number on every
+     * page, a chapter heading, a paragraph going on over a page, and a picture. With [scanned], only pictures.
+     */
+    fun printedPdf(f: File, scanned: Boolean = false): PrintedBook {
+        val doc = PdfDocument()
+        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; typeface = android.graphics.Typeface.SERIF }
+        val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f; typeface = android.graphics.Typeface.SERIF }
+        val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f; typeface = android.graphics.Typeface.SERIF }
+        val words = listOf("orchard", "river", "lantern", "meadow", "harbour", "chimney", "willow", "pebble", "thistle", "copper")
+        val paragraphs = (1..9).map { p ->
+            (1..(5 + p % 3)).joinToString(" ") { s -> "Sentence $s of part $p tells of the ${words[(p * 3 + s) % 10]} and the ${words[(p + s * 7) % 10]} by the gate." }
+        }
+        // wrapped greedily to a 240-point measure, the first line of each paragraph indented
+        val lines = ArrayList<Pair<String, Boolean>>()
+        for (para in paragraphs) {
+            var line = ""
+            var first = true
+            for (w in para.split(" ")) {
+                val width = if (first) 224f else 240f
+                val next = if (line.isEmpty()) w else "$line $w"
+                if (line.isNotEmpty() && body.measureText(next) > width) { lines += line to first; first = false; line = w } else line = next
+            }
+            lines += line to first
+        }
+        var across = ""
+        var at = 0
+        var page = 0
+        while (at < lines.size && page < 4) {
+            val pg = doc.startPage(PdfDocument.PageInfo.Builder(300, 450, page + 1).create())
+            val c = pg.canvas
+            if (scanned) {
+                c.drawBitmap(page(page + 1), null, android.graphics.Rect(0, 0, 300, 450), null)
+                doc.finishPage(pg); page++; continue
+            }
+            c.drawText("The Orchard · ${page + 1}", 30f, 24f, small)
+            val number = "– ${page + 1} –"
+            c.drawText(number, 150f - small.measureText(number) / 2, 432f, small)
+            var y = 70f
+            if (page == 0) { c.drawText("Chapter One", 30f, y, big); y += 36f }
+            if (page == 2) { c.drawBitmap(page(2), null, android.graphics.Rect(80, y.toInt(), 220, y.toInt() + 100), null); y += 116f }
+            while (at < lines.size && y < 400f) {
+                val (text, indent) = lines[at]
+                // the second page ends in the middle of a paragraph: the words on either side of the break are kept
+                if (page == 1 && y + 15f >= 400f && at + 1 < lines.size) {
+                    if (lines[at + 1].second) {
+                        // this line ends its paragraph: it goes over to the next page instead
+                        across = lines[at - 1].first.substringAfterLast(' ') + " " + text.substringBefore(' ')
+                        break
+                    }
+                    across = text.substringAfterLast(' ') + " " + lines[at + 1].first.substringBefore(' ')
+                }
+                c.drawText(text, if (indent) 46f else 30f, y, body)
+                y += 15f
+                at++
+            }
+            doc.finishPage(pg)
+            page++
+        }
+        f.outputStream().use { doc.writeTo(it) }
+        doc.close()
+        return PrintedBook(f, page, across)
+    }
+
     private fun zip(f: File, entries: Map<String, ByteArray>, stored: Set<String> = emptySet()): File {
         ZipOutputStream(f.outputStream()).use { z ->
             for ((name, bytes) in entries) {

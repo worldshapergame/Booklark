@@ -6,6 +6,7 @@ import com.worldshaper.bookworm.core.library.FolderTree
 import com.worldshaper.bookworm.core.library.MoveProblem
 import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.doc.MuBook
+import com.worldshaper.bookworm.doc.Reflowed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -120,6 +121,7 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
     suspend fun setRibbon(book: Long, position: String?) = db.books().setRibbon(book, position)
     suspend fun setRibbonFollows(book: Long, follows: Boolean) = db.books().setRibbonFollows(book, follows)
     suspend fun setRightToLeft(book: Long, rtl: Boolean) = db.books().setRightToLeft(book, rtl)
+    suspend fun setReflow(book: Long, reflow: Boolean) = db.books().setReflow(book, reflow)
 
     /** Sets how the books' covers are chosen; null follows the library default. */
     suspend fun setCoverMode(ids: List<Long>, mode: CoverMode?) = db.books().setCoverMode(ids, mode?.name)
@@ -151,5 +153,6 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
         if (b.openName != b.fileName) storage.book(b.openName).delete()
         b.coverFile?.let { storage.cover(it).delete() }
         b.pageCoverFile?.let { storage.cover(it).delete() }
+        Reflowed.forget(storage, b)
     }
 }

@@ -278,7 +278,7 @@ class Backups(
         var b = have.copy(favorite = have.favorite || from.favorite)
         if (newer) b = b.copy(
             lastOpened = from.lastOpened, position = from.position ?: b.position, progress = from.progress, status = from.status,
-            ribbon = from.ribbon, ribbonFollows = from.ribbonFollows, rightToLeft = from.rightToLeft,
+            ribbon = from.ribbon, ribbonFollows = from.ribbonFollows, rightToLeft = from.rightToLeft, reflow = from.reflow,
         )
         if (b.coverMode == null && from.coverMode != null) {
             if (from.coverMode != CoverMode.CHOSEN_PAGE) b = b.copy(coverMode = from.coverMode)

@@ -67,6 +67,7 @@ import com.worldshaper.bookworm.ui.reader.rememberTurner
 import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.ui.reader.ReaderBottomBar
 import com.worldshaper.bookworm.ui.reader.ReaderSettingsContent
+import com.worldshaper.bookworm.ui.reader.ReflowingCard
 import com.worldshaper.bookworm.ui.reader.StatusLine
 import com.worldshaper.bookworm.ui.reader.ReaderTopBar
 import com.worldshaper.bookworm.ui.reader.RibbonOnPage
@@ -142,12 +143,12 @@ class ComponentShots {
     }
 
     @Composable
-    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false, fonts: FontChoices = FontChoices()) {
+    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false, fonts: FontChoices = FontChoices(), reflowText: Boolean? = null) {
         BookwormTheme {
             Box(Modifier.fillMaxSize()) {
                 FakePage(Color(prefs.theme.paper), Color(prefs.theme.ink))
                 Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 8.dp) {
-                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft, fonts = fonts)
+                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft, fonts = fonts, reflowText = reflowText)
                 }
             }
         }
@@ -174,8 +175,20 @@ class ComponentShots {
     }
 
     @Test fun readerSettingsForPdf() {
-        compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.DAY, fitWidth = true), reflowable = false, tab = 0, rightToLeft = true) }
+        compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.DAY, fitWidth = true), reflowable = false, tab = 0, rightToLeft = true, reflowText = false) }
         compose.onRoot().captureRoboImage("build/shots/reader_settings_pdf.png")
+    }
+
+    @Test fun reflowingAPdf() {
+        compose.setContent {
+            BookwormTheme {
+                Box(Modifier.fillMaxSize()) {
+                    FakePage(Color(0xFFFFFFFF), Color(0xFF111111))
+                    ReflowingCard(0.42f, Modifier.align(Alignment.Center))
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/shots/reader_reflowing.png")
     }
 
     @Test fun readerPdfWithThumbnails() {

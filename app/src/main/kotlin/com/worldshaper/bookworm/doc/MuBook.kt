@@ -40,6 +40,47 @@ class MuBook private constructor(
 ) : Closeable {
     val reflowable: Boolean = doc.isReflowable
 
+    /**
+     * For a PDF opened reflowed (see [Reflowed]): how this flowing text's pages answer to the PDF's. Positions are
+     * then kept in the PDF's pages, so the same bookmark, note or place works with the book reflowed or not.
+     */
+    var origin: Origin? = null
+        internal set
+
+    /** The page of this layout each PDF page's text begins on, as they are asked for. */
+    private val anchors = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+
+    private suspend fun anchorPage(pdfPage: Int): Int = anchors[pdfPage] ?: run { d ->
+        runCatching { d.pageNumberFromLocation(d.resolveLink("#p$pdfPage")) }.getOrDefault(-1)
+    }.also { anchors[pdfPage] = it }
+
+    /** The PDF page the text on page [page] of this layout comes from (for a reflowed PDF). */
+    suspend fun originOf(page: Int): Int {
+        val o = origin ?: return page
+        val a = o.anchored
+        if (a.isEmpty()) return 0
+        // the last PDF page whose text begins on or before this page
+        var lo = 0
+        var hi = a.size - 1
+        var found = a[0]
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val p = anchorPage(a[mid])
+            if (p in 0..page) { found = a[mid]; lo = mid + 1 } else hi = mid - 1
+        }
+        return found
+    }
+
+    /** The page of this layout where PDF page [pdfPage]'s text begins (for a reflowed PDF). */
+    suspend fun pageOfOrigin(pdfPage: Int): Int {
+        val o = origin ?: return pdfPage
+        val a = o.anchored
+        if (a.isEmpty()) return 0
+        // the PDF page itself, or the next one with any text when it has none
+        val i = a.indexOfFirst { it >= pdfPage }.let { if (it < 0) a.size - 1 else it }
+        return anchorPage(a[i]).coerceAtLeast(0)
+    }
+
     suspend fun <T> run(block: (Document) -> T): T = withContext(thread) { block(doc) }
 
     /**
@@ -49,6 +90,7 @@ class MuBook private constructor(
     suspend fun layout(width: Float, height: Float, em: Float, css: String? = null, publisherCss: Boolean = true) = run {
         texts.clear()
         links.clear()
+        anchors.clear()
         if (reflowable) {
             if (css != null) it.style(publisherCss, css)
             it.layout(width, height, em)
@@ -242,7 +284,7 @@ class MuBook private constructor(
             Triple(loc.chapter.coerceAtLeast(0), loc.page.coerceAtLeast(0), d.countPages(loc.chapter.coerceAtLeast(0)))
         }
         val quote = runCatching { Relocate.quoteOf(text(page).text) }.getOrNull()
-        return ReadingPosition(page, chapter, Relocate.along(inChapter, count), quote)
+        return ReadingPosition(originOf(page), chapter, Relocate.along(inChapter, count), quote)
     }
 
     /**
@@ -253,12 +295,14 @@ class MuBook private constructor(
         val last = (pageCount() - 1).coerceAtLeast(0)
         val chapter = position.chapter
         val along = position.along
-        if (!reflowable || chapter == null || along == null) return position.page.coerceIn(0, last)
+        // a page number alone: of the PDF, for a reflowed one
+        val byPage = if (origin != null) pageOfOrigin(position.page).coerceIn(0, last) else position.page.coerceIn(0, last)
+        if (!reflowable || chapter == null || along == null) return byPage
         val (start, count) = run { d ->
             val c = chapter.coerceIn(0, (d.countChapters() - 1).coerceAtLeast(0))
             d.pageNumberFromLocation(Location(c, 0)) to d.countPages(c)
         }
-        if (start < 0 || count <= 0) return position.page.coerceIn(0, last)
+        if (start < 0 || count <= 0) return byPage
         val guess = Relocate.guess(along, start, count)
         val quote = position.quote ?: return guess
         return Relocate.find(quote, Relocate.order(guess, start, start + count - 1)) { p ->
@@ -269,7 +313,14 @@ class MuBook private constructor(
     /** The page's size in points. */
     suspend fun pageSize(index: Int): Pair<Float, Float> = bounds(index).let { it.width to it.height }
 
-    suspend fun outline(): List<TocEntry> = run { d ->
+    suspend fun outline(): List<TocEntry> {
+        // a reflowed PDF has the PDF's contents, each entry where its page's text begins; or, without any, its headings
+        val o = origin
+        if (o != null && o.toc.isNotEmpty()) return o.toc.map { it.copy(page = if (it.page < 0) -1 else pageOfOrigin(it.page)) }
+        return ownOutline()
+    }
+
+    private suspend fun ownOutline(): List<TocEntry> = run { d ->
         fun walk(items: Array<Outline>?, depth: Int, out: MutableList<TocEntry>) {
             for (o in items.orEmpty()) {
                 val page = runCatching { d.pageNumberFromLocation(d.resolveLink(o)) }.getOrDefault(-1)

@@ -12,6 +12,8 @@ class Storage(context: Context) {
     /** Fonts the reader imported. */
     val fonts = File(context.filesDir, "fonts").apply { mkdirs() }
     val scratch = File(context.cacheDir, "import").apply { mkdirs() }
+    /** PDFs reflowed into flowing text, one folder per book (made again when the system clears the cache). */
+    val reflowed = File(context.cacheDir, "reflow")
 
     fun book(name: String) = File(books, name)
     fun cover(name: String) = File(covers, name)

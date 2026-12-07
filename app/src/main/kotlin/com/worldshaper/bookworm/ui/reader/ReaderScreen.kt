@@ -104,6 +104,13 @@ import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.BookmarkEntity
 import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.doc.MuBook
+import com.worldshaper.bookworm.doc.Reflowed
+import com.worldshaper.bookworm.data.Storage
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.widthIn
 import com.worldshaper.bookworm.doc.PageBox
 import com.worldshaper.bookworm.doc.TocEntry
 import com.worldshaper.bookworm.ui.common.Art
@@ -118,7 +125,22 @@ import kotlin.math.roundToInt
 private val naturalFormats = setOf(BookFormat.CBZ.name, BookFormat.CBR.name, BookFormat.CB7.name, BookFormat.CBT.name, BookFormat.IMAGE.name)
 
 /** An open book, and what the reader keeps about it from one layout to the next. */
-private class Session(val book: BookEntity, val mu: MuBook) {
+private class Session(val book: BookEntity, private val pdf: MuBook) {
+    /** What is being read: the book as it is, or a PDF's text reflowed. */
+    var mu by mutableStateOf(pdf)
+        private set
+    private var reflowed: MuBook? = null
+    /** A PDF (not a comic) whose text can be reflowed, and whether it is shown that way. */
+    val canReflow = !pdf.reflowable && book.format !in naturalFormats
+    var reflow by mutableStateOf(canReflow && book.reflow)
+    /** How far reflowing has got, while it is being done. */
+    var reflowing by mutableStateOf<Float?>(null)
+        private set
+    var reflowProblem by mutableStateOf<String?>(null)
+    /** Whether [mu] is the book as it is to be read (a book kept reflowed is first reflowed). */
+    var ready by mutableStateOf(!reflow)
+        private set
+
     /** Where the reader is, in a form that finds the same text after a relayout. */
     var anchor: ReadingPosition? = ReadingPosition.parse(book.position)
     var ribbon: ReadingPosition? = ReadingPosition.parse(book.ribbon)
@@ -126,23 +148,40 @@ private class Session(val book: BookEntity, val mu: MuBook) {
     var rightToLeft by mutableStateOf(book.rightToLeft)
     private var version = 0
 
+    /** Shows the PDF's pages, or its text reflowed (reflowing it first if that hasn't been done). */
+    suspend fun show(storage: Storage, reflow: Boolean) {
+        try {
+            mu = if (!reflow) pdf else reflowed ?: run {
+                reflowing = 0f
+                try {
+                    Reflowed.open(storage, book, pdf) { p -> if (p >= 1f || p - (reflowing ?: 0f) >= 0.01f) reflowing = p }
+                } finally { reflowing = null }
+            }.also { reflowed = it }
+        } finally { ready = true }
+    }
+
     /**
-     * Lays the book out for a [width]×[height]-point text area (reflowable books only; pages of PDFs stay as they
-     * are) and works out where to open: the ribbon or the last page the first time, the same text afterwards.
+     * Lays [mu] out for a [width]×[height]-point text area (reflowable books only; pages of PDFs stay as they are)
+     * and works out where to open: the ribbon or the last page the first time, the same text afterwards.
      */
-    suspend fun relayout(width: Float, height: Float, em: Float, css: String?, publisherCss: Boolean): Laid {
+    suspend fun relayout(mu: MuBook, width: Float, height: Float, em: Float, css: String?, publisherCss: Boolean): Laid {
         mu.layout(width, height, em, css, publisherCss)
         val pages = mu.pageCount().coerceAtLeast(1)
         val ribbonPage = ribbon?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
         val here = anchor?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
         val start = if (version == 0) Ribbon.startPage(ribbonPage, here, pages) else here ?: 0
         val toc = runCatching { mu.outline() }.getOrDefault(emptyList())
-        return Laid(++version, pages, start, ribbonPage, toc)
+        return Laid(++version, mu, pages, start, ribbonPage, toc)
+    }
+
+    fun close() {
+        pdf.close()
+        reflowed?.close()
     }
 }
 
-/** One layout of the book. */
-private class Laid(val version: Int, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
+/** One layout of the book ([mu]: the book as it is or reflowed). */
+private class Laid(val version: Int, val mu: MuBook, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
 
 /** Where the text (or a PDF page) goes on the screen, in dp. */
 private data class Frame(
@@ -175,13 +214,14 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(theme.paper))) {
         val session by produceState<Result<Session>?>(null, bookId) {
             var mu: MuBook? = null
+            var made: Session? = null
             value = runCatching {
                 val book = graph.library.book(bookId) ?: error("This book is no longer in the library")
                 val m = MuBook.open(graph.storage, book).also { mu = it }
                 graph.library.opened(bookId)
-                Session(book, m)
+                Session(book, m).also { made = it }
             }
-            awaitDispose { mu?.close() }
+            awaitDispose { made?.close() ?: mu?.close() }
         }
         val p = prefs
         when (val r = session) {
@@ -225,6 +265,19 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     var adjusting by remember { mutableStateOf(false) }
     ReaderWindow(prefs.copy(brightness = brightness), chrome || settings)
 
+    // a PDF's text reflowed, made the first time it is asked for
+    LaunchedEffect(s.reflow) {
+        if (!s.canReflow) return@LaunchedEffect
+        try {
+            s.show(graph.storage, s.reflow)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            s.reflowProblem = (e as? Reflowed.NoText)?.message ?: "The text couldn't be reflowed (${e.message ?: e.javaClass.simpleName})."
+            s.reflow = false
+            graph.library.setReflow(s.book.id, false)
+        }
+    }
     val reflow = s.mu.reflowable
     val tone = !reflow && prefs.toneFixedPages && s.book.format !in naturalFormats
     val ld = LocalLayoutDirection.current
@@ -253,10 +306,11 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         val em = prefs.type.size.toFloat()
         var laid by remember { mutableStateOf<Laid?>(null) }
         var busy by remember { mutableStateOf(false) }
-        LaunchedEffect(frame.pageWidth, frame.height, css, em, prefs.type.bookStyles) {
+        LaunchedEffect(s.mu, s.ready, frame.pageWidth, frame.height, css, em, prefs.type.bookStyles) {
+            if (!s.ready) return@LaunchedEffect
             if (laid != null) delay(120) // a burst of changes lays out once
             busy = true
-            laid = s.relayout(frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            laid = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
             busy = false
         }
 
@@ -273,6 +327,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
                 onClose = onClose,
             )
         }
+        s.reflowing?.let { p -> ReflowingCard(p, Modifier.align(Alignment.Center)) }
         if (busy && l != null) CircularProgressIndicator(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(18.dp),
             color = Color(prefs.theme.ink).copy(alpha = 0.5f), strokeWidth = 2.dp,
@@ -287,8 +342,18 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         }
     }
 
+    s.reflowProblem?.let { problem ->
+        AlertDialog(
+            onDismissRequest = { s.reflowProblem = null },
+            confirmButton = { TextButton({ s.reflowProblem = null }) { Text("OK") } },
+            title = { Text("The text can't be reflowed") },
+            text = { Text(problem) },
+        )
+    }
     if (settings) ReaderSettingsSheet(
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
+        reflowText = if (s.canReflow) s.reflow else null,
+        onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(s.book.id, on) } },
         rightToLeft = s.rightToLeft,
         onRightToLeft = { rtl -> s.rightToLeft = rtl; scope.launch { graph.library.setRightToLeft(s.book.id, rtl) } },
         fonts = FontChoices(
@@ -320,7 +385,7 @@ private fun Pages(
     graph: AppGraph, s: Session, laid: Laid, prefs: ReaderPrefs, frame: Frame, tone: Boolean, chrome: Boolean,
     onChrome: (Boolean) -> Unit, onSettings: () -> Unit, onBrightness: (Float) -> Unit, onBrightnessDone: () -> Unit, onClose: () -> Unit,
 ) {
-    val mu = s.mu
+    val mu = laid.mu
     val id = s.book.id
     val theme = prefs.theme
     // two pages side by side when there is room; printed books and comics keep the cover on its own, so the pages that
@@ -599,6 +664,8 @@ private fun Pages(
                 onSearch = { ann.searching = "" },
                 onStats = { stats = true },
                 autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
+                reflowText = if (s.canReflow) s.reflow else null,
+                onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(id, on) } },
                 onAuto = { auto = true; autoPaused = false; onChrome(false) },
                 onBookmark = {
                     markDialog = marksHere.firstOrNull()?.let { MarkDialog.Edit(it, current) }
@@ -829,4 +896,22 @@ internal fun TwoPages(first: Int?, second: Int?, rtl: Boolean, ink: Color, dark:
 private fun Spine(ink: Color, dark: Boolean, modifier: Modifier) {
     val shade = (if (dark) Color.Black else ink).copy(alpha = if (dark) 0.35f else 0.10f)
     Box(modifier.fillMaxHeight().width(36.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, shade, Color.Transparent))))
+}
+
+/** Shown while a PDF's text is being reflowed, which takes a while the first time. */
+@Composable
+internal fun ReflowingCard(progress: Float, modifier: Modifier = Modifier) {
+    Surface(modifier.padding(32.dp).widthIn(max = 360.dp), shape = RoundedCornerShape(16.dp), color = Chrome, contentColor = ChromeInk) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Reflowing the text", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Laying the PDF out like an ebook, without its running heads and page numbers. This is done once.",
+                Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodySmall, color = ChromeInk.copy(alpha = 0.75f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LinearProgressIndicator({ progress }, Modifier.weight(1f), color = ChromeInk, trackColor = ChromeInk.copy(alpha = 0.2f))
+                Text("  ${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 }
