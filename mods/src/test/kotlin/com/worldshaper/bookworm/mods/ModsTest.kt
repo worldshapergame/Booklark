@@ -301,6 +301,39 @@ class ModsTest {
         assertEquals("test", server.takeRequest().headers["Origin"])
     }
 
+    @Test fun lettersBeyondTheFirstPlaneStayWhole() = runBlocking {
+        // LuaJ's own conversions would split an emoji into two halves of three bytes each: everything a mod is
+        // given and gives back is UTF-8
+        val mods = mods()
+        val got = java.util.Collections.synchronizedList(ArrayList<String>())
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { got += text; webSocket.send("back:$text") }
+        }).build())
+        val ws = server.url("/socket").toString().replace("http://", "ws://")
+        val e = add(mods, voiceMod(
+            list = "return {{id = 'wave 🌊', name = 'Wave 🌊', language = 'en'}}",
+            speak = """
+                assert(json.decode('"🌊 \\ud83c\\udf0a"') == '🌊 🌊')
+                assert(json.encode({w = '🌊'}) == '{"w":"🌊"}')
+                local s = assert(websocket.open{url = '$ws'})
+                s:send('🌊')
+                local kind, data = s:receive(5)
+                assert(kind == 'text' and data == 'back:🌊', tostring(data))
+                log('sea 🌊')
+                assert(req.voice == 'wave 🌊')
+                local at = req.text:find('🌊', 1, true)
+                return {audio = '\0\0', format = 'pcm16', rate = 8000, words = {{first = at, last = at + 3, ms = 0}}}
+            """,
+        ))
+        val p = provider(mods)
+        assertEquals("Wave 🌊", p.voices().single().name)
+        val text = "a 🌊 b"
+        val word = p.speak(text, "wave 🌊", 1f, 1f).parts.single().words.single()
+        assertEquals("🌊", text.substring(word.start, word.end))
+        assertEquals(listOf("🌊"), got.toList())
+        assertTrue(mods.log(e.id), "sea 🌊" in mods.log(e.id))
+    }
+
     // ---- what else a mod is given ----
 
     @Test fun helpers() {

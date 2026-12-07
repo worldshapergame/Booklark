@@ -340,3 +340,25 @@ internal object Sandbox {
 internal fun bytes(s: LuaString): ByteArray = ByteArray(s.length()).also { s.copyInto(0, it, 0, it.size) }
 
 internal fun bytes(v: LuaValue): ByteArray = bytes(v.checkstring())
+
+// Text between Kotlin and Lua is always UTF-8. LuaJ's own conversions (LuaValue.valueOf(String), tojstring) write
+// each half of a letter beyond U+FFFF as its own three bytes, which matches nothing a mod gets as UTF-8 (an emoji in
+// the text read aloud) and garbles what it sends.
+
+/** [s] as a Lua string of UTF-8. */
+internal fun str(s: String): LuaString = LuaString.valueOf(s.toByteArray(Charsets.UTF_8))
+
+/** A Lua string (or number) as text, its bytes read as UTF-8. */
+internal fun text(v: LuaValue): String = String(bytes(v.checkstring()), Charsets.UTF_8)
+
+/** Argument [i] as text: an error naming the argument if it isn't a string or number. */
+internal fun Varargs.text(i: Int): String = String(bytes(checkstring(i)), Charsets.UTF_8)
+
+internal fun Varargs.optText(i: Int, default: String): String = if (isnoneornil(i)) default else text(i)
+
+internal fun Varargs.optTextOrNull(i: Int): String? = if (isnoneornil(i)) null else text(i)
+
+internal fun LuaValue.optText(default: String): String = if (isnil()) default else text(this)
+
+/** Anything as text, as tostring would write it (a string as UTF-8). */
+internal fun display(v: LuaValue): String = if (v.type() == LuaValue.TSTRING) text(v) else v.tojstring()

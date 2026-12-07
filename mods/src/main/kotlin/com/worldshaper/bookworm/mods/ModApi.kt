@@ -50,7 +50,6 @@ internal fun fn(f: (Varargs) -> Varargs): LuaValue = object : VarArgFunction() {
 }
 
 internal fun str(b: ByteArray): LuaString = LuaString.valueOf(b)
-internal fun str(s: String): LuaValue = LuaValue.valueOf(s)
 
 /** What a mod gave as its voices: the functions the app calls. */
 internal class VoiceFunctions(val list: LuaValue, val speak: LuaValue)
@@ -95,14 +94,14 @@ internal class ModApi(
             "fail" to fn { a ->
                 val t = LuaTable()
                 t.set(FAILURE, LuaValue.TRUE)
-                t.set("message", a.optjstring(1, "The voice couldn't speak"))
+                t.set("message", str(a.optText(1, "The voice couldn't speak")))
                 t.set("down", LuaValue.valueOf(a.optboolean(2, false)))
                 throw LuaError(t)
             },
         ))
         g.set("http", table(
             "request" to fn { a -> request(a.checktable(1)) },
-            "escape" to fn { a -> str(URLEncoder.encode(a.checkjstring(1), "UTF-8").replace("+", "%20").replace("*", "%2A").replace("%7E", "~")) },
+            "escape" to fn { a -> str(URLEncoder.encode(a.text(1), "UTF-8").replace("+", "%20").replace("*", "%2A").replace("%7E", "~")) },
         ))
         g.set("websocket", table("open" to fn { a -> openSocket(a.checktable(1)) }))
         g.set("crypto", table(
@@ -120,7 +119,7 @@ internal class ModApi(
         ))
         g.set("hex", table(
             "encode" to fn { a -> str(hex(bytes(a.checkstring(1)))) },
-            "decode" to fn { a -> str(unhex(a.checkjstring(1))) },
+            "decode" to fn { a -> str(unhex(a.text(1))) },
         ))
         g.set("base64", table(
             "encode" to fn { a ->
@@ -128,7 +127,7 @@ internal class ModApi(
                 str(if (a.optboolean(2, false)) Base64.getUrlEncoder().withoutPadding().encodeToString(b) else Base64.getEncoder().encodeToString(b))
             },
             "decode" to fn { a ->
-                val s = a.checkjstring(1).trim()
+                val s = a.text(1).trim()
                 val b = runCatching { if ('-' in s || '_' in s) Base64.getUrlDecoder().decode(s) else Base64.getMimeDecoder().decode(s) }
                     .getOrElse { throw LuaError("base64.decode: not base64") }
                 str(b)
@@ -137,7 +136,7 @@ internal class ModApi(
         g.set("json", table(
             "encode" to fn { a -> str(Json.encodeToString(JsonElement.serializer(), toJson(a.arg1(), 0))) },
             "decode" to fn { a ->
-                val e = runCatching { Json.parseToJsonElement(a.checkjstring(1)) }.getOrElse { throw LuaError("json.decode: ${it.message?.lineSequence()?.firstOrNull()}") }
+                val e = runCatching { Json.parseToJsonElement(a.text(1)) }.getOrElse { throw LuaError("json.decode: ${it.message?.lineSequence()?.firstOrNull()}") }
                 fromJson(e)
             },
             "null" to JSON_NULL,
@@ -147,7 +146,7 @@ internal class ModApi(
             "now" to fn { LuaValue.valueOf(System.currentTimeMillis() / 1000.0) },
             "utc" to fn { a -> utc(if (a.isnoneornil(1)) System.currentTimeMillis() / 1000.0 else a.checkdouble(1)) },
             "parse_http" to fn { a ->
-                val t = runCatching { http().parse(a.checkjstring(1))?.time }.getOrNull()
+                val t = runCatching { http().parse(a.text(1))?.time }.getOrNull()
                 if (t == null) LuaValue.NIL else LuaValue.valueOf(t / 1000.0)
             },
             "sleep" to fn { a ->
@@ -168,7 +167,7 @@ internal class ModApi(
             },
         ))
         g.set("settings", table("get" to fn { a ->
-            val key = a.checkjstring(1)
+            val key = a.text(1)
             val s = manifest.settings.firstOrNull { it.key == key } ?: throw LuaError("settings.get: \"$key\" isn't in mod.json")
             val v = settings()[key]?.takeIf(s::accepts) ?: s.fallback
             when {
@@ -177,10 +176,10 @@ internal class ModApi(
                 else -> LuaValue.valueOf(v.doubleOrNull ?: 0.0)
             }
         }))
-        g.set("files", table("read" to fn { a -> files[a.checkjstring(1)]?.let(::str) ?: LuaValue.NIL }))
+        g.set("files", table("read" to fn { a -> files[a.text(1)]?.let(::str) ?: LuaValue.NIL }))
         val loaded = HashMap<String, LuaValue>()
         g.set("require", fn { a ->
-            val name = a.checkjstring(1)
+            val name = a.text(1)
             if (!Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*").matches(name)) throw LuaError("require: \"$name\" isn't a module name")
             loaded[name] ?: run {
                 val path = name.replace('.', '/') + ".lua"
@@ -197,7 +196,7 @@ internal class ModApi(
     private fun line(a: Varargs): String = (1..a.narg()).joinToString("\t") { i ->
         val v = a.arg(i)
         val h = v.metatag(LuaValue.TOSTRING)
-        if (!h.isnil()) h.call(v).tojstring() else v.tojstring()
+        display(if (!h.isnil()) h.call(v) else v)
     }
 
     private fun addVoices(t: LuaTable) {
@@ -232,9 +231,9 @@ internal class ModApi(
             k = n.arg1()
             if (k.isnil()) break
             try {
-                b.header(k.checkjstring(), n.arg(2).checkjstring())
+                b.header(text(k), text(n.arg(2)))
             } catch (e: IllegalArgumentException) {
-                throw LuaError("bad header ${k.tojstring()}: ${e.message}")
+                throw LuaError("bad header ${display(k)}: ${e.message}")
             }
         }
     }
@@ -243,8 +242,8 @@ internal class ModApi(
 
     private fun request(t: LuaTable): Varargs {
         val b = budget()
-        var u = url(t.get("url").checkjstring(), socket = false)
-        var method = t.get("method").optjstring("GET").uppercase(Locale.ROOT)
+        var u = url(text(t.get("url")), socket = false)
+        var method = t.get("method").optText("GET").uppercase(Locale.ROOT)
         var body = t.get("body").let { if (it.isnil()) null else bytes(it.checkstring()) }
         val headers = Request.Builder().url(u).also { headers(it, t.get("headers")) }.build().headers
         val limit = timeout(t, 30.0)
@@ -294,7 +293,7 @@ internal class ModApi(
 
     private fun headersOf(r: Response): LuaTable {
         val h = LuaTable()
-        for (name in r.headers.names()) h.set(name.lowercase(Locale.ROOT), r.headers.values(name).joinToString(", "))
+        for (name in r.headers.names()) h.set(str(name.lowercase(Locale.ROOT)), str(r.headers.values(name).joinToString(", ")))
         return h
     }
 
@@ -308,7 +307,7 @@ internal class ModApi(
 
     private fun openSocket(t: LuaTable): Varargs {
         val b = budget()
-        val u = url(t.get("url").checkjstring(), socket = true)
+        val u = url(text(t.get("url")), socket = true)
         val builder = Request.Builder().url(u)
         headers(builder, t.get("headers"))
         val events = LinkedBlockingQueue<Event>()
@@ -340,7 +339,7 @@ internal class ModApi(
         val ws = LuaTable()
         ws.set("status", open.response.code)
         ws.set("headers", headersOf(open.response))
-        ws.set("send", fn { a -> LuaValue.valueOf(!closed && socket.send(a.checkjstring(2))) })
+        ws.set("send", fn { a -> LuaValue.valueOf(!closed && socket.send(a.text(2))) })
         ws.set("send_binary", fn { a -> LuaValue.valueOf(!closed && socket.send(bytes(a.checkstring(2)).toByteString())) })
         ws.set("receive", fn { a ->
             if (closed) return@fn LuaValue.varargsOf(LuaValue.NIL, str("closed"))
@@ -357,7 +356,7 @@ internal class ModApi(
         ws.set("close", fn { a ->
             if (!closed) {
                 closed = true
-                socket.close(a.optint(2, 1000), a.optjstring(3, null))
+                socket.close(a.optint(2, 1000), a.optTextOrNull(3))
             }
             LuaValue.NONE
         })
@@ -379,7 +378,7 @@ internal class ModApi(
                 if (d.isNaN() || d.isInfinite()) throw LuaError("json.encode: $d isn't a JSON number")
                 if (d == Math.floor(d) && Math.abs(d) < 9.007199254740992E15) JsonPrimitive(d.toLong()) else JsonPrimitive(d)
             }
-            LuaValue.TSTRING -> JsonPrimitive(v.tojstring())
+            LuaValue.TSTRING -> JsonPrimitive(text(v))
             LuaValue.TUSERDATA -> if (v === JSON_NULL) JsonNull else throw LuaError("json.encode: can't write a ${v.typename()}")
             LuaValue.TTABLE -> {
                 val t = v.checktable()
@@ -397,7 +396,7 @@ internal class ModApi(
                         k = x.arg1()
                         if (k.isnil()) break
                         if (k.type() != LuaValue.TSTRING && k.type() != LuaValue.TNUMBER) throw LuaError("json.encode: keys must be strings or numbers")
-                        m[k.tojstring()] = toJson(x.arg(2), depth + 1)
+                        m[display(k)] = toJson(x.arg(2), depth + 1)
                     }
                     JsonObject(m)
                 }

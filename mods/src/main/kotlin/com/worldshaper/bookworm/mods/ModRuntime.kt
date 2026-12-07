@@ -113,7 +113,7 @@ internal class ModRuntime(
             is ModFailure -> t
             is LuaError -> {
                 val o = t.messageObject
-                if (o is LuaTable && o.get(ModApi.FAILURE).toboolean()) ModFailure(o.get("message").optjstring("failed"), o.get("down").toboolean(), t)
+                if (o is LuaTable && o.get(ModApi.FAILURE).toboolean()) ModFailure(o.get("message").optText("failed"), o.get("down").toboolean(), t)
                 else ModFailure("${manifest.name} failed: ${(t.message ?: "error").lineSequence().first()}", down = true, t)
             }
             is StackOverflowError -> ModFailure("${manifest.name} failed: it called itself without end", down = true, t)
@@ -181,9 +181,9 @@ class ModVoiceProvider internal constructor(private val runtime: ModRuntime, pri
     }
 
     private fun voice(t: LuaTable): ModVoiceInfo? {
-        val id = t.get("id").takeIf { it.type() == LuaValue.TSTRING }?.tojstring()?.takeIf { it.isNotBlank() && it.length <= 200 } ?: return null
-        val language = t.get("language").takeIf { it.type() == LuaValue.TSTRING }?.tojstring()?.takeIf { LANGUAGE.matches(it) } ?: return null
-        val name = t.get("name").takeIf { it.type() == LuaValue.TSTRING }?.tojstring()?.take(100)?.ifBlank { null } ?: id
+        val id = t.get("id").takeIf { it.type() == LuaValue.TSTRING }?.let(::text)?.takeIf { it.isNotBlank() && it.length <= 200 } ?: return null
+        val language = t.get("language").takeIf { it.type() == LuaValue.TSTRING }?.let(::text)?.takeIf { LANGUAGE.matches(it) } ?: return null
+        val name = t.get("name").takeIf { it.type() == LuaValue.TSTRING }?.let(::text)?.take(100)?.ifBlank { null } ?: id
         val female = t.get("female").let { if (it.isboolean()) it.toboolean() else null }
         val quality = t.get("quality").optdouble(0.0).toInt().coerceIn(-10_000, 10_000)
         return ModVoiceInfo(id, name, language, female, quality, t.get("multilingual").toboolean())
@@ -220,7 +220,7 @@ class ModVoiceProvider internal constructor(private val runtime: ModRuntime, pri
             if (audio.isEmpty()) bad("gave empty audio")
             total += audio.size
             if (total > MAX_AUDIO) bad("gave over ${MAX_AUDIO / 1024 / 1024} MB of sound")
-            val format = p.get("format").optjstring("mp3").lowercase()
+            val format = p.get("format").optText("mp3").lowercase()
             val rate = p.get("rate").optint(0)
             if (format == "pcm16" && rate !in 4_000..192_000) bad("gave pcm16 sound without a rate (4000 to 192000)")
             val words = ArrayList<ModWord>()
