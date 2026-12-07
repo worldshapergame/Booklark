@@ -1,21 +1,22 @@
 package com.worldshaper.bookworm.speech
 
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.nl.languageid.LanguageIdentification
-import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.worldshaper.bookworm.core.speech.LanguageGuesser
+import com.worldshaper.bookworm.nativelib.Cld2
 import java.util.Locale
 import java.util.MissingResourceException
-import java.util.concurrent.TimeUnit
 
-/** ML Kit's language identification, which runs on the phone (its model is in the app). */
+/**
+ * Language identification on the phone, with CLD2 (in the app's native library). Its shares of the text become the
+ * guesses' confidence, halved when CLD2 isn't sure, so a short or mixed piece doesn't change the voice on its own.
+ * The book's language is not given to CLD2 as a hint: [com.worldshaper.bookworm.core.speech.Languages] already
+ * leans towards it, and the hint would turn a short reply in the passage's language ("Oui.") into the book's.
+ */
 class PhoneLanguageGuesser : LanguageGuesser {
-    private val client by lazy {
-        LanguageIdentification.getClient(LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.05f).build())
-    }
-
     override fun guess(text: String): List<Pair<String, Float>> = runCatching {
-        Tasks.await(client.identifyPossibleLanguages(text), 3, TimeUnit.SECONDS).map { it.languageTag to it.confidence }
+        val result = Cld2.detect(text)
+        val total = result.languages.sumOf { it.second.toDouble() }.toFloat()
+        if (total <= 0f) emptyList()
+        else result.languages.map { (tag, share) -> tag to share / total * (if (result.reliable) 1f else 0.5f) }
     }.getOrDefault(emptyList())
 }
 

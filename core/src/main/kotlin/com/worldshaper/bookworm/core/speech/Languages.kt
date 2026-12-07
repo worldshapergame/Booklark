@@ -3,8 +3,8 @@ package com.worldshaper.bookworm.core.speech
 import java.lang.Character.UnicodeScript
 
 /**
- * Guesses which language a piece of text is in (ML Kit's language identification on the phone): BCP-47 tags with how
- * sure it is of each (0..1), likeliest first. "und" or nothing when it can't tell.
+ * Guesses which language a piece of text is in (CLD2 on the phone): BCP-47 tags with how sure it is of each (0..1),
+ * likeliest first. "und" or nothing when it can't tell.
  */
 fun interface LanguageGuesser {
     fun guess(text: String): List<Pair<String, Float>>

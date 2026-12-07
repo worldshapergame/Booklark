@@ -5,15 +5,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.data.CoverMode
+import com.worldshaper.bookworm.doc.Conversions
 import com.worldshaper.bookworm.doc.MuBook
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.zip.ZipFile
 
 /** On a real Android (the emulator in CI): every format imports, opens in MuPDF and draws a page. */
 @RunWith(AndroidJUnit4::class)
@@ -47,6 +50,18 @@ class FormatsTest {
             println("format $kind -> \"${book.title}\" by ${book.author}, ${book.pageCount} pages, cover ${book.coverFile}")
         }
         assertTrue("Formats with problems:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test fun cbrPagesKeepTheirOrder() {
+        val dir = File(app.cacheDir, "fixtures-cbr").apply { deleteRecursively(); mkdirs() }
+        val cbz = File(dir, "out.cbz")
+        Conversions.cbrToCbz(Fixtures.all(dir).getValue("cbr"), cbz)
+        ZipFile(cbz).use { zip ->
+            val names = zip.entries().toList().map { it.name }
+            // the note and the folder are left out; page1, page2, page10 in that order
+            assertEquals(listOf("00000.png", "00001.png", "00002.png"), names)
+            names.forEachIndexed { i, name -> assertArrayEquals(Fixtures.png(i + 1), zip.getInputStream(zip.getEntry(name)).readBytes()) }
+        }
     }
 
     @Test fun opensByTypeWhenTheNameDoesNotSay() = runBlocking {

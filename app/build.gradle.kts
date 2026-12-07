@@ -1,4 +1,7 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,6 +9,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.licensee)
 }
 
 // Release signing: a keystore from the environment (CI secrets) if there is one, else the debug key,
@@ -17,6 +21,8 @@ android {
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
+    // the NDK :native builds with, also used here to strip debug symbols from the native libraries in the APK
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.worldshaper.bookworm"
@@ -67,12 +73,98 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// Every library in the app must be under a licence that allows selling it alongside AGPL code (MuPDF's): the build
+// fails otherwise, so a proprietary library (as ML Kit was) can't slip in again. Native code from the git submodules
+// is checked the same way by scripts/check-native-licenses.py. The list is shown in the About screen.
+licensee {
+    for (id in listOf("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib", "MPL-2.0", "CC0-1.0",
+        "Unlicense", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0-only", "GPL-3.0-or-later", "GPL-2.0-or-later",
+        "LGPL-2.1-or-later", "LGPL-3.0-only", "LGPL-3.0-or-later")) allow(id)
+    allowUrl("https://www.gnu.org/licenses/agpl-3.0.html") { because("MuPDF names the GNU AGPL v3 by its address") }
+    bundleAndroidAsset.set(true)
+}
+
+/**
+ * What the About screen shows besides licensee's list: the commit the app was built from (its source code), the
+ * app's licence, the native libraries' licences, and the NOTICE files of the Apache-licensed libraries (packaging
+ * drops them from the APK, and the Apache licence asks for them to be shown).
+ */
+abstract class AboutAssets : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val jars: ConfigurableFileCollection
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val appLicense: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val nativeList: RegularFileProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val nativeLicenses: ConfigurableFileCollection
+    @get:Internal abstract val root: DirectoryProperty
+    @get:Input abstract val commit: Property<String>
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun run() {
+        val out = output.get().asFile.apply { deleteRecursively(); mkdirs() }
+        val about = File(out, "about").apply { mkdirs() }
+        File(about, "build.json").writeText(JsonOutput.toJson(mapOf("commit" to commit.get())))
+        File(out, "licenses").mkdirs()
+        appLicense.get().asFile.copyTo(File(out, "licenses/AGPL-3.0-or-later.txt"))
+        @Suppress("UNCHECKED_CAST")
+        val list = JsonSlurper().parse(nativeList.get().asFile) as List<Map<String, Any>>
+        val native = list.mapIndexed { i, e ->
+            File(root.get().asFile, "${e["path"]}/${e["license"]}").copyTo(File(about, "native-$i.txt"))
+            mapOf("name" to e["name"], "version" to e["version"], "spdx" to e["spdx"], "url" to e["url"], "note" to e["note"],
+                "text" to "about/native-$i.txt")
+        }
+        File(about, "native.json").writeText(JsonOutput.toJson(native))
+        // NOTICE files, each once, under the library they came from
+        val notices = linkedMapOf<String, MutableList<String>>()
+        for (jar in jars.files.sortedBy { it.name }) {
+            if (!jar.isFile || !jar.name.endsWith(".jar")) continue
+            ZipFile(jar).use { zip ->
+                for (entry in zip.entries()) {
+                    val name = entry.name.substringAfterLast('/').uppercase()
+                    if (entry.isDirectory || !name.startsWith("NOTICE")) continue
+                    val text = zip.getInputStream(entry).readBytes().toString(Charsets.UTF_8).trim()
+                    if (text.isNotEmpty()) notices.getOrPut(text) { mutableListOf() } += jar.nameWithoutExtension
+                }
+            }
+        }
+        File(about, "notices.txt").writeText(notices.entries.joinToString("\n\n") { (text, from) -> "${from.joinToString(", ")}:\n\n$text" } + "\n")
+    }
+}
+
+val gitCommit: Provider<String> = providers.environmentVariable("GITHUB_SHA").orElse(
+    providers.exec {
+        commandLine("git", "rev-parse", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
+)
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val task = tasks.register<AboutAssets>("about${name}Assets") {
+            jars.from(configurations.named("${variant.name}RuntimeClasspath").map { cfg ->
+                cfg.incoming.artifactView {
+                    attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") }
+                    lenient(true)
+                }.files
+            })
+            appLicense.set(rootProject.layout.projectDirectory.file("LICENSE"))
+            nativeList.set(rootProject.layout.projectDirectory.file("native/third_party/licenses.json"))
+            @Suppress("UNCHECKED_CAST")
+            val list = JsonSlurper().parse(rootProject.file("native/third_party/licenses.json")) as List<Map<String, Any>>
+            nativeLicenses.from(list.map { rootProject.file("${it["path"]}/${it["license"]}") })
+            root.set(rootProject.layout.projectDirectory)
+            commit.set(gitCommit)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, AboutAssets::output)
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":native"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -98,14 +190,12 @@ dependencies {
     implementation(libs.coil.compose)
 
     implementation(libs.mupdf.fitz)
-    implementation(libs.junrar)
     implementation(libs.commons.compress)
     implementation(libs.xz)
 
-    // reading aloud: the media session (notification, lock screen, headset buttons), language identification, online voices
+    // reading aloud: the media session (notification, lock screen, headset buttons), online voices
     implementation(libs.media3.session)
     implementation(libs.media3.common)
-    implementation(libs.mlkit.language.id)
     implementation(libs.okhttp)
 
     testImplementation(libs.junit)

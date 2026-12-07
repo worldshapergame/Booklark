@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FileOpen
@@ -131,6 +132,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<LibDialog?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var about by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val coversDir = graph.storage.covers
     val shelf = ui.settings.libraryView == LibraryView.SHELF && !searching
@@ -230,6 +232,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                         scope.launch { val size = graph.backups.filesSize(); if (dialog is LibDialog.Backup) dialog = LibDialog.Backup(size) }
                     },
                     onRestore = { openBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onAbout = { about = true },
                 )
             },
             floatingActionButton = {
@@ -257,6 +260,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
         DragPreview(drag, coversDir)
     } }
 
+    if (about) AboutDialog { about = false }
     when (val d = dialog) {
         LibDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }) { model.newFolder(it); dialog = null }
         is LibDialog.Rename -> NameDialog("Rename folder", d.name, "Rename", { dialog = null }) { model.renameFolder(d.id, it); dialog = null; model.clearSelection() }
@@ -291,7 +295,7 @@ private fun LibraryBar(
     onBack: () -> Unit, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
-    onBackup: () -> Unit = {}, onRestore: () -> Unit = {},
+    onBackup: () -> Unit = {}, onRestore: () -> Unit = {}, onAbout: () -> Unit = {},
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -348,6 +352,8 @@ private fun LibraryBar(
                         HorizontalDivider()
                         DropdownMenuItem({ Text("Back up everything") }, { more = false; onBackup() }, leadingIcon = { Icon(Icons.Outlined.Backup, null) })
                         DropdownMenuItem({ Text("Bring back a backup") }, { more = false; onRestore() }, leadingIcon = { Icon(Icons.Outlined.Restore, null) })
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("About Bookworm") }, { more = false; onAbout() }, leadingIcon = { Icon(Icons.Outlined.Info, null) })
                     }
                 }
             }

@@ -1,16 +1,17 @@
 package com.worldshaper.bookworm.doc
 
-import com.github.junrar.Archive
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import com.worldshaper.bookworm.core.convert.Docx
 import com.worldshaper.bookworm.core.convert.EpubWriter
 import com.worldshaper.bookworm.core.convert.Odt
 import com.worldshaper.bookworm.core.convert.Rtf
 import com.worldshaper.bookworm.core.format.BookFormat
+import com.worldshaper.bookworm.nativelib.Rar
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.io.path.createTempDirectory
 
 /** Turns formats MuPDF does not open into ones it does. */
 object Conversions {
@@ -36,16 +37,19 @@ object Conversions {
 
     /** A RAR comic (CBR) re-packed as a CBZ with the same pages in the same order. */
     fun cbrToCbz(src: File, dst: File) {
-        Archive(src).use { rar ->
-            val headers = rar.fileHeaders.filter { !it.isDirectory && isImage(it.fileName) }
-            val byName = headers.associateBy { it.fileName.replace('\\', '/') }
+        val dir = createTempDirectory("cbr").toFile()
+        try {
+            val pages = Rar.extract(src, dir).withIndex().filter { isImage(it.value) }
+                .associate { (i, name) -> name.replace('\\', '/') to File(dir, i.toString()) }
             ZipOutputStream(dst.outputStream().buffered()).use { zip ->
-                order(byName.keys.toList()).forEachIndexed { i, name ->
+                order(pages.keys.toList()).forEachIndexed { i, name ->
                     zip.putNextEntry(ZipEntry("%05d.%s".format(i, name.substringAfterLast('.').lowercase())))
-                    rar.extractFile(byName.getValue(name), zip)
+                    pages.getValue(name).inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
             }
+        } finally {
+            dir.deleteRecursively()
         }
     }
 

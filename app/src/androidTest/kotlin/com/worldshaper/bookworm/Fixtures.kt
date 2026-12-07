@@ -10,6 +10,8 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -30,6 +32,9 @@ object Fixtures {
         "cbz" to zip(File(dir, "sample.cbz"), (1..3).associate { "page$it.png" to png(it) }),
         "cbt" to tar(File(dir, "sample.cbt"), (1..3).associate { "page$it.png" to png(it) }),
         "cb7" to sevenZ(File(dir, "sample.cb7"), (1..3).associate { "page$it.png" to png(it) }),
+        // a folder, a note and pages whose order needs natural sorting (page2 before page10)
+        "cbr" to rar(File(dir, "sample.cbr"), linkedMapOf("pages" to null, "pages/page10.png" to png(3), "pages/page2.png" to png(2),
+            "pages/page1.png" to png(1), "notes.txt" to "not a page".toByteArray())),
         "rtf" to File(dir, "sample.rtf").apply { writeText("{\\rtf1\\ansi{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\pard {\\b The Orchard}\\par $TEXT\\par}") },
         "docx" to docx(File(dir, "sample.docx")),
         "fb2.zip" to zip(File(dir, "sample.fb2.zip"), mapOf("inner/sample2.fb2" to FB2.replace("The Orchard", "The Orchard Zipped").toByteArray())),
@@ -44,7 +49,8 @@ object Fixtures {
         return b
     }
 
-    private fun png(n: Int): ByteArray = ByteArrayOutputStream().also { page(n).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    /** Page [n] of the comic fixtures as a PNG. */
+    fun png(n: Int): ByteArray = ByteArrayOutputStream().also { page(n).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
     private fun pdf(f: File): File {
         val doc = PdfDocument()
@@ -139,6 +145,33 @@ object Fixtures {
                 z.putNextEntry(e); z.write(bytes); z.closeEntry()
             }
         }
+        return f
+    }
+
+    /**
+     * A RAR 4 archive with its files stored as they are: RAR's compression can only be made with the proprietary
+     * `rar` tool, and stored files are all the app's reader needs to be tested on comics. A null entry is a folder.
+     */
+    private fun rar(f: File, entries: Map<String, ByteArray?>): File {
+        fun le(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+        fun head(type: Int, flags: Int, body: ByteArray): ByteArray {
+            val h = le(5 + body.size).put(type.toByte()).putShort(flags.toShort()).putShort((7 + body.size).toShort()).put(body).array()
+            return le(2).putShort(CRC32().apply { update(h) }.value.toShort()).array() + h
+        }
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00))
+        out.write(head(0x73, 0, ByteArray(6)))
+        for ((name, data) in entries) {
+            val n = name.toByteArray()
+            val d = data ?: ByteArray(0)
+            // packed and unpacked size, Windows, CRC, DOS time, version 2.0, stored, name size, attributes, name
+            val body = le(25 + n.size).putInt(d.size).putInt(d.size).put(2).putInt(CRC32().apply { update(d) }.value.toInt())
+                .putInt(0x5A210000).put(20).put(0x30).putShort(n.size.toShort()).putInt(if (data == null) 0x10 else 0x20).put(n).array()
+            out.write(head(0x74, 0x8000 or (if (data == null) 0xE0 else 0), body))
+            out.write(d)
+        }
+        out.write(head(0x7B, 0x4000, ByteArray(0)))
+        f.writeBytes(out.toByteArray())
         return f
     }
 

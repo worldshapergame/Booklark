@@ -1,6 +1,6 @@
 # Bookworm
 
-A personal Android book reader: a visual library with folders and subfolders, a reader in the spirit of Moon+ Reader, and (as the phases land) smart text-to-speech, scan to PDF with OCR, live and visual translation, faithful upscaling, and in-app book sources.
+An Android book reader: a visual library with folders and subfolders, a reader in the spirit of Moon+ Reader, and (as the phases land) smart text-to-speech, scan to PDF with OCR, live and visual translation, faithful upscaling, and in-app book sources.
 
 **Get the app:** every push to `main` builds `bookworm.apk` and attaches it to the **Latest build** pre-release on the Releases page. Each build is signed with the same key, so it installs over the previous one.
 
@@ -31,7 +31,7 @@ A personal Android book reader: a visual library with folders and subfolders, a 
 ## Coming next
 1. Reader parity with Moon+: page curl, themes and fonts, annotations, search, dictionary, PDF reflow and statistics.
 2. Smart TTS:
-   - Edge neural voices, with on-device Supertonic, Piper and system voices as fallbacks, so it never runs out.
+   - Neural voices on the phone (Supertonic, Piper) besides the phone's own, so it never runs out.
    - It skips page numbers and reads running headers once.
    - It switches voice by language mid-text and reads footnotes right after the word that cites them.
 3. Scan to PDF with OCR.
@@ -41,17 +41,26 @@ A personal Android book reader: a visual library with folders and subfolders, a 
 
 ## Building
 
-You need JDK 17, the Android SDK with `platforms;android-37.1` and `build-tools;36.1.0`, and Gradle 9.9.3. No wrapper jar is kept in the repository; CI installs Gradle with `gradle/actions/setup-gradle`.
+You need JDK 17, the Android SDK with `platforms;android-37.1`, `build-tools;36.1.0`, `ndk;29.0.14206865` and `cmake;4.1.2`, Python 3, and Gradle 9.9.3. No wrapper jar is kept in the repository; CI installs Gradle with `gradle/actions/setup-gradle`.
+
+The native libraries come in as git submodules, so clone with them:
+
+```sh
+git clone --recursive https://github.com/worldshapergame/bookworm      # or, in a clone: git submodule update --init
+```
 
 ```sh
 gradle :core:test                                    # text, library and conversion logic (plain JVM)
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle :app:assembleRelease                          # the APK
+gradle :app:licenseeAndroidRelease                   # every library's licence allows selling the app alongside AGPL code
+python3 scripts/check-native-licenses.py             # the same for the native submodules
 ```
 
 **Modules:**
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
+- `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics. Their sources are git submodules in `native/third_party`, pinned to a commit.
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI
@@ -62,4 +71,8 @@ Without secrets, CI signs with a cached debug key. To use your own key, add thes
 - `BOOKWORM_KEY_PASSWORD`.
 
 ## Licence
-A personal project. It links MuPDF (AGPL-3.0), so the app as a whole is AGPL-3.0.
+Bookworm is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+It is built with MuPDF (AGPL-3.0) and other free libraries; [THIRD_PARTY.md](THIRD_PARTY.md) lists them. The app's About screen (library ⋮ menu) shows every library with its licence and links to the source code of the exact version installed.
+
+The build only accepts libraries whose licences allow this: `licensee` checks the Java and Kotlin ones, and `scripts/check-native-licenses.py` the native ones.

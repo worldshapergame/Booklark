@@ -1,0 +1,23 @@
+[
+  {
+    "name": "CLD2 (Compact Language Detector 2)",
+    "path": "native/third_party/cld2",
+    "commit": "b56fa78a2fe44ac2851bae5bf4f4693a0644da7b",
+    "version": "2015-08 (b56fa78)",
+    "spdx": "Apache-2.0",
+    "license": "LICENSE",
+    "marker": "Apache License",
+    "url": "https://github.com/CLD2Owners/cld2"
+  },
+  {
+    "name": "libarchive",
+    "path": "native/third_party/libarchive",
+    "commit": "27cbc7827172698143e440801fc0ba39ccb4f1f5",
+    "version": "3.8.9",
+    "spdx": "BSD-2-Clause",
+    "note": "a few files are BSD-3-Clause, public domain, or CC0-1.0 / Apache-2.0; see the licence text",
+    "license": "COPYING",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/libarchive/libarchive"
+  }
+]

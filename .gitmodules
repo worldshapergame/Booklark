@@ -1,0 +1,6 @@
+[submodule "native/third_party/cld2"]
+	path = native/third_party/cld2
+	url = https://github.com/CLD2Owners/cld2
+[submodule "native/third_party/libarchive"]
+	path = native/third_party/libarchive
+	url = https://github.com/libarchive/libarchive

@@ -1,0 +1,63 @@
+package com.worldshaper.bookworm
+
+import android.content.Context
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.worldshaper.bookworm.ui.library.AboutInfo
+import com.worldshaper.bookworm.ui.library.AboutScreen
+import com.worldshaper.bookworm.ui.theme.BookwormTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The About screen, from the assets the build really makes: the licence list, the notices, the commit. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@OptIn(ExperimentalRoborazziApi::class)
+class AboutTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test fun listsEverythingTheAppIsBuiltWith() {
+        val info = AboutInfo.load(context)
+        val names = info.credits.map { it.name }
+        assertTrue(names.toString(), names.any { it.startsWith("CLD2") } && "libarchive" in names)
+        val mupdf = info.credits.single { it.name.contains("fitz", ignoreCase = true) || it.name.contains("mupdf", ignoreCase = true) }
+        assertEquals("AGPL-3.0", mupdf.licence)
+        assertEquals(AboutInfo.LICENCE_TEXT, mupdf.text)
+        // every licence can be read in the app
+        assertEquals("without a licence text", emptyList<String>(), info.credits.filter { it.text == null }.map { it.name })
+        for (c in info.credits) context.assets.open(c.text!!).close()
+        assertTrue(info.notices, info.notices.contains("Apache Commons Compress"))
+        assertTrue(info.credits.none { it.name.contains("ML Kit", ignoreCase = true) || it.name.contains("junrar", ignoreCase = true) })
+        // the source code of exactly this build
+        assertTrue(info.commit, info.commit.length >= 7)
+        assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)
+    }
+
+    @Test fun aboutScreen() {
+        val info = AboutInfo.load(context).copy(version = "1.0", commit = "4f2a9c1e07b3d5a8c6e1f0b9a7d3c2e1f4a5b6c7")
+        compose.setContent { BookwormTheme { AboutScreen(info) {} } }
+        compose.onRoot().captureRoboImage("build/shots/about.png")
+        compose.onNodeWithText("Licence").performClick()
+        // the text is read from the assets in the background
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("GNU AFFERO GENERAL PUBLIC LICENSE", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onRoot().captureRoboImage("build/shots/about_licence.png")
+    }
+}
