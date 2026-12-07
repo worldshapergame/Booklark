@@ -34,6 +34,8 @@ data class TypeSettings(
     val hyphenate: Boolean = true,
     /** Keep the book's own styles (fonts, sizes, spacing) where the reader's settings don't override them. */
     val bookStyles: Boolean = true,
+    /** An imported font ([CustomFont.id]) used instead of [font], while it is there. */
+    val customFont: String? = null,
 ) {
     companion object {
         const val MIN_SIZE = 10
@@ -44,17 +46,21 @@ data class TypeSettings(
 
 /** The style sheet MuPDF lays reflowable books out with, on top of (or instead of) the book's own. */
 object ReaderCss {
-    fun build(type: TypeSettings, theme: ReaderTheme): String = buildString {
+    /** The style sheet; [custom] is the imported font [TypeSettings.customFont] names, when it is there. */
+    fun build(type: TypeSettings, theme: ReaderTheme, custom: CustomFont? = null): String = buildString {
+        val chosen = custom?.takeIf { it.id == type.customFont && it.faces.isNotEmpty() && it.faces.all { f -> CustomFont.safePath(f.path) } }
+        chosen?.let { append(it.css()) }
+        val family = chosen?.let { "\"${it.id}\",serif" } ?: type.font.css
         // the page area is sized by the reader, so MuPDF's own page margins go
         append("@page{margin:0 !important}")
         append("html,body{margin:0 !important;padding:0 !important;background:transparent !important}")
         // the theme's ink wins over any colours the book sets, so every theme stays readable
         append("*{color:").append(css(theme.ink)).append(" !important;background-color:transparent !important}")
         append("body{")
-        type.font.css?.let { append("font-family:").append(it).append(" !important;") }
+        family?.let { append("font-family:").append(it).append(" !important;") }
         append("line-height:").append(type.lineSpacing / 100f).append(" !important;")
         append("}")
-        type.font.css?.let { append("p,li,div,span,blockquote,td,a{font-family:").append(it).append(" !important}") }
+        family?.let { append("p,li,div,span,blockquote,td,a{font-family:").append(it).append(" !important}") }
         append("p,li,dd,blockquote{line-height:").append(type.lineSpacing / 100f).append(" !important}")
         val align = if (type.justify) "justify" else "left"
         append("p{text-align:").append(align).append(" !important;")

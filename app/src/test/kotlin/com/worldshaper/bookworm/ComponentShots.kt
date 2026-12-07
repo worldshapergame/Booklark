@@ -40,6 +40,9 @@ import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.data.Storage
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.ui.library.CoverDialog
+import com.worldshaper.bookworm.ui.reader.FontChoices
+import com.worldshaper.bookworm.core.reading.CustomFont
+import com.worldshaper.bookworm.core.reading.TypeSettings
 import com.worldshaper.bookworm.ui.library.BackupBanner
 import com.worldshaper.bookworm.ui.library.BackupDialog
 import com.worldshaper.bookworm.ui.library.RestoreDialog
@@ -139,12 +142,12 @@ class ComponentShots {
     }
 
     @Composable
-    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false) {
+    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false, fonts: FontChoices = FontChoices()) {
         BookwormTheme {
             Box(Modifier.fillMaxSize()) {
                 FakePage(Color(prefs.theme.paper), Color(prefs.theme.ink))
                 Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 8.dp) {
-                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft)
+                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft, fonts = fonts)
                 }
             }
         }
@@ -153,6 +156,21 @@ class ComponentShots {
     @Test fun readerSettingsLook() {
         compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.SEPIA), reflowable = true, tab = 0) }
         compose.onRoot().captureRoboImage("build/shots/reader_settings_look.png")
+    }
+
+    @Test fun readerSettingsWithAnImportedFont() {
+        val dir = "/usr/share/fonts/truetype/liberation"
+        val faces = listOf("Regular" to (false to false), "Bold" to (true to false), "Italic" to (false to true))
+            .map { (n, s) -> CustomFont.Face("$dir/LiberationSerif-$n.ttf", s.first, s.second) }
+        val font = CustomFont(CustomFont.idOf("Liberation Serif"), "Liberation Serif", faces)
+        val other = CustomFont(CustomFont.idOf("Liberation Mono"), "Liberation Mono", listOf(CustomFont.Face("$dir/LiberationMono-Regular.ttf", false, false)))
+        compose.setContent {
+            WithSettings(
+                ReaderPrefs(theme = ReaderTheme.SEPIA, type = TypeSettings(customFont = font.id)), reflowable = true, tab = 0,
+                fonts = FontChoices(listOf(other, font), note = "notes.txt isn't a TrueType or OpenType font"),
+            )
+        }
+        compose.onRoot().captureRoboImage("build/shots/reader_settings_fonts.png")
     }
 
     @Test fun readerSettingsForPdf() {

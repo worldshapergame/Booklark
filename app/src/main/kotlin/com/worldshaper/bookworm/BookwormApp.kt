@@ -3,6 +3,7 @@ package com.worldshaper.bookworm
 import android.app.Application
 import com.worldshaper.bookworm.data.AppDatabase
 import com.worldshaper.bookworm.data.Backups
+import com.worldshaper.bookworm.data.Fonts
 import com.worldshaper.bookworm.data.Importer
 import com.worldshaper.bookworm.data.LibraryRepository
 import com.worldshaper.bookworm.data.SettingsStore
@@ -10,6 +11,7 @@ import com.worldshaper.bookworm.data.Storage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 
 /** The app's long-lived parts, made once. */
@@ -19,7 +21,8 @@ class AppGraph(app: Application) {
     val storage = Storage(app)
     val settings = SettingsStore(app)
     val library = LibraryRepository(db, storage)
-    val backups = Backups(db, storage, settings, File(app.filesDir, "waiting-notes.json"))
+    val fonts = Fonts(storage.fonts).also { f -> scope.launch { f.refresh() } }
+    val backups = Backups(db, storage, settings, File(app.filesDir, "waiting-notes.json"), fonts)
     val importer = Importer(app, db, storage, library, scope, backups::claim)
 }
 

@@ -115,6 +115,7 @@ class SettingsStore(private val context: Context) {
         val taps = stringPreferencesKey("reader_tap_layout")
         val turn = stringPreferencesKey("reader_page_turn")
         val brightness = floatPreferencesKey("reader_brightness")
+        val customFont = stringPreferencesKey("reader_custom_font")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -147,6 +148,7 @@ class SettingsStore(private val context: Context) {
                 justify = p[R.justify] ?: t.justify,
                 hyphenate = p[R.hyphenate] ?: t.hyphenate,
                 bookStyles = p[R.bookStyles] ?: t.bookStyles,
+                customFont = p[R.customFont]?.takeIf { it.isNotBlank() },
             ),
             margin = (p[R.margin] ?: d.margin).coerceIn(ReaderPrefs.MARGINS),
             toneFixedPages = p[R.tone] ?: d.toneFixedPages,
@@ -179,6 +181,7 @@ class SettingsStore(private val context: Context) {
         p[R.justify] = r.type.justify
         p[R.hyphenate] = r.type.hyphenate
         p[R.bookStyles] = r.type.bookStyles
+        r.type.customFont?.let { p[R.customFont] = it } ?: p.remove(R.customFont)
         p[R.margin] = r.margin
         p[R.tone] = r.toneFixedPages
         p[R.trim] = r.trimMargins

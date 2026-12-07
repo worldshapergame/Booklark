@@ -38,6 +38,8 @@ data class BackupManifest(
     val folders: List<FolderEntity> = emptyList(),
     val books: List<BookBackup> = emptyList(),
     val settings: List<SettingValue> = emptyList(),
+    /** Imported fonts in the backup, under fonts/. */
+    val fonts: List<String> = emptyList(),
 ) {
     val marks get() = books.sumOf { it.marks.size }
     val notes get() = books.sumOf { b -> b.marks.count { !it.note.isNullOrBlank() } }
@@ -78,7 +80,10 @@ data class BackupState(
  * Bringing a backup back merges it into the library, so it can be done on a phone that already has books, and done
  * twice without doubling anything. Books are recognised by their content, whatever they were called.
  */
-class Backups(private val db: AppDatabase, private val storage: Storage, private val settings: SettingsStore, private val waitingFile: File) {
+class Backups(
+    private val db: AppDatabase, private val storage: Storage, private val settings: SettingsStore, private val waitingFile: File,
+    private val fonts: Fonts? = null,
+) {
     private val _state = MutableStateFlow(BackupState())
     val state: StateFlow<BackupState> = _state
     private val lock = Mutex()
@@ -102,17 +107,19 @@ class Backups(private val db: AppDatabase, private val storage: Storage, private
             val bookmarks = db.bookmarks().allNow().groupBy { it.bookId }
             val days = db.reading().allNow().groupBy { it.bookId }
             val have = books.map { it.contentHash }.toSet()
+            val fontFiles = if (withFiles) fonts?.files().orEmpty() else emptyList()
             val manifest = BackupManifest(
                 made = System.currentTimeMillis(), withFiles = withFiles, folders = db.folders().allNow(),
                 books = books.map { BookBackup(it, bookmarks[it.id].orEmpty(), marks[it.id].orEmpty(), days[it.id].orEmpty()) } +
                     // notes still waiting for their book go along, so they are not lost
                     readWaiting().filter { it.book.contentHash !in have },
                 settings = settings.snapshot(),
+                fonts = fontFiles.map { it.name },
             )
             val files = if (!withFiles) emptyList() else books.flatMap { b ->
                 setOf(b.fileName, b.openName).map { "books/$it" to storage.book(it) } +
                     listOfNotNull(b.coverFile, b.pageCoverFile).map { "covers/$it" to storage.cover(it) }
-            }.distinctBy { it.first }.filter { it.second.isFile }
+            }.plus(fontFiles.map { "fonts/${it.name}" to it }).distinctBy { it.first }.filter { it.second.isFile }
             ZipOutputStream(out.buffered(1 shl 16)).use { zip ->
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(json.encodeToString(BackupManifest.serializer(), manifest).encodeToByteArray())
@@ -157,19 +164,22 @@ class Backups(private val db: AppDatabase, private val storage: Storage, private
                         val name = e.name
                         when {
                             name == MANIFEST -> manifest = decode(zip).also { m ->
-                                total = m.books.sumOf { b -> setOf(b.book.fileName, b.book.openName).size + listOfNotNull(b.book.coverFile, b.book.pageCoverFile).size }
+                                total = m.fonts.size + m.books.sumOf { b -> setOf(b.book.fileName, b.book.openName).size + listOfNotNull(b.book.coverFile, b.book.pageCoverFile).size }
                                 check(m.app == BackupManifest.APP) { "This file isn't a Bookworm backup" }
                                 check(m.version <= BackupManifest.VERSION) { "This backup was made by a newer Bookworm" }
                             }
                             e.isDirectory -> {}
                             name.startsWith("books/") -> safeName(name.removePrefix("books/"))?.let { take(zip, storage.book(it))?.let(copied::add) }
                             name.startsWith("covers/") -> safeName(name.removePrefix("covers/"))?.let { take(zip, storage.cover(it))?.let(copied::add) }
+                            name.startsWith("fonts/") -> safeName(name.removePrefix("fonts/"))
+                                ?.takeIf { it.substringAfterLast('.').lowercase() in Fonts.EXTENSIONS }?.let { take(zip, File(storage.fonts, it)) }
                         }
                         if (!e.isDirectory && name != MANIFEST) progress(++done, total.coerceAtLeast(done))
                     }
                 }
                 val m = manifest ?: error("This file isn't a Bookworm backup")
                 val result = merge(m)
+                if (m.fonts.isNotEmpty()) fonts?.refresh()
                 if (withSettings) settings.restore(m.settings)
                 result
             } finally {

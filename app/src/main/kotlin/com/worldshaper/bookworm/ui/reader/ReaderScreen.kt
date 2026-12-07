@@ -88,6 +88,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worldshaper.bookworm.AppGraph
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.reading.ReaderCss
+import com.worldshaper.bookworm.core.reading.CustomFont
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.core.reading.Ribbon
@@ -180,6 +184,22 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     val scope = rememberCoroutineScope()
     var chrome by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    val fonts by graph.fonts.families.collectAsStateWithLifecycle()
+    var fontNote by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val addFonts = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val problems = ArrayList<String>()
+            var added: CustomFont? = null
+            for (u in uris) {
+                val name = displayName(context, u) ?: "That file"
+                runCatching { graph.fonts.add(name) { context.contentResolver.openInputStream(u) } }
+                    .onSuccess { added = it }.onFailure { problems += it.message ?: "$name couldn't be added" }
+            }
+            added?.let { f -> graph.settings.updateReader { it.copy(type = it.type.copy(customFont = f.id)) } }
+            fontNote = problems.joinToString("\n").ifEmpty { null }
+        }
+    }
     // brightness follows the finger on the page's left edge and is saved when it is let go
     var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness) }
     var adjusting by remember { mutableStateOf(false) }
@@ -207,7 +227,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             bottomInset = insetB,
         )
 
-        val css = if (reflow) ReaderCss.build(prefs.type, prefs.theme) else null
+        val css = if (reflow) ReaderCss.build(prefs.type, prefs.theme, fonts.firstOrNull { it.id == prefs.type.customFont }) else null
         val em = prefs.type.size.toFloat()
         var laid by remember { mutableStateOf<Laid?>(null) }
         var busy by remember { mutableStateOf(false) }
@@ -249,6 +269,16 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
         rightToLeft = s.rightToLeft,
         onRightToLeft = { rtl -> s.rightToLeft = rtl; scope.launch { graph.library.setRightToLeft(s.book.id, rtl) } },
+        fonts = FontChoices(
+            fonts, fontNote,
+            onAdd = { fontNote = null; addFonts.launch(arrayOf("*/*")) },
+            onRemove = { f ->
+                scope.launch {
+                    graph.fonts.remove(f.id)
+                    graph.settings.updateReader { it.copy(type = it.type.copy(customFont = it.type.customFont.takeIf { id -> id != f.id })) }
+                }
+            },
+        ),
     )
 }
 
@@ -731,3 +761,8 @@ private fun ScrollPage(
         if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
     }
 }
+
+/** The name a picked file goes by, if the app it comes from says. */
+internal fun displayName(context: android.content.Context, uri: android.net.Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull()

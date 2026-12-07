@@ -9,6 +9,8 @@ import java.io.File
 class Storage(context: Context) {
     val books = File(context.filesDir, "books").apply { mkdirs() }
     val covers = File(context.filesDir, "covers").apply { mkdirs() }
+    /** Fonts the reader imported. */
+    val fonts = File(context.filesDir, "fonts").apply { mkdirs() }
     val scratch = File(context.cacheDir, "import").apply { mkdirs() }
 
     fun book(name: String) = File(books, name)

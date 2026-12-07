@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +56,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.worldshaper.bookworm.core.reading.PageTurn
+import com.worldshaper.bookworm.core.reading.CustomFont
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.size
 import com.worldshaper.bookworm.core.reading.ReaderFont
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.TapAction
@@ -62,6 +68,21 @@ import com.worldshaper.bookworm.core.reading.TapLayout
 import com.worldshaper.bookworm.core.reading.TypeSettings
 import com.worldshaper.bookworm.data.ReaderPrefs
 import kotlin.math.roundToInt
+
+/** An imported font's regular face, to preview it with (the phone's own font if the file can't be read). */
+@Composable
+internal fun CustomFont.preview(): FontFamily = remember(this) {
+    val face = faces.firstOrNull { !it.bold && !it.italic } ?: faces.firstOrNull()
+    face?.let { runCatching { FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(it.path))) }.getOrNull() }
+        ?: FontFamily.Default
+}
+
+/** "regular, bold and italic": which faces of a family there are. */
+internal fun CustomFont.facesText(): String {
+    val have = faces.map { (if (it.bold) 1 else 0) + (if (it.italic) 2 else 0) }.toSet()
+    val names = listOf("regular", "bold", "italic", "bold italic").filterIndexed { i, _ -> i in have }
+    return if (names.size <= 1) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
+}
 
 /** The family a reader font is previewed in. */
 internal fun ReaderFont.preview(): FontFamily = when (this) {
@@ -79,16 +100,25 @@ internal fun ReaderFont.preview(): FontFamily = when (this) {
 fun ReaderSettingsSheet(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, onDismiss: () -> Unit,
     rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {},
+    fonts: FontChoices = FontChoices(),
 ) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Black.copy(alpha = 0.12f)) {
-        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft)
+        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft, fonts = fonts)
     }
 }
+
+/** Imported fonts for the typeface row, and what adding or removing one does. [note] tells of files that weren't fonts. */
+class FontChoices(
+    val fonts: List<CustomFont> = emptyList(),
+    val note: String? = null,
+    val onAdd: () -> Unit = {},
+    val onRemove: (CustomFont) -> Unit = {},
+)
 
 @Composable
 internal fun ReaderSettingsContent(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, startTab: Int = 0,
-    rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {},
+    rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {}, fonts: FontChoices = FontChoices(),
 ) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
     Column(Modifier.navigationBarsPadding()) {
@@ -97,13 +127,16 @@ internal fun ReaderSettingsContent(
             Tab(tab == 1, { tab = 1 }, text = { Text("Controls") })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft) else ControlsTab(prefs, onChange)
+            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft, fonts) else ControlsTab(prefs, onChange)
         }
     }
 }
 
 @Composable
-private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, rightToLeft: Boolean, onRightToLeft: (Boolean) -> Unit) {
+private fun LookTab(
+    prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, rightToLeft: Boolean, onRightToLeft: (Boolean) -> Unit,
+    fonts: FontChoices,
+) {
     val type = prefs.type
     fun setType(t: TypeSettings) = onChange(prefs.copy(type = t))
 
@@ -128,15 +161,26 @@ private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPr
     }
 
     Heading("Typeface")
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val chosen = fonts.fonts.firstOrNull { it.id == type.customFont }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (f in ReaderFont.entries) FilterChip(
-            f == type.font, { setType(type.copy(font = f)) },
+            chosen == null && f == type.font, { setType(type.copy(font = f, customFont = null)) },
             label = {
                 Text("Aa", fontFamily = f.preview(), fontStyle = if (f == ReaderFont.BOOK) FontStyle.Italic else FontStyle.Normal, fontSize = 17.sp)
                 Spacer(Modifier.width(6.dp)); Text(f.label)
             },
         )
+        for (c in fonts.fonts) FilterChip(
+            c == chosen, { setType(type.copy(customFont = c.id)) },
+            label = { Text("Aa", fontFamily = c.preview(), fontSize = 17.sp); Spacer(Modifier.width(6.dp)); Text(c.name, maxLines = 1) },
+        )
+        AssistChip(fonts.onAdd, label = { Text("Add a font") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
     }
+    if (chosen != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${chosen.name}: ${chosen.facesText()}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton({ fonts.onRemove(chosen) }) { Text("Remove") }
+    }
+    fonts.note?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
     Heading("Size")
     Row(verticalAlignment = Alignment.CenterVertically) {
