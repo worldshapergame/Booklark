@@ -65,6 +65,9 @@ class PageTextBuilder {
     private val sb = StringBuilder()
     private var boxes = FloatArray(1024)
 
+    /** How many characters there are so far: where the next one goes. */
+    val length get() = sb.length
+
     private fun box(l: Float, t: Float, r: Float, b: Float) {
         val n = (sb.length - 1) * 4
         if (n + 4 > boxes.size) boxes = boxes.copyOf(boxes.size * 2)

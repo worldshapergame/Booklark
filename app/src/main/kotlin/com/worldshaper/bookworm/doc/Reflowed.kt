@@ -13,6 +13,7 @@ import com.worldshaper.bookworm.core.text.FlowBlock
 import com.worldshaper.bookworm.core.text.FlowLine
 import com.worldshaper.bookworm.core.text.FlowPage
 import com.worldshaper.bookworm.core.text.FlowSpan
+import com.worldshaper.bookworm.core.text.PageTextBuilder
 import com.worldshaper.bookworm.core.text.Reflow
 import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.Storage
@@ -138,6 +139,8 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
         try {
             val blocks = ArrayList<FlowBlock>()
             val styles = HashMap<String, FontStyle>()
+            // the page's text, letter by letter where it is on the page, as the reader has it (MuBook.text)
+            val all = PageTextBuilder()
             st.walk(object : StructuredTextWalker {
                 var lines = ArrayList<FlowLine>()
                 var align = FlowAlign.UNKNOWN
@@ -150,10 +153,11 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                 var bold = false
                 var italic = false
                 var mono = false
+                var at = 0
                 var pictures = 0
 
                 fun endSpan() {
-                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono)
+                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono, at)
                     text.setLength(0)
                 }
 
@@ -170,6 +174,7 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
 
                 override fun endTextBlock() {
                     if (lines.isNotEmpty()) blocks += FlowBlock.Text(lines, align)
+                    all.lineBreak()
                 }
 
                 override fun beginLine(bbox: Rect, wmode: Int, dir: Point) {
@@ -182,6 +187,7 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                     endSpan()
                     val b = box ?: return
                     if (spans.isNotEmpty()) lines += FlowLine(spans, b.x0 - ox, b.y0 - oy, b.x1 - ox, b.y1 - oy, horizontal)
+                    all.lineBreak()
                 }
 
                 override fun onChar(c: Int, origin: Point, font: Font, size: Float, quad: Quad, argb: Int, flags: Int, bidi: Int) {
@@ -198,9 +204,10 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                     val b = style.bold || flags and CHAR_BOLD != 0
                     if (text.isNotEmpty() && (s != this.size || base != baseline || b != bold || style.italic != italic || style.mono != mono)) endSpan()
                     if (text.isEmpty()) {
-                        this.size = s; baseline = base; bold = b; italic = style.italic; mono = style.mono
+                        this.size = s; baseline = base; bold = b; italic = style.italic; mono = style.mono; at = all.length
                     }
                     text.appendCodePoint(c)
+                    all.char(c, minOf(quad.ul_x, quad.ll_x), minOf(quad.ul_y, quad.ur_y), maxOf(quad.ur_x, quad.lr_x), maxOf(quad.ll_y, quad.lr_y))
                 }
 
                 override fun onImageBlock(bbox: Rect, transform: Matrix, image: Image) {
@@ -211,7 +218,7 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                 override fun endStruct() {}
                 override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
             })
-            FlowPage(index, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, blocks)
+            FlowPage(index, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, blocks, all.build())
         } finally {
             st.destroy()
         }

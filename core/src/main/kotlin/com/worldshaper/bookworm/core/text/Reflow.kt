@@ -13,10 +13,13 @@ import kotlin.math.roundToInt
  * letters with their boxes, in reading order.
  */
 
-/** Letters in one style as a page draws them, standing on [baseline] (points from the top of the page). */
+/**
+ * Letters in one style as a page draws them, standing on [baseline] (points from the top of the page); [at] is where
+ * they begin in the page's [PageText] (-1 when there is none).
+ */
 data class FlowSpan(
     val text: String, val size: Float, val baseline: Float,
-    val bold: Boolean = false, val italic: Boolean = false, val mono: Boolean = false,
+    val bold: Boolean = false, val italic: Boolean = false, val mono: Boolean = false, val at: Int = -1,
 )
 
 /** A line of a page and its box, in points from the page's top left. Turned lines (watermarks, margin notes) are left out. */
@@ -62,15 +65,74 @@ sealed interface FlowBlock {
     data class Picture(val id: Int, override val x0: Float, override val y0: Float, override val x1: Float, override val y1: Float) : FlowBlock
 }
 
-/** One page of the book: page [index] (from 0), [width]×[height] points. */
-class FlowPage(val index: Int, val width: Float, val height: Float, val blocks: List<FlowBlock>)
+/** One page of the book: page [index] (from 0), [width]×[height] points, and its [text] with where each letter is. */
+class FlowPage(val index: Int, val width: Float, val height: Float, val blocks: List<FlowBlock>, val text: PageText = PageText.EMPTY)
+
+/** What a paragraph is, by how it is set. */
+enum class ParaKind {
+    P, H1, H2, H3, H4, SMALL, CODE;
+
+    val heading get() = this == H1 || this == H2 || this == H3 || this == H4
+}
+
+/**
+ * A run of a paragraph's text in one style, all from page [page]. Each letter knows where it came from in the page's
+ * text ([source]), so what is read aloud can be shown on the page. [anchor] marks where a page of the original began.
+ */
+class FlowRun internal constructor(val page: Int, val bold: Boolean, val italic: Boolean, val sup: Boolean, val br: Boolean = false) {
+    private val sb = StringBuilder()
+    private var src = IntArray(16)
+    var anchor: String? = null
+        internal set
+
+    val text: CharSequence get() = sb
+    val length get() = sb.length
+
+    /** Where letter [i] is in page [page]'s text, or -1 for a space put in between. */
+    fun source(i: Int) = src[i]
+
+    /** Adds [t], which begins at [at] in the page's text (-1: it is put in between, not on the page). */
+    internal fun append(t: CharSequence, at: Int) {
+        if (sb.length + t.length > src.size) src = src.copyOf(maxOf(src.size * 2, sb.length + t.length))
+        for (k in t.indices) {
+            src[sb.length] = if (at >= 0) at + k else -1
+            sb.append(t[k])
+        }
+    }
+
+    internal fun trimEnd() { while (sb.isNotEmpty() && sb.last().isWhitespace()) sb.setLength(sb.length - 1) }
+    internal fun dropLast() = sb.setLength(sb.length - 1)
+
+    override fun toString() = sb.toString()
+}
+
+/** The book's text in reading order: paragraphs (joined over pages) and pictures. */
+sealed interface FlowItem
+
+/** A paragraph, heading or note as it is to be read, perhaps begun on one page and ended on another. */
+class FlowParagraph(val kind: ParaKind, val runs: List<FlowRun>, val centred: Boolean, val right: Boolean, val note: Boolean) : FlowItem {
+    val page get() = runs.first().page
+    val lastPage get() = runs.last().page
+    val text: String get() = runs.joinToString("") { if (it.br) "\n" else it.text }
+    override fun toString() = "FlowParagraph($kind, $text)"
+}
+
+/** A picture of page [page], kept with the text; [anchor] marks it as the page's beginning. */
+class FlowFigure(val page: Int, val picture: FlowBlock.Picture, val anchor: String?) : FlowItem
 
 /** Sizes are compared to the nearest half point. */
 private fun round(size: Float) = (size * 2).roundToInt() / 2f
 
 /** The book reflowed: what is left out, what is kept, and the whole of it written as XHTML by [write]. */
-class Reflow(private val pages: List<FlowPage>) {
+class Reflow(private val pages: List<FlowPage>, printed: Boolean = true) {
     private val furniture: MutableSet<FlowLine> = Collections.newSetFromMap(IdentityHashMap())
+    private val numbers: MutableSet<FlowLine> = Collections.newSetFromMap(IdentityHashMap())
+
+    /**
+     * Whether the pages are printed pages, with running heads, page numbers and footnotes to find; not those of a
+     * book laid out on the fly (an EPUB), whose first and last lines are only text.
+     */
+    private val printed = printed
 
     /** The size most of the book's text is set in. */
     val bodySize: Float
@@ -95,7 +157,7 @@ class Reflow(private val pages: List<FlowPage>) {
             if (n > 0) sizes.merge(round(s.size), n, Int::plus)
         }
         bodySize = sizes.maxByOrNull { it.value }?.key ?: 10f
-        findFurniture()
+        if (printed) findFurniture() else for (p in pages) for (l in p.lines()) if (!l.horizontal) furniture += l
         var n = 0
         for (p in pages) for (l in p.lines()) {
             if (l in furniture) continue
@@ -125,6 +187,9 @@ class Reflow(private val pages: List<FlowPage>) {
     /** Whether [line] is a running head, foot or page number, left out of the flow. */
     fun isFurniture(line: FlowLine) = line in furniture
 
+    /** Page [page]'s running heads and feet, left out of the flow: not page numbers or turned lines. */
+    fun running(page: FlowPage): List<FlowLine> = page.lines().filter { it in furniture && it !in numbers && it.horizontal }.toList()
+
     /** The pictures worth keeping, page by page: not specks or ornaments, not a scan lying under its own text. */
     val pictures: List<Pair<Int, FlowBlock.Picture>> by lazy {
         pages.flatMap { p -> p.blocks.filterIsInstance<FlowBlock.Picture>().filter { keeps(p, it) }.map { p.index to it } }
@@ -151,7 +216,7 @@ class Reflow(private val pages: List<FlowPage>) {
                 if (!inMargin(p, l) || l.size > bodySize * 1.3f || l.text.length > 160) continue
                 val t = l.text.trim()
                 if (t.isEmpty()) continue
-                if (isPageNumber(t)) { furniture += l; continue }
+                if (isPageNumber(t)) { furniture += l; numbers += l; continue }
                 val k = key(t)
                 if (k.count { it.isLetter() } < 2) continue
                 seen.getOrPut("${round(l.size)}|$k") { Seen() }.also { it.pages += p.index; it.lines += l }
@@ -177,9 +242,9 @@ class Reflow(private val pages: List<FlowPage>) {
 
     /** A paragraph's worth of runs of text, with what is known about how it was set. */
     private inner class Para(val page: Int, val lines: List<FlowLine>, val align: FlowAlign, column: Column) {
-        val runs = ArrayList<Run>()
+        val runs = ArrayList<FlowRun>()
         val size: Float
-        val kind: Kind
+        val kind: ParaKind
         /** It begins with a first-line indent, so it is a paragraph of its own. */
         val indented: Boolean
         var note = false
@@ -204,14 +269,14 @@ class Reflow(private val pages: List<FlowPage>) {
             val text = lines.joinToString(" ") { it.text.trim() }
             val ratio = size / bodySize
             kind = when {
-                weight > 0 && mono >= weight * 0.8f -> Kind.CODE
-                ratio >= 1.9f && text.length <= 250 -> Kind.H1
-                ratio >= 1.45f && text.length <= 250 -> Kind.H2
-                ratio >= 1.18f && text.length <= 250 -> Kind.H3
+                weight > 0 && mono >= weight * 0.8f -> ParaKind.CODE
+                ratio >= 1.9f && text.length <= 250 -> ParaKind.H1
+                ratio >= 1.45f && text.length <= 250 -> ParaKind.H2
+                ratio >= 1.18f && text.length <= 250 -> ParaKind.H3
                 weight > 0 && bold >= weight * 0.9f && text.length <= 100 && lines.size <= 2 && ratio >= 0.95f &&
-                    text.trimEnd().lastOrNull().let { it == null || it !in ".,;:" } -> Kind.H4
-                ratio <= 0.88f -> Kind.SMALL
-                else -> Kind.P
+                    text.trimEnd().lastOrNull().let { it == null || it !in ".,;:" } -> ParaKind.H4
+                ratio <= 0.88f -> ParaKind.SMALL
+                else -> ParaKind.P
             }
             val first = lines.first()
             indented = if (lines.size > 1) first.x0 - lines.drop(1).minOf { it.x0 } > first.size * 0.8f
@@ -222,12 +287,9 @@ class Reflow(private val pages: List<FlowPage>) {
         val right = align == FlowAlign.RIGHT || (align == FlowAlign.UNKNOWN && lines.size <= 3 && lines.all { column.flushRight(it) })
 
         val text get() = runs.joinToString("") { it.text }
+
+        fun done() = FlowParagraph(kind, runs, centred, right, note)
     }
-
-    private enum class Kind { P, H1, H2, H3, H4, SMALL, CODE }
-
-    /** A run of text in one style; [anchor] marks where a page of the original began. */
-    private class Run(val text: StringBuilder, val bold: Boolean, val italic: Boolean, val sup: Boolean, var anchor: String? = null, val br: Boolean = false)
 
     /** Where the text of a page stands, for telling centred and flush-right lines. */
     private class Column(val left: Float, val right: Float) {
@@ -304,54 +366,52 @@ class Reflow(private val pages: List<FlowPage>) {
     /** Lines joined into runs: words broken over a line joined again, small raised letters kept raised. */
     private fun fill(p: Para, breaks: Set<Int>) {
         for ((i, l) in p.lines.withIndex()) {
-            if (i > 0) join(p.runs, l.text, br = i in breaks || p.kind == Kind.CODE)
+            if (i > 0) join(p.runs, l.text, br = i in breaks || p.kind == ParaKind.CODE, page = p.page)
             var first = true
             for (s in l.spans) {
-                var t = s.text
-                if (first) t = t.trimStart()
-                if (t.isEmpty()) continue
+                val skip = if (first) s.text.length - s.text.trimStart().length else 0
+                if (skip == s.text.length) continue
                 first = false
-                add(p.runs, t, s.bold, s.italic, isSup(s, l))
+                add(p.runs, p.page, s.text.substring(skip), if (s.at >= 0) s.at + skip else -1, s.bold, s.italic, isSup(s, l))
             }
-            p.runs.lastOrNull()?.text?.let { trimEnd(it) }
+            p.runs.lastOrNull()?.trimEnd()
         }
     }
 
-    private fun add(runs: MutableList<Run>, t: String, bold: Boolean, italic: Boolean, sup: Boolean) {
+    private fun add(runs: MutableList<FlowRun>, page: Int, t: String, at: Int, bold: Boolean, italic: Boolean, sup: Boolean) {
         val last = runs.lastOrNull()
-        if (last != null && !last.br && last.bold == bold && last.italic == italic && last.sup == sup) last.text.append(t)
-        else runs += Run(StringBuilder(t), bold, italic, sup)
+        val run = if (last != null && !last.br && last.page == page && last.bold == bold && last.italic == italic && last.sup == sup) last
+        else FlowRun(page, bold, italic, sup).also { runs += it }
+        run.append(t, at)
     }
 
     /**
      * Gets [runs] ready for the text of a following line that begins with [next]: a word broken with a hyphen is
      * joined (unless the book writes it with the hyphen), otherwise a space or, between lines of verse, a line break.
      */
-    private fun join(runs: MutableList<Run>, next: String, br: Boolean) {
-        val last = runs.lastOrNull { it.text.isNotEmpty() } ?: return
+    private fun join(runs: MutableList<FlowRun>, next: CharSequence, br: Boolean, page: Int) {
+        val last = runs.lastOrNull { it.length > 0 } ?: return
+        last.trimEnd()
         val t = last.text
-        trimEnd(t)
         val n = next.trimStart()
-        if (br) { runs += Run(StringBuilder(), false, false, false, br = true); return }
+        if (br) { runs += FlowRun(page, false, false, false, br = true); return }
         val end = t.lastOrNull() ?: return
         val start = n.firstOrNull() ?: return
-        if (end == SOFT_HYPHEN) { t.setLength(t.length - 1); return }
+        if (end == SOFT_HYPHEN) { last.dropLast(); return }
         if ((end == '-' || end == '‐') && t.length >= 2 && t[t.length - 2].isLetter() && start.isLowerCase()) {
-            val before = t.substring(0, t.length - 1).takeLastWhile { it.isLetter() || it == '-' }.lowercase()
-            val after = n.takeWhile { it.isLetter() || it == '-' }.lowercase()
+            val before = t.subSequence(0, t.length - 1).takeLastWhile { it.isLetter() || it == '-' }.toString().lowercase()
+            val after = n.takeWhile { it.isLetter() || it == '-' }.toString().lowercase()
             val keep = "$before-$after" in hyphenated && "$before$after" !in words
-            if (!keep) t.setLength(t.length - 1)
+            if (!keep) last.dropLast()
             return
         }
         if (isCjk(end) && isCjk(start)) return
-        if (last.sup) runs += Run(StringBuilder(" "), last.bold, last.italic, false) else t.append(' ')
+        if (last.sup) runs += FlowRun(last.page, last.bold, last.italic, false).also { it.append(" ", -1) } else last.append(" ", -1)
     }
-
-    private fun trimEnd(sb: StringBuilder) { while (sb.isNotEmpty() && sb.last().isWhitespace()) sb.setLength(sb.length - 1) }
 
     /** Whether paragraph [next] goes on with [p], which a page or column break interrupted. */
     private fun goesOn(p: Para, next: Para): Boolean {
-        if (p.kind != Kind.P || next.kind != Kind.P || p.note || next.note || p.centred || next.centred || p.right || next.right) return false
+        if (p.kind != ParaKind.P || next.kind != ParaKind.P || p.note || next.note || p.centred || next.centred || p.right || next.right) return false
         if (abs(next.size - p.size) > p.size * 0.12f) return false
         val text = p.text.trimEnd()
         if (text.isEmpty() || p.runs.last().br) return false
@@ -364,66 +424,54 @@ class Reflow(private val pages: List<FlowPage>) {
         return lower || broken || ((next.firstOnPage || newColumn) && !next.indented)
     }
 
-    // ---- writing ----
+    // ---- the flow ----
 
     /**
-     * Writes the book as one XHTML document to [out], with [title]. Pictures are named by [picture] (their file next
-     * to the document), or left out when it gives null. Each page's first words (or picture) carry the id "p" + the
-     * page's index; the pages that have one are returned, in order.
+     * The book's text in reading order: paragraphs joined over pages and columns, with footnotes and pictures after
+     * the paragraph they interrupt. Pictures are those worth keeping that [keep] also keeps. The first words (or
+     * picture) of each page carry the anchor "p" + the page's index, unless they had to wait for a paragraph.
      */
-    fun write(out: Appendable, title: String?, picture: (page: Int, id: Int) -> String?): List<Int> {
-        val anchored = ArrayList<Int>()
+    fun flow(keep: (page: Int, id: Int) -> Boolean = { _, _ -> true }): List<FlowItem> {
+        val items = ArrayList<FlowItem>()
         val kept = pictures.map { (p, pic) -> p to pic.id }.toHashSet()
-        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>")
-        escape(out, title ?: "")
-        out.append("</title><style>").append(CSS).append("</style></head><body>\n")
-
         var open: Para? = null
-        val waiting = ArrayList<() -> Unit>()
+        val waiting = ArrayList<FlowItem>()
         fun close() {
-            open?.let { writePara(out, it) }
+            open?.let { items += it.done() }
             open = null
-            waiting.forEach { it() }
+            items += waiting
             waiting.clear()
         }
 
         for (page in pages) {
             var anchor: String? = "p${page.index}"
             val column = column(page)
-            val notesFrom = notesFrom(page)
+            val notesFrom = if (printed) notesFrom(page) else page.blocks.size
             var first = true
             for ((bi, b) in page.blocks.withIndex()) {
                 when (b) {
                     is FlowBlock.Picture -> {
-                        if ((page.index to b.id) !in kept) continue
-                        val src = picture(page.index, b.id) ?: continue
-                        val id = anchor
-                        if (id != null) { anchored += page.index; anchor = null }
-                        // shown at its size on the page, or narrower to fit
-                        val width = "%.0f".format(java.util.Locale.ROOT, b.x1 - b.x0)
-                        val write = {
-                            out.append("<div class=\"fig\"").append(id?.let { " id=\"$it\"" } ?: "").append("><img src=\"").append(attr(src))
-                                .append("\" style=\"width:").append(width).append("pt\" alt=\"\"/></div>\n")
-                            Unit
-                        }
-                        if (open != null) waiting += write else write()
+                        if ((page.index to b.id) !in kept || !keep(page.index, b.id)) continue
+                        // a picture that waits for a paragraph to end would come after the page's text: it can't mark the page's beginning
+                        if (open != null) waiting += FlowFigure(page.index, b, null)
+                        else { items += FlowFigure(page.index, b, anchor); anchor = null }
                     }
                     is FlowBlock.Text -> {
                         val lines = b.lines.filter { it !in furniture && it.horizontal && it.text.isNotBlank() }
                         if (lines.isEmpty()) continue
                         for ((ls, breaks) in split(b, lines, column)) {
                             val p = Para(page.index, ls, b.align, column)
-                            p.note = bi >= notesFrom && p.kind == Kind.SMALL
+                            p.note = bi >= notesFrom && p.kind == ParaKind.SMALL
                             p.firstOnPage = first
                             first = false
                             fill(p, breaks)
                             if (p.runs.isEmpty()) continue
-                            anchor?.let { p.runs.first().anchor = it; anchored += page.index; anchor = null }
                             val o = open
+                            if (!(p.note && o != null)) anchor?.let { p.runs.first().anchor = it; anchor = null }
                             when {
-                                p.note -> if (o != null) waiting += { writePara(out, p) } else writePara(out, p)
+                                p.note -> if (o != null) waiting += p.done() else items += p.done()
                                 o != null && goesOn(o, p) -> {
-                                    join(o.runs, p.runs.first().text.toString(), br = false)
+                                    join(o.runs, p.runs.first().text, br = false, page = o.runs.last().page)
                                     o.runs += p.runs
                                     o.lastPage = p.page
                                     o.lastLine = p.lines.last()
@@ -436,6 +484,36 @@ class Reflow(private val pages: List<FlowPage>) {
             }
         }
         close()
+        return items
+    }
+
+    // ---- writing ----
+
+    /**
+     * Writes the book as one XHTML document to [out], with [title]. Pictures are named by [picture] (their file next
+     * to the document), or left out when it gives null. Each page's first words (or picture) carry the id "p" + the
+     * page's index; the pages that have one are returned, in the document's order.
+     */
+    fun write(out: Appendable, title: String?, picture: (page: Int, id: Int) -> String?): List<Int> {
+        val names = HashMap<Pair<Int, Int>, String>()
+        val items = flow { p, id -> picture(p, id)?.also { names[p to id] = it } != null }
+        val anchored = ArrayList<Int>()
+        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>")
+        escape(out, title ?: "")
+        out.append("</title><style>").append(CSS).append("</style></head><body>\n")
+        for (item in items) when (item) {
+            is FlowFigure -> {
+                val id = item.anchor?.also { anchored += item.page }
+                // shown at its size on the page, or narrower to fit
+                val width = "%.0f".format(java.util.Locale.ROOT, item.picture.x1 - item.picture.x0)
+                out.append("<div class=\"fig\"").append(id?.let { " id=\"$it\"" } ?: "").append("><img src=\"")
+                    .append(attr(names.getValue(item.page to item.picture.id))).append("\" style=\"width:").append(width).append("pt\" alt=\"\"/></div>\n")
+            }
+            is FlowParagraph -> {
+                for (r in item.runs) if (r.anchor != null) anchored += r.page
+                writePara(out, item)
+            }
+        }
         out.append("</body></html>\n")
         return anchored
     }
@@ -453,39 +531,39 @@ class Reflow(private val pages: List<FlowPage>) {
         return i
     }
 
-    private fun writePara(out: Appendable, p: Para) {
+    private fun writePara(out: Appendable, p: FlowParagraph) {
         val (open, close) = when (p.kind) {
-            Kind.H1 -> "h1" to "h1"
-            Kind.H2 -> "h2" to "h2"
-            Kind.H3 -> "h3" to "h3"
-            Kind.H4 -> "h4" to "h4"
-            Kind.CODE -> "pre class=\"code\"" to "pre"
-            Kind.SMALL, Kind.P -> when {
-                p.centred -> "div class=\"c${if (p.kind == Kind.SMALL) " small" else ""}\"" to "div"
-                p.right -> "div class=\"r${if (p.kind == Kind.SMALL) " small" else ""}\"" to "div"
+            ParaKind.H1 -> "h1" to "h1"
+            ParaKind.H2 -> "h2" to "h2"
+            ParaKind.H3 -> "h3" to "h3"
+            ParaKind.H4 -> "h4" to "h4"
+            ParaKind.CODE -> "pre class=\"code\"" to "pre"
+            ParaKind.SMALL, ParaKind.P -> when {
+                p.centred -> "div class=\"c${if (p.kind == ParaKind.SMALL) " small" else ""}\"" to "div"
+                p.right -> "div class=\"r${if (p.kind == ParaKind.SMALL) " small" else ""}\"" to "div"
                 p.note -> "p class=\"note\"" to "p"
-                p.kind == Kind.SMALL -> "p class=\"small\"" to "p"
+                p.kind == ParaKind.SMALL -> "p class=\"small\"" to "p"
                 else -> "p" to "p"
             }
         }
-        out.append('<').append(if (p.kind in HEADINGS && p.centred) "$open class=\"c\"" else open).append('>')
+        out.append('<').append(if (p.kind.heading && p.centred) "$open class=\"c\"" else open).append('>')
         for (r in p.runs) {
             if (r.br) { out.append("<br/>"); continue }
-            if (r.text.isEmpty()) continue
+            if (r.length == 0) continue
             if (r.sup) out.append("<sup>")
-            if (r.bold && p.kind !in HEADINGS) out.append("<b>")
+            if (r.bold && !p.kind.heading) out.append("<b>")
             if (r.italic) out.append("<i>")
             val anchor = r.anchor
             if (anchor != null) {
                 // the page's first word carries its id
-                val word = r.text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) r.text.length else it }
+                val word = r.text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) r.length else it }
                 out.append("<span id=\"").append(anchor).append("\">")
                 escape(out, r.text.subSequence(0, word))
                 out.append("</span>")
-                escape(out, r.text.subSequence(word, r.text.length))
+                escape(out, r.text.subSequence(word, r.length))
             } else escape(out, r.text)
             if (r.italic) out.append("</i>")
-            if (r.bold && p.kind !in HEADINGS) out.append("</b>")
+            if (r.bold && !p.kind.heading) out.append("</b>")
             if (r.sup) out.append("</sup>")
         }
         out.append("</").append(close).append(">\n")
@@ -495,12 +573,11 @@ class Reflow(private val pages: List<FlowPage>) {
 
     companion object {
         /** Changes whenever the output does, so books reflowed before are reflowed again. */
-        const val VERSION = 1
+        const val VERSION = 2
 
         private val WHITESPACE = Regex("\\s+")
         private const val SOFT_HYPHEN = '­'
         private const val TERMINAL = ".!?…:;\"”’»)]"
-        private val HEADINGS = setOf(Kind.H1, Kind.H2, Kind.H3, Kind.H4)
 
         /** The reflowed book's own styles; the reader's settings come on top. */
         const val CSS = "body{margin:0}" +
