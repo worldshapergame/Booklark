@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.SettingsVoice
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -203,6 +205,50 @@ class VoiceChoices(
     val onPhoneSettings: () -> Unit = {},
 )
 
+/**
+ * The Edge version the online voices are asked for as. Should the service stop answering one day because it wants a
+ * newer Edge, the version can be changed here (edge-tts's changelog says which), with no new app.
+ */
+@Composable
+private fun EdgeVersionRow(version: String, onChange: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { editing = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Edge version", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            version + if (version == ListenPrefs.EDGE_VERSION) " (built in)" else "",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (editing) {
+        var text by remember { mutableStateOf(version) }
+        val ok = ListenPrefs.validEdgeVersion(text)
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Edge version") },
+            text = {
+                Column {
+                    Text(
+                        "The online voices answer apps that say they are a recent Edge. If they stop answering, a newer version " +
+                            "may help: edge-tts's releases name the one to use.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                        isError = !ok, supportingText = { if (!ok) Text("Four numbers with dots: 143.0.3650.75") },
+                    )
+                }
+            },
+            confirmButton = { TextButton({ onChange(text.trim()); editing = false }, enabled = ok) { Text("Save") } },
+            dismissButton = {
+                Row {
+                    TextButton({ onChange(ListenPrefs.EDGE_VERSION); editing = false }) { Text("Built in") }
+                    TextButton({ editing = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+}
+
 /** A voice's language as a key of [ListenPrefs.voices]: the language alone, whatever the region. */
 private fun languageKey(tag: String) = Locale.forLanguageTag(tag).language.ifEmpty { tag }
 
@@ -219,6 +265,12 @@ internal fun VoiceTab(v: VoiceChoices) {
     }
 
     Heading("Voices")
+    SwitchRow(
+        "Online voices first",
+        "Microsoft Edge's natural voices when there is a connection; the phone's own otherwise",
+        prefs.online,
+    ) { v.onChange(prefs.copy(online = it)) }
+    if (prefs.online) EdgeVersionRow(prefs.edgeVersion) { v.onChange(prefs.copy(edgeVersion = it)) }
     val all = v.voices
     if (all == null) Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -251,7 +303,7 @@ internal fun VoiceTab(v: VoiceChoices) {
         )
     }
     Text(
-        "Passages in another language are read by that language's voice.",
+        "Passages in another language are read by that language's voice, or by the book's voice when it is a multilingual one.",
         Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 

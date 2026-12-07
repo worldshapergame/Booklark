@@ -166,8 +166,10 @@ class ComponentShots {
             Voice("system", "en-gb-x-rjs-local", "Voice RJS", "en-GB", quality = 400),
             Voice("system", "it-it-x-itd-local", "Voice ITD", "it-IT", quality = 400),
             Voice("system", "fr-fr-x-frc-local", "Voice FRC", "fr-FR", quality = 400),
+            Voice("edge", "en-US-AvaMultilingualNeural", "Ava (multilingual)", "en-US", online = true, female = true, quality = 1040, multilingual = true),
+            Voice("edge", "it-IT-IsabellaNeural", "Isabella", "it-IT", online = true, female = true, quality = 1000),
         )
-        val prefs = ListenPrefs(speed = 1.25f, voices = mapOf("it" to "system:it-it-x-itd-local"))
+        val prefs = ListenPrefs(speed = 1.25f, voices = mapOf("it" to "edge:it-IT-IsabellaNeural"))
         compose.setContent { WithSettings(ReaderPrefs(), reflowable = true, tab = 2, voice = VoiceChoices(prefs, "en", voices)) }
         compose.onRoot().captureRoboImage("build/shots/reader_settings_voice.png")
     }

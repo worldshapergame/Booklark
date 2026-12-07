@@ -381,7 +381,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     }
     // reading aloud's settings, in the Voice tab
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
-    val voices by produceState<List<Voice>?>(null, settings) { if (settings) value = graph.narrator.voices() }
+    val voices by produceState<List<Voice>?>(null, settings, listen.online) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
     if (settings) ReaderSettingsSheet(
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
         startTab = settingsTab,

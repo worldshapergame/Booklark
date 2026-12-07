@@ -110,9 +110,13 @@ class Narrator(context: Context, private val library: LibraryRepository, private
     val state: StateFlow<Listening?> = _state
 
     val system = SystemVoices(app)
-    private val guesser = PhoneLanguageGuesser()
     @Volatile private var prefs = ListenPrefs()
-    private val engines: List<SpeechEngine> get() = listOf(system)
+    val edge = EdgeVoices(java.io.File(app.filesDir, "voices"), version = { prefs.edgeVersion })
+    private val guesser = PhoneLanguageGuesser()
+
+    /** The engines to use, the preferred first: the online voices when allowed, then the phone's own. */
+    private fun engines(online: Boolean = prefs.online): List<SpeechEngine> = if (online) listOf(edge, system) else listOf(system)
+    private val backoff = Backoff(SystemClock::elapsedRealtime)
 
     /** The book being listened to, opened for the voice on its own (the reader has its own copy). */
     private class Open(val entity: BookEntity, val mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, val language: String) {
@@ -147,8 +151,9 @@ class Narrator(context: Context, private val library: LibraryRepository, private
                 val old = prefs
                 prefs = p
                 // what changes the speech already made: make it again from what is being said
+                if (old.edgeVersion != p.edgeVersion || old.online != p.online) backoff.forget(edge.id)
                 if (!first && (old.speed != p.speed || old.pitch != p.pitch || old.running != p.running || old.notes != p.notes ||
-                        old.voices != p.voices || old.online != p.online)) restartHere()
+                        old.voices != p.voices || old.online != p.online || old.edgeVersion != p.edgeVersion)) restartHere()
                 first = false
             }
         }
@@ -278,8 +283,8 @@ class Narrator(context: Context, private val library: LibraryRepository, private
         sleepWatch(null)
     }
 
-    /** Every voice there is to choose from, of every engine. */
-    suspend fun voices(): List<Voice> = engines.flatMap { runCatching { voices(it) }.getOrDefault(emptyList()) }
+    /** Every voice there is to choose from, of every engine (the online ones too when [online]). */
+    suspend fun voices(online: Boolean = prefs.online): List<Voice> = engines(online).flatMap { runCatching { voices(it) }.getOrDefault(emptyList()) }
 
     private var sampling: Job? = null
 
@@ -287,7 +292,7 @@ class Narrator(context: Context, private val library: LibraryRepository, private
     fun preview(voice: Voice) {
         sampling?.cancel()
         sampling = scope.launch {
-            val engine = engines.firstOrNull { it.id == voice.engine } ?: return@launch
+            val engine = engines(true).firstOrNull { it.id == voice.engine } ?: return@launch
             val locale = java.util.Locale.forLanguageTag(voice.language)
             val words = locale.getDisplayName(locale).replaceFirstChar { it.titlecase(locale) }.ifBlank { voice.name }
             val sound = runCatching { engine.say(words, voice, prefs.speed, prefs.pitch) }.getOrNull() ?: return@launch
@@ -428,11 +433,29 @@ class Narrator(context: Context, private val library: LibraryRepository, private
         // notes in a slightly different tone, so they are heard as an aside
         val pitch = prefs.pitch * if (u.part == Part.NOTE) 0.93f else 1f
         val speed = prefs.speed * if (u.part == Part.NOTE) 1.04f else 1f
-        for ((engine, voice) in candidates(u.language, o.language)) {
+        val engines = engines()
+        val usable = engines.filter { backoff.ready(it.id) }
+        val lists = usable.map { e ->
+            val v = runCatching { voices(e) }.getOrDefault(emptyList())
+            // an online engine with no voices can't be reached: leave it alone for a while
+            if (v.isEmpty() && e.online) down(e)
+            v
+        }
+        val voices = candidates(lists, u.language, o.language, prefs::voiceFor)
+        if (voices.isNotEmpty() && !speaks(voices.first(), u.language) && !voices.first().multilingual) {
+            problem("No voice for ${languageName(u.language)}: read with the ${languageName(voices.first().language)} one")
+        }
+        for (voice in voices) {
+            val engine = engines.firstOrNull { it.id == voice.engine } ?: continue
+            if (!backoff.ready(engine.id)) continue
             try {
-                return engine.say(u.text, voice, speed, pitch)
+                val sound = engine.say(u.text, voice, speed, pitch)
+                if (backoff.worked(engine.id) && engine.online && _state.value?.problem == OFFLINE) problem(null)
+                return sound
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SpeechUnavailable) {
+                if (e.engineDown) down(engine) else problem("${e.message ?: "A voice failed"}; trying another")
             } catch (e: Throwable) {
                 problem("${e.message ?: "A voice failed"}; trying another")
             }
@@ -441,27 +464,17 @@ class Narrator(context: Context, private val library: LibraryRepository, private
         return null
     }
 
+    /** [engine] can't be reached: it is left alone for a while (and said so, the first time). */
+    private fun down(engine: SpeechEngine) {
+        if (backoff.failed(engine.id) && engine.online) problem(OFFLINE)
+    }
+
     private var voiceLists: Map<String, List<Voice>> = emptyMap()
 
     private suspend fun voices(engine: SpeechEngine): List<Voice> =
         voiceLists[engine.id] ?: engine.voices().also { if (it.isNotEmpty()) voiceLists = voiceLists + (engine.id to it) }
 
-    /** Who can say [language]: the chosen voice first, then each engine's best; then the book's own language. */
-    private suspend fun candidates(language: String, book: String): List<Pair<SpeechEngine, Voice>> {
-        val out = ArrayList<Pair<SpeechEngine, Voice>>()
-        for (lang in listOf(language, book).distinct()) {
-            val chosen = prefs.voiceFor(lang)
-            for (e in engines) {
-                val v = pickVoice(voices(e), lang, chosen) ?: continue
-                if (out.none { it.second == v }) out += e to v
-            }
-            if (out.isNotEmpty() && lang == language) break
-        }
-        if (out.isNotEmpty() && !speaks(out.first().second, language)) problem("No voice for ${languageName(language)}: read with the ${languageName(out.first().second.language)} one")
-        return out
-    }
-
-    private fun problem(p: String) {
+    private fun problem(p: String?) {
         _state.value = _state.value?.copy(problem = p)
     }
 
@@ -729,6 +742,7 @@ class Narrator(context: Context, private val library: LibraryRepository, private
     companion object {
         /** Utterances made ahead of the one being heard. */
         const val AHEAD = 6
+        const val OFFLINE = "Online voices out of reach: reading with the phone's own"
         private const val CHUNK = 2048
         private const val FADE_MS = 12_000L
         private const val SHAKE_WINDOW_MS = 60_000L
