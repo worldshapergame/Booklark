@@ -99,6 +99,17 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
     suspend fun renameBookmark(id: Long, name: String) = db.bookmarks().rename(id, name.trim().take(200))
     suspend fun deleteBookmark(id: Long) = db.bookmarks().delete(id)
 
+    /** Adds [millis] of reading and [pages] pages read to [book]'s [day] (days counted from 1970 in local time). */
+    suspend fun addReading(book: Long, day: Long, millis: Long, pages: Int) {
+        if (millis <= 0 && pages <= 0) return
+        db.reading().ensure(book, day)
+        db.reading().add(book, day, millis, pages)
+    }
+
+    fun readingDays(book: Long) = db.reading().of(book)
+
+    fun readingTotals() = db.reading().days()
+
     fun annotations(book: Long) = db.annotations().of(book)
     suspend fun addAnnotation(a: AnnotationEntity) = db.annotations().insert(a)
     suspend fun updateAnnotation(a: AnnotationEntity) = db.annotations().update(a)

@@ -55,9 +55,15 @@ data class ReaderPrefs(
     val turn: PageTurn = PageTurn.CURL,
     /** Screen brightness while reading, 0..1, or below 0 to follow the system. */
     val brightness: Float = -1f,
+    /** Turning pages by themselves: seconds a page. */
+    val autoSeconds: Int = 30,
+    /** Scrolling by itself: dp a second. */
+    val autoSpeed: Int = 24,
 ) {
     companion object {
         val MARGINS = 0..56
+        val AUTO_SECONDS = 5..300
+        val AUTO_SPEED = 4..200
     }
 }
 
@@ -86,6 +92,8 @@ class SettingsStore(private val context: Context) {
         val tone = booleanPreferencesKey("reader_tone_fixed")
         val trim = booleanPreferencesKey("reader_trim_margins")
         val fitWidth = booleanPreferencesKey("reader_fit_width")
+        val autoSeconds = intPreferencesKey("reader_auto_seconds")
+        val autoSpeed = intPreferencesKey("reader_auto_speed")
         val statusBar = booleanPreferencesKey("reader_status_bar")
         val screenOn = booleanPreferencesKey("reader_keep_screen_on")
         val volumeKeys = booleanPreferencesKey("reader_volume_keys")
@@ -130,6 +138,8 @@ class SettingsStore(private val context: Context) {
             toneFixedPages = p[R.tone] ?: d.toneFixedPages,
             trimMargins = p[R.trim] ?: d.trimMargins,
             fitWidth = p[R.fitWidth] ?: d.fitWidth,
+            autoSeconds = (p[R.autoSeconds] ?: d.autoSeconds).coerceIn(ReaderPrefs.AUTO_SECONDS),
+            autoSpeed = (p[R.autoSpeed] ?: d.autoSpeed).coerceIn(ReaderPrefs.AUTO_SPEED),
             statusBar = p[R.statusBar] ?: d.statusBar,
             keepScreenOn = p[R.screenOn] ?: d.keepScreenOn,
             volumeKeys = p[R.volumeKeys] ?: d.volumeKeys,
@@ -159,6 +169,8 @@ class SettingsStore(private val context: Context) {
         p[R.tone] = r.toneFixedPages
         p[R.trim] = r.trimMargins
         p[R.fitWidth] = r.fitWidth
+        p[R.autoSeconds] = r.autoSeconds
+        p[R.autoSpeed] = r.autoSpeed
         p[R.statusBar] = r.statusBar
         p[R.screenOn] = r.keepScreenOn
         p[R.volumeKeys] = r.volumeKeys

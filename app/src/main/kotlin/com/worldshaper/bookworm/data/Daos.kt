@@ -60,3 +60,18 @@ interface AnnotationDao {
     @Query("DELETE FROM annotations WHERE id = :id") suspend fun delete(id: Long)
 }
 
+
+@Dao
+interface ReadingDao {
+    @Query("INSERT OR IGNORE INTO reading_days(bookId, day, millis, pages) VALUES(:book, :day, 0, 0)")
+    suspend fun ensure(book: Long, day: Long)
+
+    @Query("UPDATE reading_days SET millis = millis + :millis, pages = pages + :pages WHERE bookId = :book AND day = :day")
+    suspend fun add(book: Long, day: Long, millis: Long, pages: Int)
+
+    @Query("SELECT * FROM reading_days WHERE bookId = :book ORDER BY day")
+    fun of(book: Long): Flow<List<ReadingDay>>
+
+    @Query("SELECT day, SUM(millis) AS millis, SUM(pages) AS pages FROM reading_days GROUP BY day ORDER BY day")
+    fun days(): Flow<List<DayTotal>>
+}

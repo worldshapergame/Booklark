@@ -4,6 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import com.worldshaper.bookworm.core.reading.History
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.awaitCancellation
+import com.worldshaper.bookworm.core.reading.ReadingClock
+import com.worldshaper.bookworm.core.reading.ReadingPace
+import android.os.SystemClock
+import androidx.lifecycle.compose.LifecycleStartEffect
+import java.time.LocalDate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -341,6 +351,24 @@ private fun Pages(
     var historyVersion by remember { mutableIntStateOf(0) }
     var landed by remember { mutableStateOf<Int?>(null) }
     var goTo by remember { mutableStateOf(false) }
+    // time spent reading, counted between page turns and kept day by day
+    val clock = remember { ReadingClock() }
+    val days by graph.library.readingDays(id).collectAsStateWithLifecycle(emptyList())
+    var stats by remember { mutableStateOf(false) }
+    fun flush() {
+        val (ms, pages) = clock.take()
+        if (ms > 0 || pages > 0) graph.scope.launch { graph.library.addReading(id, LocalDate.now().toEpochDay(), ms, pages) }
+    }
+    LifecycleStartEffect(clock) {
+        clock.resume(SystemClock.elapsedRealtime())
+        onStopOrDispose { clock.pause(SystemClock.elapsedRealtime()); flush() }
+    }
+
+    // pages turning, or the book scrolling, by themselves
+    var auto by remember { mutableStateOf(false) }
+    var autoPaused by remember { mutableStateOf(false) }
+    val autoProgress = remember { Animatable(0f) }
+
     fun go(page: Int) {
         val from = turner.page
         if (page != from) {
@@ -371,7 +399,8 @@ private fun Pages(
     }
     fun turn(by: Int) {
         val z = zoom
-        if (z != null && prefs.turn.paged && z.canStep(by)) z.step(by) else turner.go(by)
+        if (z != null && prefs.turn.paged && z.canStep(by)) { z.step(by); clock.read(SystemClock.elapsedRealtime(), page = false) }
+        else turner.go(by)
     }
 
     PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy && !goTo, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
@@ -390,6 +419,8 @@ private fun Pages(
             }
             val now = ribbon
             offerMove = now != null && now != declinedAt && Ribbon.offerMove(now, cur, streak)
+            clock.read(SystemClock.elapsedRealtime(), page = cur == prev + 1)
+            flush()
             prev = cur
             save(cur)
         }
@@ -397,8 +428,37 @@ private fun Pages(
 
     val current = turner.page
     val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
+    val chapterEnd = laid.toc.firstOrNull { it.page > current }?.page
+    val pace = remember(days) { ReadingPace.perPage(days.sumOf { it.millis }, days.sumOf { it.pages }) }
+    val chapterLeft = if (chapterEnd != null || laid.toc.isNotEmpty()) (chapterEnd ?: laid.pages) - current - 1 else null
     // just after a jump, a way straight back (the system's back button too), until reading carries on from there
     val backTo = historyVersion.let { history.backTo } // read through the version, so a jump redraws this
+
+    // turning by itself: wait out the page (a page turned by hand starts the wait again), then turn or read on down it
+    LaunchedEffect(auto, autoPaused, prefs.autoSeconds, prefs.turn.paged, current) {
+        if (!auto || autoPaused || !prefs.turn.paged) return@LaunchedEffect
+        while (true) {
+            autoProgress.snapTo(0f)
+            autoProgress.animateTo(1f, tween(prefs.autoSeconds * 1000, easing = LinearEasing))
+            val stepping = zoom?.canStep(1) == true
+            if (!stepping && turner.page >= laid.pages - 1) { auto = false; break }
+            turn(1)
+            if (!stepping) awaitCancellation() // the new page starts this over
+        }
+    }
+    // scrolling by itself, a little every frame; a finger on the page wins
+    LaunchedEffect(auto, autoPaused, prefs.autoSpeed, prefs.turn.paged) {
+        if (!auto || autoPaused || prefs.turn.paged) return@LaunchedEffect
+        val perSecond = prefs.autoSpeed * density.density
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val list = turner.list ?: continue
+            if (!list.canScrollForward) { auto = false; break }
+            if (!list.isScrollInProgress) list.dispatchRawDelta(perSecond * (now - last) / 1e9f)
+            last = now
+        }
+    }
     val justJumped = landed != null && backTo != null && abs(current - landed!!) <= 2
     BackHandler(justJumped && ann.selected == null && ann.found == null) { back() }
     val marksHere = bookmarks.filter { markPages[it.id] == current }
@@ -411,6 +471,7 @@ private fun Pages(
     val onTap: (Offset, IntSize) -> Unit = { o, sz ->
         if (currentChrome) onChrome(false)
         else if (ann.tap(o)) Unit
+        else if (auto) autoPaused = !autoPaused // a tap pauses turning by itself, another carries on
         else when (tapLayout.action(o.x, o.y, sz.width.toFloat(), sz.height.toFloat())) {
             TapAction.BACK -> turn(-1)
             TapAction.FORWARD -> turn(1)
@@ -459,12 +520,16 @@ private fun Pages(
             Color(theme.ink), chapter, current, laid.pages,
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .padding(start = max(frame.left, 16f).dp, end = max(frame.left, 16f).dp, bottom = (frame.bottomInset + 8f).dp),
+            left = if (pace == null || chapterLeft == null) null else ReadingPace.words(ReadingPace.left(chapterLeft, pace)),
         )
 
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             ReaderTopBar(
                 s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = onSettings,
                 onSearch = { ann.searching = "" },
+                onStats = { stats = true },
+                autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
+                onAuto = { auto = true; autoPaused = false; onChrome(false) },
                 onBookmark = {
                     markDialog = marksHere.firstOrNull()?.let { MarkDialog.Edit(it, current) }
                         ?: MarkDialog.New(current, chapter ?: "Page ${current + 1}")
@@ -489,6 +554,21 @@ private fun Pages(
                 thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
                 onGoTo = { goTo = true },
                 backTo = backTo, forwardTo = historyVersion.let { history.forwardTo }, onBack = { back() }, onForward = { forward() },
+            )
+        }
+
+        AnimatedVisibility(auto && !chrome, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            val scrolling = !prefs.turn.paged
+            fun speed(faster: Boolean) = scope.launch {
+                graph.settings.updateReader {
+                    if (scrolling) it.copy(autoSpeed = autoStep(it.autoSpeed, true, faster))
+                    else it.copy(autoSeconds = autoStep(it.autoSeconds, false, faster))
+                }
+            }
+            AutoBar(
+                scrolling, autoPaused, if (scrolling) prefs.autoSpeed else prefs.autoSeconds, progress = { autoProgress.value },
+                onPause = { autoPaused = !autoPaused }, onSlower = { speed(false) }, onFaster = { speed(true) }, onStop = { auto = false },
             )
         }
 
@@ -517,6 +597,7 @@ private fun Pages(
         onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
     AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (stats) StatsSheet(days, LocalDate.now().toEpochDay(), chapterLeft, laid.pages - current - 1, onDismiss = { stats = false })
     if (goTo) GoToDialog(laid.pages, current, onDismiss = { goTo = false }) { p -> goTo = false; onChrome(false); go(p) }
 
     when (val d = markDialog) {

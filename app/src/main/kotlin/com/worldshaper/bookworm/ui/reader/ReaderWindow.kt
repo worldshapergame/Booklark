@@ -150,14 +150,15 @@ internal fun rememberClock(): State<String> {
 
 /** The quiet line under the page: time, chapter, battery and where you are in the book. */
 @Composable
-internal fun StatusLine(ink: Color, chapter: String?, page: Int, pages: Int, modifier: Modifier = Modifier) {
+internal fun StatusLine(ink: Color, chapter: String?, page: Int, pages: Int, modifier: Modifier = Modifier, left: String? = null) {
     val time by rememberClock()
     val battery by rememberBattery()
     val style = TextStyle(color = ink.copy(alpha = 0.55f), fontSize = 11.sp, fontFamily = FontFamily.SansSerif)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(time, style = style)
         Text(
-            chapter.orEmpty(), Modifier.weight(1f).padding(horizontal = 12.dp), style = style,
+            // the chapter, and how long the rest of it takes at the reader's pace
+            listOfNotNull(chapter, left?.let { "$it left" }).joinToString("  ·  "), Modifier.weight(1f).padding(horizontal = 12.dp), style = style,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
         battery?.let { Text("$it%", style = style); Spacer(Modifier.width(10.dp)) }

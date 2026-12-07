@@ -37,7 +37,10 @@ import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.data.Storage
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.ui.library.CoverDialog
+import com.worldshaper.bookworm.ui.reader.AutoBar
 import com.worldshaper.bookworm.ui.reader.BackChip
+import com.worldshaper.bookworm.ui.reader.StatsContent
+import com.worldshaper.bookworm.data.ReadingDay
 import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
@@ -86,7 +89,7 @@ class ComponentShots {
     }
 
     @Composable
-    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false, backTo: Int? = null) {
+    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false, backTo: Int? = null, auto: Boolean = false) {
         BookwormTheme {
             Box(Modifier.fillMaxSize().background(Color(0xFF2A2420))) {
                 FakePage()
@@ -108,6 +111,9 @@ class ComponentShots {
                             backTo = backTo,
                         )
                     }
+                }
+                if (auto) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp)) {
+                    AutoBar(false, false, 30, { 0.62f }, {}, {}, {}, {})
                 }
                 if (!chrome && backTo != null) Box(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp)) {
                     BackChip(backTo) {}
@@ -151,9 +157,32 @@ class ComponentShots {
         compose.onRoot().captureRoboImage("build/shots/reader_back_chip.png")
     }
 
+    @Test fun readerTurningByItself() {
+        compose.setContent { Reader(ribbon = 98, current = 301, chrome = false, auto = true) }
+        compose.onRoot().captureRoboImage("build/shots/reader_auto.png")
+    }
+
     @Test fun readerBarWithHistory() {
         compose.setContent { Reader(ribbon = 98, current = 301, chrome = true, backTo = 41) }
         compose.onRoot().captureRoboImage("build/shots/reader_history.png")
+    }
+
+    @Test fun readingStatistics() {
+        val today = 20_430L
+        val minutes = listOf(0, 18, 25, 0, 40, 12, 0, 0, 33, 51, 22, 0, 15, 27)
+        val days = minutes.mapIndexedNotNull { i, m ->
+            if (m == 0) null else ReadingDay(1, today - 13 + i, m * 60_000L, (m * 0.8f).toInt())
+        }
+        compose.setContent {
+            BookwormTheme {
+                Box(Modifier.fillMaxSize().background(Color(0xFF2A2420))) {
+                    Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+                        Column(Modifier.padding(top = 24.dp)) { StatsContent(days, today, chapterLeft = 9, bookLeft = 187) }
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/shots/reader_stats.png")
     }
 
     @Test fun readerSettingsControls() {

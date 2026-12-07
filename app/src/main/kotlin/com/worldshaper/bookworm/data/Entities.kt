@@ -136,3 +136,20 @@ data class AnnotationEntity(
     val created: Long = System.currentTimeMillis(),
 )
 
+
+/** How long a book was read on one day, and how many pages were read through. */
+@Entity(
+    tableName = "reading_days",
+    primaryKeys = ["bookId", "day"],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+)
+data class ReadingDay(
+    val bookId: Long,
+    /** The day, counted from 1970-01-01 in the phone's time zone. */
+    val day: Long,
+    val millis: Long,
+    val pages: Int,
+)
+
+/** All books' reading on one day. */
+data class DayTotal(val day: Long, val millis: Long, val pages: Int)

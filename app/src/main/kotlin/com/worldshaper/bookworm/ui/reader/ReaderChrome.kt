@@ -1,6 +1,16 @@
 package com.worldshaper.bookworm.ui.reader
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +54,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -84,7 +95,8 @@ internal val ChromeAccent = Color(0xFF8FD3AE)
 @Composable
 internal fun ReaderTopBar(
     title: String, pageHasBookmark: Boolean, onClose: () -> Unit, onContents: () -> Unit, onSettings: () -> Unit,
-    onBookmark: () -> Unit, onCover: () -> Unit, onSearch: () -> Unit = {},
+    onBookmark: () -> Unit, onCover: () -> Unit, onSearch: () -> Unit = {}, onStats: () -> Unit = {},
+    autoLabel: String = "Turn pages by themselves", onAuto: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -104,6 +116,8 @@ internal fun ReaderTopBar(
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
+                    DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })
                     DropdownMenuItem({ Text("Use this page as the cover") }, { menu = false; onCover() }, leadingIcon = { Icon(Icons.Outlined.Image, null) })
                 }
             }
@@ -167,6 +181,51 @@ internal fun ThumbStrip(pages: Int, current: Int, reverse: Boolean, onGo: (Int) 
                 ) { thumb(i) }
                 Text("${i + 1}", color = if (here) ChromeAccent else ChromeInk.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
+        }
+    }
+}
+
+/** The steps the seconds a page go up and down by. */
+private val AutoSteps = listOf(5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300)
+
+/** One step slower or faster: seconds a page when [scrolling] is false, dp a second when it is true. */
+internal fun autoStep(value: Int, scrolling: Boolean, faster: Boolean): Int =
+    if (scrolling) {
+        val by = if (value < 40) 4 else 10
+        (value + if (faster) by else -by).coerceIn(4, 200)
+    } else {
+        if (faster) AutoSteps.lastOrNull { it < value } ?: AutoSteps.first()
+        else AutoSteps.firstOrNull { it > value } ?: AutoSteps.last()
+    }
+
+/**
+ * The controls while pages turn, or the book scrolls, by themselves: pause, slower, faster, stop. Turning pages, a
+ * line along the bottom fills up until the next turn.
+ */
+@Composable
+internal fun AutoBar(
+    scrolling: Boolean, paused: Boolean, value: Int, progress: () -> Float,
+    onPause: () -> Unit, onSlower: () -> Unit, onFaster: () -> Unit, onStop: () -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(24.dp), color = Chrome, contentColor = ChromeInk, shadowElevation = 6.dp) {
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onPause) { Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) "Carry on" else "Pause") }
+                IconButton(onSlower) { Icon(Icons.Default.Remove, "Slower") }
+                Text(
+                    if (scrolling) "Speed $value" else "$value s a page", Modifier.widthIn(min = 84.dp),
+                    style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                )
+                IconButton(onFaster) { Icon(Icons.Default.Add, "Faster") }
+                IconButton(onStop) { Icon(Icons.Default.Close, "Stop") }
+            }
+            if (!scrolling) Box(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 6.dp).height(2.dp)
+                    .drawBehind {
+                        drawRect(ChromeInk.copy(alpha = 0.18f))
+                        drawRect(ChromeAccent, size = Size(size.width * progress().coerceIn(0f, 1f), size.height))
+                    },
+            )
         }
     }
 }
