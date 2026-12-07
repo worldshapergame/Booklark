@@ -111,6 +111,8 @@ class Narrator(
     private val storage: Storage,
     settings: SettingsStore,
     private val mods: Mods,
+    models: VoiceModels,
+    private val supertonic: SupertonicVoices,
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -133,12 +135,12 @@ class Narrator(
 
     /**
      * The engines to use, the preferred first: the mods' online voices when allowed, then mods' voices that need no
-     * connection, then the phone's own.
+     * connection, then Supertonic's (when downloaded), then the phone's own.
      */
     private suspend fun engines(online: Boolean = prefs.online): List<SpeechEngine> {
         mods.ready()
         val m = modEngines()
-        return m.filter { online && it.online } + m.filter { !it.online } + system
+        return m.filter { online && it.online } + m.filter { !it.online } + supertonic + system
     }
     private val backoff = Backoff(SystemClock::elapsedRealtime)
 
@@ -186,6 +188,14 @@ class Narrator(
             mods.changes.collect {
                 voiceLists = emptyMap()
                 for (e in mods.voiceProviders()) backoff.forget(e.id)
+            }
+        }
+        // a voice model downloaded, deleted or timed: the same
+        scope.launch {
+            models.changes.collect {
+                voiceLists = emptyMap()
+                backoff.forget(supertonic.id)
+                if (!supertonic.usable()) supertonic.close()
             }
         }
     }

@@ -44,6 +44,13 @@ class AboutTest {
         for (c in info.credits) context.assets.open(c.text!!).close()
         assertTrue(info.notices, info.notices.contains("Apache Commons Compress"))
         assertTrue(info.credits.none { it.name.contains("ML Kit", ignoreCase = true) || it.name.contains("junrar", ignoreCase = true) })
+        // ONNX Runtime with its own copyright and the notices of what it contains; the voice model with its licence
+        val ort = info.credits.single { it.name == "onnx-runtime" }
+        assertEquals("licenses/onnxruntime-android.txt", ort.text)
+        val ortText = context.assets.open(ort.text!!).use { it.readBytes().toString(Charsets.UTF_8) }
+        assertTrue(ortText.contains("Copyright (c) Microsoft Corporation") && ortText.contains("protobuf"))
+        val voices = info.credits.single { it.name.startsWith("Supertonic 3") }
+        assertEquals("OpenRAIL-M", voices.licence)
         // the source code of exactly this build
         assertTrue(info.commit, info.commit.length >= 7)
         assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)

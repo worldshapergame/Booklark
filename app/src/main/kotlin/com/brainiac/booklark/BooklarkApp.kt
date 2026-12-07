@@ -1,6 +1,7 @@
 package com.brainiac.booklark
 
 import android.app.Application
+import android.system.Os
 import com.brainiac.booklark.data.AppDatabase
 import com.brainiac.booklark.data.Backups
 import com.brainiac.booklark.data.Fonts
@@ -10,6 +11,8 @@ import com.brainiac.booklark.data.SettingsStore
 import com.brainiac.booklark.data.Storage
 import com.brainiac.booklark.mods.Mods
 import com.brainiac.booklark.speech.Narrator
+import com.brainiac.booklark.speech.SupertonicVoices
+import com.brainiac.booklark.speech.VoiceModels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -45,16 +48,25 @@ class AppGraph(app: Application) {
         .build()
     /** The mods added to the app; those turned on are loaded in the background. */
     val mods = Mods(File(app.filesDir, "mods"), http, scope)
+    /** Voice models downloaded when wanted, and the voices of Supertonic, one of them. */
+    val models = VoiceModels(app, http)
+    val supertonic = SupertonicVoices(models)
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
-    val narrator by lazy { Narrator(app, library, storage, settings, mods) }
+    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic) }
 }
 
 class BooklarkApp : Application() {
+    companion object {
+        const val NO_TELEMETRY = "ORT_DISABLE_TELEMETRY"
+    }
+
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
+        // ONNX Runtime (the on-device voices) sends Microsoft telemetry unless told not to before it starts
+        runCatching { Os.setenv(NO_TELEMETRY, "1", true) }
         graph = AppGraph(this)
     }
 }

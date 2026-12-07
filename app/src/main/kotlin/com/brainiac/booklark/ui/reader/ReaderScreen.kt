@@ -76,6 +76,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.runningFold
+import com.brainiac.booklark.ui.library.VoicesDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
@@ -382,7 +384,10 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     // reading aloud's settings, in the Voice tab
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
     val mods by graph.mods.entries.collectAsStateWithLifecycle()
-    val voices by produceState<List<Voice>?>(null, settings, listen.online, mods) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
+    // a voice model downloaded or deleted changes the voices too
+    val modelChanges by remember { graph.models.changes.runningFold(0) { n, _ -> n + 1 } }.collectAsStateWithLifecycle(0)
+    var voiceModels by remember { mutableStateOf(false) }
+    val voices by produceState<List<Voice>?>(null, settings, listen.online, mods, modelChanges) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
     if (settings) ReaderSettingsSheet(
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
         startTab = settingsTab,
@@ -392,6 +397,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             onChange = { p -> scope.launch { graph.settings.updateListen { p } } },
             onPreview = { graph.narrator.preview(it) },
             onPhoneSettings = { openSpeechSettings(context) },
+            onModels = { voiceModels = true },
         ),
         reflowText = if (s.canReflow) s.reflow else null,
         onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(s.book.id, on) } },
@@ -408,6 +414,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             },
         ),
     )
+    if (voiceModels) VoicesDialog(graph) { voiceModels = false }
 }
 
 private sealed interface MarkDialog {

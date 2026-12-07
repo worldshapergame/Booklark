@@ -128,6 +128,8 @@ class SettingsStore(private val context: Context) {
         val defaultCover = stringPreferencesKey("default_cover")
         /** Set once the covers of books imported by older versions were looked for again. */
         val coversFound = booleanPreferencesKey("covers_found_v1")
+        /** Voice models are downloaded over Wi-Fi only. */
+        val modelsWifiOnly = booleanPreferencesKey("models_wifi_only")
     }
 
     private object R {
@@ -288,6 +290,10 @@ class SettingsStore(private val context: Context) {
     suspend fun setWood(v: ShelfWood) = context.dataStore.edit { it[K.wood] = v.name }
     suspend fun setCoverScale(v: Int) = context.dataStore.edit { it[K.coverScale] = v.coerceIn(80, 160) }
     suspend fun setDefaultCover(v: CoverMode) = context.dataStore.edit { it[K.defaultCover] = v.name }
+
+    /** Whether voice models wait for Wi-Fi to download (they are hundreds of megabytes). */
+    val modelsWifiOnly: Flow<Boolean> = context.dataStore.data.map { it[K.modelsWifiOnly] ?: true }
+    suspend fun setModelsWifiOnly(v: Boolean) = context.dataStore.edit { it[K.modelsWifiOnly] = v }
 
     /** Whether the library's covers were already looked for again after the update that skips blank pages. */
     suspend fun coversFound(): Boolean = context.dataStore.data.first()[K.coversFound] == true

@@ -27,6 +27,7 @@ media3 = "1.11.1"
 licensee = "1.14.1"
 okhttp = "5.5.1"
 luaj = "3.0.1"
+onnxruntime = "1.32.0"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -71,6 +72,8 @@ media3-common = { module = "androidx.media3:media3-common", version.ref = "media
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 luaj = { module = "org.luaj:luaj-jse", version.ref = "luaj" }
+onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

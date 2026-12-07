@@ -43,13 +43,31 @@ jobs:
         run: |
           python3 scripts/check-native-licenses.py
           gradle --no-daemon :app:licenseeAndroidRelease
+      # Supertonic 3 (401 MB, at a fixed revision) for the tests that really speak: kept between runs, and fetched
+      # and checked by the app's own downloader when it isn't there
+      - name: Voice model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/supertonic-3
+          key: supertonic-3-724fb5abbf5502583fb520898d45929e62f02c0b
+      - name: Voice model
+        run: gradle --no-daemon -q :voices:fetchSupertonic -Pinto="$HOME/.cache/booklark/supertonic-3"
       - name: Unit and screenshot tests
-        run: gradle --no-daemon :core:test :mods:test :app:testDebugUnitTest -Proborazzi.test.record=true
+        env:
+          BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
+        run: |
+          export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
+          gradle --no-daemon :core:test :mods:test :voices:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: app/build/shots/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speech-samples
+          path: voices/build/speech/
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -57,6 +75,7 @@ jobs:
           path: |
             core/build/reports/tests/
             mods/build/reports/tests/
+            voices/build/reports/tests/
             app/build/reports/tests/
 
   device:

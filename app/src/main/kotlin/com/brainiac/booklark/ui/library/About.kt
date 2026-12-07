@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -102,6 +100,11 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
                 credits += Credit(name, o.str("version").orEmpty(), licence, text,
                     o["scm"]?.jsonObject?.str("url") ?: unknown.firstNotNullOfOrNull { it.str("url") })
             }
+            // the voices downloaded when chosen, and the code ours follows to run them
+            credits += Credit("Supertonic 3 voices, by Supertone", "724fb5a", "OpenRAIL-M", SUPERTONIC_LICENCE,
+                "https://huggingface.co/Supertone/supertonic-3", note = "downloaded only when you choose to")
+            credits += Credit("Supertonic reference code, by Supertone", "", "MIT", "licenses/supertonic-code.txt",
+                "https://github.com/supertone-inc/supertonic", note = "how the voices are run")
             val commit = read("about/build.json")?.let { json.parseToJsonElement(it).jsonObject.str("commit") } ?: "unknown"
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
             return AboutInfo(version, commit, credits.sortedBy { it.name.lowercase() }, read("about/notices.txt").orEmpty().trim())
@@ -193,16 +196,27 @@ private fun LicenceText(r: Reading, modifier: Modifier, open: (String) -> Unit) 
     val text by produceState<String?>(null, r.path) {
         value = r.path?.let { p -> withContext(Dispatchers.IO) { runCatching { context.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() } }
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        r.url?.let { url -> OutlinedButton({ open(url) }) { Text("Website") } }
-        when {
-            text != null -> Text(reflow(text!!), style = MaterialTheme.typography.bodyMedium)
-            r.path == null -> Text("Its licence is on its website.", style = MaterialTheme.typography.bodyMedium)
-        }
+    // a paragraph at a time: some notices run to hundreds of pages
+    val paragraphs = remember(text) { text?.let { reflow(it).split("\n\n") }.orEmpty() }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        r.url?.let { url -> item { OutlinedButton({ open(url) }) { Text("Website") } } }
+        if (text == null && r.path == null) item { Text("Its licence is on its website.", style = MaterialTheme.typography.bodyMedium) }
+        items(paragraphs) { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
-/** Licence texts come with their lines broken for 80-column terminals: joined into paragraphs for a phone's width. */
+/**
+ * Licence texts come with their lines broken for 80-column terminals: joined into paragraphs for a phone's width,
+ * each item of a list ("(a) …", "1. …", "- …") on a line of its own.
+ */
 internal fun reflow(text: String): String =
-    text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n")).map { p -> p.lines().joinToString(" ") { it.trim() }.trim() }
-        .filter { it.isNotEmpty() }.joinToString("\n\n")
+    text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n")).map { p ->
+        val out = StringBuilder()
+        for (line in p.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+            if (out.isNotEmpty()) out.append(if (LIST_ITEM.containsMatchIn(line)) '\n' else ' ')
+            out.append(line)
+        }
+        out.toString()
+    }.filter { it.isNotEmpty() }.joinToString("\n\n")
+
+private val LIST_ITEM = Regex("^(\\(?[a-z0-9]{1,3}[).]|[-*•])\\s")

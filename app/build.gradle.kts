@@ -167,6 +167,9 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":native"))
     implementation(project(":mods"))
+    implementation(project(":voices"))
+    // on-device voices: Supertonic's models run on ONNX Runtime
+    implementation(libs.onnxruntime.android)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

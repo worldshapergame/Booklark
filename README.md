@@ -8,7 +8,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 **Renamed from Bookworm.** The app used to be called Bookworm, with the id `com.worldshaper.bookworm`. A new id means Booklark installs as a separate app beside it instead of updating it. To move your library: in Bookworm, ⋮ menu > **Back up everything** > **Everything, with the books**; in Booklark, ⋮ menu > **Bring back a backup** and pick that file. Your folders, books, places, notes, bookmarks, reading time and settings come across. Then you can uninstall Bookworm. Booklark also opens Bookworm's `.bwmod` mod files.
 
-## What works now (phase 1)
+## What works now
 
 **Library**
 - Bookshelf, grid and list views, with a "Continue reading" row.
@@ -31,20 +31,31 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
   - Jumping elsewhere leaves it in place. If you read a few pages ahead of it, the app offers to move it there.
   - Library progress comes from the ribbon.
 
+- Page turns, themes and fonts (your own too), highlights and notes, search, Wiktionary and Wikipedia lookup, PDF reflow into flowing text, and reading statistics.
+
+**Reading aloud**
+- From any page, with the sentence and word being said highlighted and the pages turning along. It goes on with the screen off, with controls in the notification, on the lock screen and on headsets, and a sleep timer.
+- Page numbers are never read and running heads only once. Footnotes are read right after the word that cites them, with a soft chime. A passage in another language is read by that language's voice.
+- **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, then the phone's own.
+- **Voices that speak on the phone:** ⋮ menu > **Voices and models** (or **Download voices** in the reader's Voice settings).
+  - Supertonic 3, by Supertone: five women's and five men's voices, each speaking 31 languages, with no connection needed.
+  - 401 MB, downloaded from Hugging Face at a fixed revision, every file checked against its SHA-256. Over Wi-Fi only unless you say otherwise. The download goes on with the app closed and picks up where it stopped.
+  - Once downloaded it is timed on the phone. It is used with its full 8 steps if it keeps well ahead of the listener, with 4 quicker steps if only those do, and not at all if it is too slow there.
+  - Its licence (OpenRAIL-M) and what it may not be used for are shown before it is downloaded, and in About.
+  - It runs on ONNX Runtime, whose telemetry to Microsoft is switched off. Nothing you read leaves the phone.
+
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Reader parity with Moon+: page curl, themes and fonts, annotations, search, dictionary, PDF reflow and statistics.
-2. Smart TTS:
-   - Neural voices on the phone (Supertonic, Piper) besides the phone's own, so it never runs out.
-   - It skips page numbers and reads running headers once.
-   - It switches voice by language mid-text and reads footnotes right after the word that cites them.
-3. Scan to PDF with OCR.
-4. Translation (live, on the page, read aloud).
-5. Faithful upscaling, per page or the whole book.
-6. Book sources: Internet Archive (with sign-in and borrowing), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+1. Piper voices on the phone, for languages Supertonic doesn't speak (only voices whose licence allows a paid app).
+2. Scan to PDF with OCR.
+3. Translation (live, on the page, read aloud).
+4. Faithful upscaling, per page or the whole book.
+5. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+6. Audiobook export, and a pass for slower phones.
+7. Google Play.
 
 ## Building
 
@@ -59,6 +70,9 @@ git clone --recursive https://github.com/worldshapergame/bookworm      # or, in 
 ```sh
 gradle :core:test                                    # text, library and conversion logic (plain JVM)
 gradle :mods:test                                    # the mod sandbox and API (plain JVM)
+gradle :voices:test                                  # Supertonic's text handling, word timing and downloads (plain JVM)
+gradle :voices:fetchSupertonic -Pinto=$HOME/supertonic-3    # the model (401 MB), checked as the app checks it
+BOOKLARK_SUPERTONIC=$HOME/supertonic-3 gradle :voices:test   # ...then the tests that really speak run too
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle :app:assembleRelease                          # the APK
@@ -70,6 +84,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
 - `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics. Their sources are git submodules in `native/third_party`, pinned to a commit.
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
+- `:voices`: pure Kotlin. Supertonic 3 on ONNX Runtime (text clean-up, the four models in turn, word timing) and the checked, resumable model downloader.
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI

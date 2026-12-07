@@ -205,6 +205,8 @@ class VoiceChoices(
     val onPreview: (Voice) -> Unit = {},
     /** Opens the phone's own text-to-speech settings, where more voices can be installed. */
     val onPhoneSettings: () -> Unit = {},
+    /** Opens Voices and models, where voices that speak on the phone are downloaded. */
+    val onModels: () -> Unit = {},
 )
 
 /** A voice's language as a key of [ListenPrefs.voices]: the language alone, whatever the region. */
@@ -221,6 +223,10 @@ internal fun VoiceTab(v: VoiceChoices) {
     LabelledSlider("Pitch", "%.2f".format(prefs.pitch), prefs.pitch, 0.5f..2f, 0) {
         v.onChange(prefs.copy(pitch = (it * 20).roundToInt() / 20f))
     }
+    Text(
+        "Downloaded voices keep their own pitch.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     Heading("Voices")
     // only when a mod adds voices that need the internet
@@ -245,15 +251,16 @@ internal fun VoiceTab(v: VoiceChoices) {
             onPreview = v.onPreview,
         )
         val others = all.map { languageKey(it.language) }.distinct().filter { it !in shown }.sortedBy { languageName(it) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (others.isNotEmpty()) Box {
-                var open by remember { mutableStateOf(false) }
-                TextButton({ open = true }) { Text("A voice for another language") }
-                DropdownMenu(open, { open = false }) {
-                    for (l in others) DropdownMenuItem({ Text(languageName(l)) }, { open = false; added += l })
-                }
+        if (others.isNotEmpty()) Box {
+            var open by remember { mutableStateOf(false) }
+            TextButton({ open = true }) { Text("A voice for another language") }
+            DropdownMenu(open, { open = false }) {
+                for (l in others) DropdownMenuItem({ Text(languageName(l)) }, { open = false; added += l })
             }
-            TextButton(v.onPhoneSettings) { Text("Get more voices") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(v.onModels) { Text("Download voices") }
+            TextButton(v.onPhoneSettings) { Text("The phone's voices") }
         }
         if (all.isEmpty()) Text(
             "The phone has no voices yet. Install a text-to-speech engine, or its voices, in the phone's settings.",

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FileOpen
@@ -135,6 +136,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var searching by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     var mods by rememberSaveable { mutableStateOf(false) }
+    var voices by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val coversDir = graph.storage.covers
     val shelf = ui.settings.libraryView == LibraryView.SHELF && !searching
@@ -236,6 +238,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onRestore = { openBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                     onAbout = { about = true },
                     onMods = { mods = true },
+                    onVoices = { voices = true },
                 )
             },
             floatingActionButton = {
@@ -265,6 +268,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
 
     if (about) AboutDialog { about = false }
     if (mods) ModsDialog(graph) { mods = false }
+    if (voices) VoicesDialog(graph) { voices = false }
     when (val d = dialog) {
         LibDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }) { model.newFolder(it); dialog = null }
         is LibDialog.Rename -> NameDialog("Rename folder", d.name, "Rename", { dialog = null }) { model.renameFolder(d.id, it); dialog = null; model.clearSelection() }
@@ -300,6 +304,7 @@ private fun LibraryBar(
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
     onBackup: () -> Unit = {}, onRestore: () -> Unit = {}, onAbout: () -> Unit = {}, onMods: () -> Unit = {},
+    onVoices: () -> Unit = {},
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -357,6 +362,7 @@ private fun LibraryBar(
                         DropdownMenuItem({ Text("Back up everything") }, { more = false; onBackup() }, leadingIcon = { Icon(Icons.Outlined.Backup, null) })
                         DropdownMenuItem({ Text("Bring back a backup") }, { more = false; onRestore() }, leadingIcon = { Icon(Icons.Outlined.Restore, null) })
                         HorizontalDivider()
+                        DropdownMenuItem({ Text("Voices and models") }, { more = false; onVoices() }, leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null) })
                         DropdownMenuItem({ Text("Mods") }, { more = false; onMods() }, leadingIcon = { Icon(Icons.Outlined.Extension, null) })
                         DropdownMenuItem({ Text("About Booklark") }, { more = false; onAbout() }, leadingIcon = { Icon(Icons.Outlined.Info, null) })
                     }
