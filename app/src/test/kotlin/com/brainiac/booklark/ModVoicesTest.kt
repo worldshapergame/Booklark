@@ -109,25 +109,42 @@ class ModVoicesTest {
         Voice("system", "ja-jp-z", "Z", "ja-JP", quality = 300),
     )
 
+    private val supertonic = listOf("en", "it").flatMap { lang ->
+        listOf("F1", "F2", "M1").map { p -> Voice("supertonic", "$lang/$p", p, lang, female = p.startsWith("F"), quality = 500, persona = p) }
+    }
+
     @Test fun whoSaysWhat() {
         val both = listOf(onlineVoices, phoneVoices)
         fun ids(l: List<Voice>) = l.map { it.id }
-        // the book's language: each engine's best, online first
-        assertEquals(listOf("en-US-AvaMultilingualNeural", "en-us-x"), ids(candidates(both, "en-US", "en", { null })))
-        // a passage in Italian of an English book: the book's multilingual voice keeps reading it
-        assertEquals(listOf("en-US-AvaMultilingualNeural", "it-IT-GiuseppeMultilingualNeural", "it-it-y"), ids(candidates(both, "it", "en", { null })))
-        // unless a voice is chosen for Italian, which comes first whichever engine it is
-        val chosen = mapOf("it" to "system:it-it-y")
-        assertEquals(listOf("it-it-y", "it-IT-GiuseppeMultilingualNeural"), ids(candidates(both, "it", "en", { chosen[it] })))
-        // the book's voice chosen and not multilingual: Italian is read by an Italian voice
-        val aria = mapOf("en" to "voices:en-US-AriaNeural")
-        assertEquals(listOf("it-IT-GiuseppeMultilingualNeural", "it-it-y"), ids(candidates(both, "it", "en", { aria[it] })))
-        assertEquals(listOf("en-US-AriaNeural", "en-us-x"), ids(candidates(both, "en", "en", { aria[it] })))
-        // the online voices out of reach: only the phone's
-        assertEquals(listOf("ja-jp-z"), ids(candidates(listOf(phoneVoices), "ja", "en", { null })))
+        // none chosen: the book's language's best reads it all; online first
+        assertEquals(listOf("en-US-AvaMultilingualNeural", "en-us-x"), ids(candidates(both, "en-US", "en", null)))
+        // a passage in Italian of an English book: the book's voice is multilingual, so it keeps reading it
+        assertEquals(listOf("en-US-AvaMultilingualNeural", "it-IT-GiuseppeMultilingualNeural", "it-it-y"), ids(candidates(both, "it", "en", null)))
+        // one voice chosen for everything: it reads its own language, whatever the region, and the book's whatever it is
+        assertEquals(listOf("it-it-y", "it-IT-GiuseppeMultilingualNeural"), ids(candidates(both, "it", "en", "system:it-it-y")))
+        assertEquals(listOf("en-US-AriaNeural", "en-US-AvaMultilingualNeural", "en-us-x"), ids(candidates(both, "en-GB", "en", "voices:en-US-AriaNeural")))
+        // ...and where it can't speak a language, the same engine's voice of the same sex does, then the best there is
+        assertEquals(listOf("it-IT-IsabellaNeural", "it-IT-GiuseppeMultilingualNeural", "it-it-y"), ids(candidates(both, "it", "en", "voices:en-US-AriaNeural")))
+        // the chosen voice's engine out of reach: as if none were chosen
+        assertEquals(listOf("en-us-x"), ids(candidates(listOf(phoneVoices), "en", "en", "voices:en-US-AriaNeural")))
+        // only the phone's: its voice for the language
+        assertEquals(listOf("ja-jp-z"), ids(candidates(listOf(phoneVoices), "ja", "en", null)))
         // no voice for the language: the book's language's
-        assertEquals(listOf("en-us-x"), ids(candidates(listOf(phoneVoices), "ko", "en", { null })))
-        assertEquals(emptyList<String>(), ids(candidates(listOf(emptyList()), "ko", "en", { null })))
+        assertEquals(listOf("en-us-x"), ids(candidates(listOf(phoneVoices), "ko", "en", null)))
+        assertEquals(emptyList<String>(), ids(candidates(listOf(emptyList()), "ko", "en", null)))
+    }
+
+    @Test fun theChosenVoiceHasATwinInEachLanguage() {
+        val lists = listOf(supertonic, phoneVoices)
+        fun ids(l: List<Voice>) = l.map { it.id }
+        // Supertonic's Female 2, chosen in Italian, reads English as Female 2 too
+        assertEquals(listOf("en/F2", "en/F1", "en-us-x"), ids(candidates(lists, "en", "it", "supertonic:it/F2")))
+        assertEquals(listOf("it/F2", "it/F1", "it-it-y"), ids(candidates(lists, "it", "it", "supertonic:it/F2")))
+        // with none chosen, the book's best (Female 1) and its twin
+        assertEquals(listOf("it/F1", "it-it-y"), ids(candidates(lists, "it", "it", null)))
+        assertEquals(listOf("en/F1", "en-us-x"), ids(candidates(lists, "en", "it", null)))
+        // a language it doesn't speak: the phone's
+        assertEquals(listOf("ja-jp-z"), ids(candidates(lists, "ja", "it", "supertonic:it/M1")))
     }
 
     @Test fun aFailingEngineIsLeftAlone() {

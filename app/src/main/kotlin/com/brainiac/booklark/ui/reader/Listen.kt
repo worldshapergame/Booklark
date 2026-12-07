@@ -12,11 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,7 +50,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -53,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -209,10 +215,10 @@ class VoiceChoices(
     val onModels: () -> Unit = {},
 )
 
-/** A voice's language as a key of [ListenPrefs.voices]: the language alone, whatever the region. */
+/** A voice's language, whatever the region: voices are chosen a language at a time. */
 private fun languageKey(tag: String) = Locale.forLanguageTag(tag).language.ifEmpty { tag }
 
-/** The reading-aloud settings: speed and pitch, a voice for each language, what is read and what is shown. */
+/** The reading-aloud settings: speed and pitch, the voice, what is read and what is shown. */
 @Composable
 internal fun VoiceTab(v: VoiceChoices) {
     val prefs = v.prefs
@@ -228,7 +234,7 @@ internal fun VoiceTab(v: VoiceChoices) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    Heading("Voices")
+    Heading("Voice")
     // only when a mod adds voices that need the internet
     if (v.online) SwitchRow(
         "Online voices first",
@@ -240,24 +246,24 @@ internal fun VoiceTab(v: VoiceChoices) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Text("  Finding the voices…", style = MaterialTheme.typography.bodyMedium)
     } else {
-        val book = languageKey(v.bookLanguage)
-        // the book's language first, then any with a voice chosen, then any added here
-        val added = rememberSaveable(saver = listSaver<String>()) { mutableStateListOf() }
-        val shown = (listOf(book) + prefs.voices.keys.map(::languageKey) + added).distinct()
-        for (lang in shown) VoiceRow(lang, all.filter { languageKey(it.language) == lang }, prefs.voiceFor(lang), lang == book,
-            onChoose = { key ->
-                v.onChange(prefs.copy(voices = if (key == null) prefs.voices - lang else prefs.voices + (lang to key)))
-            },
-            onPreview = v.onPreview,
-        )
-        val others = all.map { languageKey(it.language) }.distinct().filter { it !in shown }.sortedBy { languageName(it) }
-        if (others.isNotEmpty()) Box {
-            var open by remember { mutableStateOf(false) }
-            TextButton({ open = true }) { Text("A voice for another language") }
-            DropdownMenu(open, { open = false }) {
-                for (l in others) DropdownMenuItem({ Text(languageName(l)) }, { open = false; added += l })
+        val chosen = all.firstOrNull { it.key == prefs.voice }
+        var picking by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Reads every book", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    when {
+                        all.isEmpty() -> "No voice on this phone"
+                        chosen != null -> chosen.label
+                        prefs.voice != null -> "The chosen voice isn't on this phone now: the best there is"
+                        else -> "Automatic: the best for each book"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
             }
+            OutlinedButton({ picking = true }, enabled = all.isNotEmpty()) { Text("Choose") }
         }
+        if (picking) VoicePicker(all, v.bookLanguage, prefs.voice, onChoose = { v.onChange(prefs.copy(voice = it)) }, onPreview = v.onPreview, onDone = { picking = false })
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(v.onModels) { Text("Download voices") }
             TextButton(v.onPhoneSettings) { Text("The phone's voices") }
@@ -268,9 +274,16 @@ internal fun VoiceTab(v: VoiceChoices) {
         )
     }
     Text(
-        "Passages in another language are read by that language's voice, or by the book's voice when it is a multilingual one.",
+        "Where it can't speak a book's language, the same voice in that language reads it (a downloaded Supertonic voice " +
+            "speaks all of its languages), or else the best there is.",
         Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    SwitchRow(
+        "Recognise other languages",
+        "Read a passage in another language, like a French quote in an English book, with a voice of that language. " +
+            "Greek, Japanese and other alphabets always are.",
+        prefs.detect,
+    ) { v.onChange(prefs.copy(detect = it)) }
 
     Heading("While reading aloud")
     SwitchRow("Show the word being said", "As well as the sentence", prefs.words) { v.onChange(prefs.copy(words = it)) }
@@ -311,43 +324,63 @@ private fun <T> ChipRow(all: List<T>, chosen: T, label: (T) -> String, onChoose:
     }
 }
 
-/** One language and its voice: chosen by hand, or the best there is ("Automatic"). */
+/**
+ * Every voice, a language at a time (the book's first), to choose the one that reads every book, or "Automatic" for
+ * the best there is. Choosing one lets it be heard.
+ */
 @Composable
-private fun VoiceRow(language: String, voices: List<Voice>, chosen: String?, book: Boolean, onChoose: (String?) -> Unit, onPreview: (Voice) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val picked = voices.firstOrNull { it.key == chosen }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(languageName(language) + if (book) " (the book's)" else "", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                when {
-                    voices.isEmpty() -> "No voice on this phone"
-                    picked != null -> picked.label
-                    else -> "Automatic: the best there is"
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box {
-            OutlinedButton({ open = true }, enabled = voices.isNotEmpty()) { Text("Choose") }
-            DropdownMenu(open, { open = false }) {
-                DropdownMenuItem({ Text("Automatic") }, { open = false; onChoose(null) })
-                for (voice in voices) DropdownMenuItem(
-                    { Text(voice.label + if (voice.online) " (online)" else "", maxLines = 2) },
-                    { open = false; onChoose(voice.key); onPreview(voice) },
-                    trailingIcon = {
-                        IconButton({ onPreview(voice) }) { Icon(Icons.Outlined.PlayCircle, "Listen to ${voice.name}") }
-                    },
-                )
-            }
-        }
+private fun VoicePicker(voices: List<Voice>, bookLanguage: String, chosen: String?, onChoose: (String?) -> Unit, onPreview: (Voice) -> Unit, onDone: () -> Unit) {
+    val book = languageKey(bookLanguage)
+    val languages = remember(voices, book) {
+        val keys = voices.map { languageKey(it.language) }.distinct()
+        listOfNotNull(book.takeIf { it in keys }) + keys.filter { it != book }.sortedBy { languageName(it) }
     }
+    var language by rememberSaveable { mutableStateOf(voices.firstOrNull { it.key == chosen }?.let { languageKey(it.language) } ?: languages.firstOrNull()) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        confirmButton = { TextButton(onDone) { Text("Done") } },
+        title = { Text("The voice that reads") },
+        text = {
+            Column {
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    OutlinedButton({ open = true }) {
+                        Text(language?.let { languageName(it) + if (it == book) " (the book's)" else "" } ?: "")
+                        Icon(Icons.Filled.ArrowDropDown, null)
+                    }
+                    DropdownMenu(open, { open = false }) {
+                        for (l in languages) DropdownMenuItem({ Text(languageName(l) + if (l == book) " (the book's)" else "") }, { open = false; language = l })
+                    }
+                }
+                LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
+                    item(key = "automatic") { VoiceChoice("Automatic", "The best for each book", chosen == null, { onChoose(null) }) }
+                    items(voices.filter { languageKey(it.language) == language }, key = { it.key }) { voice ->
+                        val region = Locale.forLanguageTag(voice.language).getDisplayCountry(Locale.getDefault())
+                        VoiceChoice(
+                            voice.name, listOf(region, if (voice.online) "online" else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                            voice.key == chosen, { onChoose(voice.key); onPreview(voice) },
+                        ) { IconButton({ onPreview(voice) }) { Icon(Icons.Outlined.PlayCircle, "Listen to ${voice.name}") } }
+                    }
+                }
+            }
+        },
+    )
 }
 
-/** A saver for a list of strings kept across configuration changes. */
-private fun <T : Any> listSaver() = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<T>, T>(
-    save = { it.toList() }, restore = { mutableStateListOf<T>().apply { addAll(it) } },
-)
+@Composable
+private fun VoiceChoice(name: String, detail: String, selected: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, null)
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing()
+    }
+}
 
 /** A button for the reader's bottom bar: reads aloud from the page on show. */
 @Composable

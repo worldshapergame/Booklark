@@ -65,21 +65,33 @@ data class ListenPrefs(
     val follow: Boolean = true,
     /** Use the online voices that mods add when there is a connection; the phone's own voices otherwise. */
     val online: Boolean = true,
-    /** The voice chosen for each language (language → engine and voice), as [com.brainiac.booklark.speech.Voice.key]s. */
-    val voices: Map<String, String> = emptyMap(),
+    /**
+     * The voice that reads every book, as a [com.brainiac.booklark.speech.Voice.key] ("engine:voice"); null for the
+     * best there is for each book. Where it can't speak a book's language, the same kind of voice that can does.
+     */
+    val voice: String? = null,
+    /**
+     * Tell passages in another language within the book's own alphabet (a French quote in an English book) and read
+     * them in theirs. Off by default: most books are in one language, and a guess can be wrong. Other alphabets
+     * (Greek, Japanese) are always read by a voice that knows them.
+     */
+    val detect: Boolean = false,
 ) {
-    fun voiceFor(language: String): String? = voices[language] ?: voices[language.substringBefore('-')]
-
     companion object {
         const val MIN_SPEED = 0.5f
         const val MAX_SPEED = 3f
 
-        /** "it=cloud:it-IT-giulia;en=system:en-us-x-iol-local" (engine:voice, the engine a mod or the phone) */
-        fun encodeVoices(m: Map<String, String>) = m.entries.joinToString(";") { (k, v) -> "$k=$v" }
-        fun decodeVoices(s: String?): Map<String, String> = s.orEmpty().split(';').mapNotNull { e ->
-            val i = e.indexOf('=')
-            if (i <= 0 || i == e.length - 1) null else e.substring(0, i) to e.substring(i + 1)
-        }.toMap()
+        /**
+         * The one voice from the voices once chosen for each language ("it=cloud:it-IT-giulia;en=system:en-us-x"):
+         * the one for the phone's language, else the first.
+         */
+        fun voiceFromOld(old: String?, language: String = java.util.Locale.getDefault().language): String? {
+            val m = old.orEmpty().split(';').mapNotNull { e ->
+                val i = e.indexOf('=')
+                if (i <= 0 || i == e.length - 1) null else e.substring(0, i) to e.substring(i + 1)
+            }
+            return m.firstOrNull { it.first.substringBefore('-') == language }?.second ?: m.firstOrNull()?.second
+        }
     }
 }
 
@@ -169,7 +181,10 @@ class SettingsStore(private val context: Context) {
         val online = booleanPreferencesKey("listen_online")
         /** No longer used: a setting of the online voices the app once had of its own (removed when the settings are saved). */
         val oldEdgeVersion = stringPreferencesKey("listen_edge_version")
-        val voices = stringPreferencesKey("listen_voices")
+        /** A voice for each language, before one voice read everything. */
+        val oldVoices = stringPreferencesKey("listen_voices")
+        val voice = stringPreferencesKey("listen_voice")
+        val detect = booleanPreferencesKey("listen_detect")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -233,7 +248,8 @@ class SettingsStore(private val context: Context) {
             words = p[L.words] ?: d.words,
             follow = p[L.follow] ?: d.follow,
             online = p[L.online] ?: d.online,
-            voices = ListenPrefs.decodeVoices(p[L.voices]),
+            voice = if (L.voice in p) p[L.voice]?.takeIf { it.isNotEmpty() } else ListenPrefs.voiceFromOld(p[L.oldVoices]),
+            detect = p[L.detect] ?: d.detect,
         )
     }
 
@@ -248,7 +264,9 @@ class SettingsStore(private val context: Context) {
             p[L.follow] = l.follow
             p[L.online] = l.online
             p.remove(L.oldEdgeVersion)
-            p[L.voices] = ListenPrefs.encodeVoices(l.voices)
+            p.remove(L.oldVoices)
+            p[L.voice] = l.voice.orEmpty()
+            p[L.detect] = l.detect
         }
     }
 

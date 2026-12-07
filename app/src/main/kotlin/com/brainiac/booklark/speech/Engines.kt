@@ -14,11 +14,13 @@ data class WordAt(val start: Int, val end: Int, val frame: Int)
 
 /**
  * A voice of an engine: [id] is the engine's own name for it, [language] a BCP-47 tag. A [multilingual] voice says
- * other languages too, in their own pronunciation.
+ * other languages too, in their own pronunciation. Voices of an engine with the same [persona] are one speaker in
+ * different languages (Supertonic's Female 1 speaks each of its languages).
  */
 data class Voice(
     val engine: String, val id: String, val name: String, val language: String,
     val online: Boolean = false, val female: Boolean? = null, val quality: Int = 0, val multilingual: Boolean = false,
+    val persona: String? = null,
 ) {
     /** How it is stored in the settings: "engine:id". */
     val key get() = "$engine:$id"
@@ -63,12 +65,12 @@ internal fun speaks(voice: Voice, language: String): Boolean {
 
 /**
  * The voice for [language] among [voices]: the one chosen in the settings ([chosen], a [Voice.key]) if it is there,
- * else the best of that language, from the phone's region when there is one (an Italian in Italy gets Italian from
- * Italy, an English reader in Britain British English).
+ * else the best of that language: from the language's own region when it has one, then from the phone's (an Italian
+ * in Italy gets Italian from Italy, an English reader in Britain British English); another region's rather than none.
  */
 internal fun pickVoice(voices: List<Voice>, language: String, chosen: String?, region: String = Locale.getDefault().country): Voice? {
     chosen?.let { k -> voices.firstOrNull { it.key == k && speaks(it, language) }?.let { return it } }
-    val same = voices.filter { speaks(it, language) }
+    val same = voices.filter { sameLanguage(it.language, language) }
     if (same.isEmpty()) return null
     val tagRegion = Locale.forLanguageTag(language).country
     return same.maxWithOrNull(
@@ -92,31 +94,39 @@ private val HOME = mapOf(
 
 /**
  * Who says a passage in [language] of a book in [book], in the order to try them. [lists] are the voices of the
- * engines that can be used now, the preferred engine first; [chosen] the voice chosen for a language, if any.
- * 1. the voice chosen for the passage's language, whichever engine it belongs to;
- * 2. with none chosen for it, the book's voice when it can say other languages too (one voice throughout);
+ * engines that can be used now, the preferred engine first; [chosen] the one voice chosen to read everything (a
+ * [Voice.key]), if any. The reading voice is the chosen one, or, with none chosen (or it can't be used now), the best
+ * for the book's language.
+ * 1. the reading voice, when it speaks the passage's language (whatever the region) or is multilingual;
+ * 2. else its twin in that language: the same engine's voice of the same persona, or of the same sex;
  * 3. each engine's best for the language.
  * When nothing says the language at all, the same for the book's language.
  */
-internal fun candidates(lists: List<List<Voice>>, language: String, book: String, chosen: (String) -> String?): List<Voice> {
+internal fun candidates(lists: List<List<Voice>>, language: String, book: String, chosen: String?): List<Voice> {
     val all = lists.flatten()
+    val reading = chosen?.let { k -> all.firstOrNull { it.key == k } } ?: lists.firstNotNullOfOrNull { pickVoice(it, book, null) }
     val out = LinkedHashSet<Voice>()
     fun add(lang: String) {
-        val key = chosen(lang)
-        key?.let { k -> all.firstOrNull { it.key == k && speaks(it, lang) } }?.let { out += it }
-        if (key == null && !sameLanguage(lang, book)) {
-            val bookVoice = chosen(book)?.let { k -> all.firstOrNull { it.key == k && speaks(it, book) } }
-                ?: lists.firstNotNullOfOrNull { pickVoice(it, book, null) }
-            if (bookVoice?.multilingual == true) out += bookVoice
+        if (reading != null) {
+            if (reading.multilingual || sameLanguage(reading.language, lang)) out += reading
+            else twin(all, reading, lang)?.let { out += it }
         }
-        for (l in lists) pickVoice(l, lang, key)?.let { out += it }
+        for (l in lists) pickVoice(l, lang, null)?.let { out += it }
     }
     add(language)
     if (out.isEmpty()) add(book)
     return out.toList()
 }
 
-private fun sameLanguage(a: String, b: String) = Locale.forLanguageTag(a).language.equals(Locale.forLanguageTag(b).language, ignoreCase = true)
+/** The voice of [voice]'s engine that is most like it in [language]: the same persona, else the same sex. */
+internal fun twin(all: List<Voice>, voice: Voice, language: String): Voice? {
+    val own = all.filter { it.engine == voice.engine && sameLanguage(it.language, language) }
+    return voice.persona?.let { p -> pickVoice(own.filter { it.persona == p }, language, null) }
+        ?: voice.female?.let { f -> pickVoice(own.filter { it.female == f }, language, null) }
+}
+
+/** Whether [a] and [b] are the same language, whatever their regions. */
+internal fun sameLanguage(a: String, b: String) = Locale.forLanguageTag(a).language.equals(Locale.forLanguageTag(b).language, ignoreCase = true)
 
 /**
  * Engines that failed are left alone for a while: 30 seconds, then twice as long each time it fails again, up to five

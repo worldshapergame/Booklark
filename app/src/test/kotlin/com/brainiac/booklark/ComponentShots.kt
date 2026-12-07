@@ -20,6 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -169,9 +174,17 @@ class ComponentShots {
             Voice("cloud", "en-US-aria", "Aria (multilingual)", "en-US", online = true, female = true, quality = 1040, multilingual = true),
             Voice("cloud", "it-IT-giulia", "Giulia", "it-IT", online = true, female = true, quality = 1000),
         )
-        val prefs = ListenPrefs(speed = 1.25f, voices = mapOf("it" to "cloud:it-IT-giulia"))
+        val prefs = ListenPrefs(speed = 1.25f, voice = "cloud:it-IT-giulia")
         compose.setContent { WithSettings(ReaderPrefs(), reflowable = true, tab = 2, voice = VoiceChoices(prefs, "en", voices)) }
         compose.onRoot().captureRoboImage("build/shots/reader_settings_voice.png")
+        // the one voice for every book, chosen a language at a time
+        compose.onNodeWithText("Choose").performScrollTo().performClick()
+        compose.onNodeWithText("Giulia").assertIsSelected()
+        compose.onNodeWithText("Italian").performClick()
+        compose.onNodeWithText("English (the book's)").performClick()
+        compose.onNodeWithText("Voice RJS").assertIsDisplayed()
+        compose.onNodeWithText("Voice ITD").assertDoesNotExist()
+        captureScreenRoboImage("build/shots/reader_settings_voice_picker.png")
     }
 
     @Test fun readerSettingsLook() {

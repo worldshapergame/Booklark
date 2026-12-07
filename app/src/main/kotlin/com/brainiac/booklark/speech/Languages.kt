@@ -24,9 +24,11 @@ class PhoneLanguageGuesser : LanguageGuesser {
  * A book's language as a BCP-47 tag, however its file names it: "en", "en_US", "eng", "English", "Italiano". The
  * phone's language when it names none that is known.
  */
-fun languageTag(raw: String?): String {
-    val fallback = Locale.getDefault().language.ifEmpty { "en" }
-    val t = raw?.trim()?.replace('_', '-')?.takeIf { it.isNotEmpty() } ?: return fallback
+fun languageTag(raw: String?): String = knownLanguageTag(raw) ?: Locale.getDefault().language.ifEmpty { "en" }
+
+/** [languageTag], or null when [raw] names no language that is known. */
+fun knownLanguageTag(raw: String?): String? {
+    val t = raw?.trim()?.replace('_', '-')?.takeIf { it.isNotEmpty() } ?: return null
     val locale = Locale.forLanguageTag(t)
     val lang = locale.language
     if (lang.length == 2) return locale.toLanguageTag()
@@ -37,7 +39,7 @@ fun languageTag(raw: String?): String {
         val iso3 = try { l.isO3Language } catch (_: MissingResourceException) { "" }
         if (iso3 == lower || l.getDisplayLanguage(Locale.ENGLISH).lowercase() == lower || l.getDisplayLanguage(l).lowercase() == lower) return l.language
     }
-    return fallback
+    return null
 }
 
 /** A language's name in the phone's language: "it" is "Italian". */

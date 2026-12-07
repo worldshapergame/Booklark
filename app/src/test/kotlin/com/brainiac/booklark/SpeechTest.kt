@@ -5,6 +5,7 @@ import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.Sleep
 import com.brainiac.booklark.speech.Voice
 import com.brainiac.booklark.speech.Wav
+import com.brainiac.booklark.speech.knownLanguageTag
 import com.brainiac.booklark.speech.languageTag
 import com.brainiac.booklark.speech.pickVoice
 import com.brainiac.booklark.ui.reader.sleepText
@@ -51,6 +52,8 @@ class SpeechTest {
     @Test fun theRegionDecides() {
         // the tag's own region first
         assertEquals("en-in-c", pickVoice(voices, "en-IN", null, region = "GB")?.id)
+        // none of the tag's region: another region's rather than none
+        assertEquals("en-gb-b", pickVoice(voices, "en-AU", null, region = "GB")?.id)
         // then the phone's
         assertEquals("en-gb-b", pickVoice(voices, "en", null, region = "GB")?.id)
         // then where the language is most at home
@@ -68,16 +71,26 @@ class SpeechTest {
         assertEquals("it", languageTag("Italiano"))
         assertEquals(Locale.getDefault().language, languageTag(null))
         assertEquals(Locale.getDefault().language, languageTag("  "))
+        // a book that names none: its pages tell
+        assertNull(knownLanguageTag(null))
+        assertNull(knownLanguageTag("und"))
+        assertNull(knownLanguageTag("Elvish"))
+        assertEquals("it", knownLanguageTag("ita"))
     }
 
-    @Test fun voicesKeptInTheSettings() {
-        val m = mapOf("it" to "system:it-it-x-itd-local", "en" to "cloud:en-US-aria")
-        assertEquals(m, ListenPrefs.decodeVoices(ListenPrefs.encodeVoices(m)))
-        assertEquals(emptyMap<String, String>(), ListenPrefs.decodeVoices(null))
-        assertEquals(mapOf("en" to "x:y"), ListenPrefs.decodeVoices("en=x:y;broken;=z;q="))
-        val p = ListenPrefs(voices = mapOf("en" to "system:a"))
-        assertEquals("system:a", p.voiceFor("en-GB"))
-        assertNull(p.voiceFor("it"))
+    @Test fun oneVoiceFromTheVoicesOnceChosenForEachLanguage() {
+        val old = "it=system:it-it-x-itd-local;en-GB=cloud:en-GB-sonia"
+        // the one for the phone's language, whatever its region
+        assertEquals("cloud:en-GB-sonia", ListenPrefs.voiceFromOld(old, "en"))
+        assertEquals("system:it-it-x-itd-local", ListenPrefs.voiceFromOld(old, "it"))
+        // else the first
+        assertEquals("system:it-it-x-itd-local", ListenPrefs.voiceFromOld(old, "fr"))
+        assertEquals("x:y", ListenPrefs.voiceFromOld("broken;=z;q=;en=x:y", "de"))
+        assertNull(ListenPrefs.voiceFromOld(null, "en"))
+        assertNull(ListenPrefs.voiceFromOld("", "en"))
+        // other languages are told apart only when asked to
+        assertFalse(ListenPrefs().detect)
+        assertNull(ListenPrefs().voice)
     }
 
     @Test fun resamplingKeepsTheTone() {

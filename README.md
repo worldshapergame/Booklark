@@ -34,9 +34,14 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Page turns, themes and fonts (your own too), highlights and notes, search, Wiktionary and Wikipedia lookup, PDF reflow into flowing text, and reading statistics.
 
 **Reading aloud**
-- From any page, with the sentence and word being said highlighted and the pages turning along. It goes on with the screen off, with controls in the notification, on the lock screen and on headsets, and a sleep timer.
-- Page numbers are never read and running heads only once. Footnotes are read right after the word that cites them, with a soft chime. A passage in another language is read by that language's voice.
-- **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, Piper's voices downloaded, then the phone's own. A voice you choose for a language is used first, whatever its kind.
+- From any page, with the sentence and word being said highlighted and the pages turning along. Turn or jump to another page yourself and the voice goes there.
+- It goes on with the app in the background and the screen off, and there is a sleep timer.
+- The notification, the lock screen and headsets have buttons for the page before, pause and carry on, the next page, and stop.
+- Another app's notification sound only lowers the voice while it plays. A call holds it, and it carries on afterwards.
+- Page numbers are never read and running heads only once. Footnotes are read right after the word that cites them, with a soft chime.
+- **One voice reads every book.** Where it can't speak a book's language, the same voice in that language reads it (a Supertonic voice speaks all 31 of its languages), or else the best voice there is. Left on Automatic, each book gets the best voice for its language.
+- **Languages:** a book that doesn't say which language it is in is read in the language of its first pages. Passages in another alphabet (Greek, Japanese) are always read by a voice that knows it. **Recognise other languages** (off unless you turn it on) also reads a passage in another language within the same alphabet, like a French quote in an English book, in that language.
+- **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, Piper's voices downloaded, then the phone's own. The voice you choose is used first, whatever its kind.
 - **Voices that speak on the phone:** ⋮ menu > **Voices and models** (or **Download voices** in the reader's Voice settings).
   - Supertonic 3, by Supertone: five women's and five men's voices, each speaking 31 languages, with no connection needed.
   - 401 MB, downloaded from Hugging Face at a fixed revision, every file checked against its SHA-256. Over Wi-Fi only unless you say otherwise. The download goes on with the app closed and picks up where it stopped.

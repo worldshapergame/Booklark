@@ -96,6 +96,10 @@ data class Listening(
     val ended: Boolean = false,
     /** A PDF read as its reflowed text (the pages are the reflowed text's). */
     val reflowed: Boolean = false,
+    /** Paused for a moment for another sound (a call, a voice message): it carries on by itself after. */
+    val held: Boolean = false,
+    /** The book's language: what it says it is in, or what its first pages are in when it doesn't say. */
+    val language: String? = null,
 )
 
 /**
@@ -146,7 +150,7 @@ class Narrator(
     private val backoff = Backoff(SystemClock::elapsedRealtime)
 
     /** The book being listened to, opened for the voice on its own (the reader has its own copy). */
-    private class Open(val entity: BookEntity, val mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, val language: String) {
+    private class Open(val entity: BookEntity, val mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, var language: String) {
         var toc: List<TocEntry> = emptyList()
         var pages = 1
         var ribbon: Int? = null
@@ -155,7 +159,6 @@ class Narrator(
     private var open: Open? = null
     private val lock = Mutex()
     private var heard = Heard()
-    private var languages = Languages("en")
     private var run: Job? = null
     private val output = Output()
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "booklark-voice").apply { priority = Thread.MAX_PRIORITY } }.asCoroutineDispatcher()
@@ -180,7 +183,7 @@ class Narrator(
                 // what changes the speech already made: make it again from what is being said
                 if (old.online != p.online) for (e in modEngines()) backoff.forget(e.id)
                 if (!first && (old.speed != p.speed || old.pitch != p.pitch || old.running != p.running || old.notes != p.notes ||
-                        old.voices != p.voices || old.online != p.online)) restartHere()
+                        old.voice != p.voice || old.detect != p.detect || old.online != p.online)) restartHere()
                 first = false
             }
         }
@@ -217,7 +220,7 @@ class Narrator(
                 heard = Heard()
                 _state.value = Listening(
                     book.id, book.title, book.author, playing = true, waiting = true, utterance = null,
-                    sleep = _state.value?.takeIf { it.book == book.id }?.sleep, reflowed = reflowed,
+                    sleep = _state.value?.takeIf { it.book == book.id }?.sleep, reflowed = reflowed, language = o.language,
                 )
                 begin(o, from)
             }
@@ -233,7 +236,7 @@ class Narrator(
         if (s.ended) { _state.value = s.copy(ended = false, playing = true); scope.launch { lock.withLock { open?.let { begin(it, Mark(0, 0)) } } }; return }
         if (!focus()) return
         output.play()
-        _state.value = s.copy(playing = true)
+        _state.value = s.copy(playing = true, held = false)
         awake(true)
     }
 
@@ -241,8 +244,20 @@ class Narrator(
         val s = _state.value ?: return
         output.pause()
         resumeOnFocus = false
-        _state.value = s.copy(playing = false)
+        _state.value = s.copy(playing = false, held = false)
         awake(false)
+    }
+
+    /**
+     * Another sound needs the speaker for a moment (a call, a voice message): wait, still awake and in the
+     * notification, and carry on once it is done.
+     */
+    private fun hold() {
+        val s = _state.value ?: return
+        if (!s.playing) return
+        output.pause()
+        resumeOnFocus = true
+        _state.value = s.copy(playing = false, held = true)
     }
 
     fun toggle() = if (_state.value?.playing == true) pause() else play()
@@ -285,6 +300,23 @@ class Narrator(
                     before.getOrNull(i + by)?.at
                 }
                 begin(o, to ?: now.u.at ?: return@withLock)
+            }
+        }
+    }
+
+    /**
+     * Goes on to the start of the next page, or back to the start of the one before ([by] pages; the notification's
+     * buttons): the reader's pages follow.
+     */
+    fun page(by: Int) {
+        scope.launch {
+            lock.withLock {
+                val o = open ?: return@withLock
+                // the page the voice is on (a sentence can go on over the page)
+                val now = _state.value?.page ?: shown?.u?.at?.page ?: return@withLock
+                val to = (now + by).coerceIn(0, o.pages - 1)
+                if (to == now && by > 0) return@withLock
+                begin(o, Mark(to, 0))
             }
         }
     }
@@ -381,12 +413,25 @@ class Narrator(
             _state.value = Listening(book.id, book.title, book.author, playing = false, waiting = false, utterance = null, problem = "The book couldn't be opened to read aloud")
             return null
         }
-        val language = languageTag(book.language)
-        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = language)
+        val known = knownLanguageTag(book.language)
+        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null))
         if (mu.reflowable) lay(o, layout ?: Layout(360f, 600f, 16f, null, true)) else refresh(o)
-        languages = Languages(language, guesser)
+        // a book that doesn't say which language it is in: the language of its first pages, rather than the phone's
+        if (known == null) guessLanguage(o)?.let { o.language = it }
         open = o
         return o
+    }
+
+    /** The language most of the first pages of [o] are in; null when they have too little text to tell. */
+    private suspend fun guessLanguage(o: Open): String? {
+        val text = StringBuilder()
+        for (p in 0 until minOf(o.pages, GUESS_PAGES)) {
+            val t = runCatching { o.mu.text(p, keep = false) }.getOrNull() ?: continue
+            text.append(t.text).append('\n')
+            if (text.length >= GUESS_LETTERS) break
+        }
+        if (text.count { it.isLetter() } < 60) return null
+        return guesser.guess(text.toString()).firstOrNull()?.takeIf { it.second >= 0.5f && it.first != "und" }?.first
     }
 
     private suspend fun lay(o: Open, layout: Layout) {
@@ -455,6 +500,8 @@ class Narrator(
 
     private suspend fun make(o: Open, from: Mark, out: Channel<Spoken>) {
         val settings = NarrationSettings(prefs.running, prefs.notes)
+        // other languages told apart only when asked to; other alphabets always
+        val languages = Languages(o.language, if (prefs.detect) guesser else null)
         val script = Script(o.mu, o.printed, settings, languages, heard, from).also { this.script = it }
         var last: Part? = null
         try {
@@ -472,7 +519,7 @@ class Narrator(
         }
     }
 
-    /** [u] as speech: the voice chosen for its language, or another that speaks it, or the book's language's. */
+    /** [u] as speech: the chosen voice, or its twin in [u]'s language, or another that speaks it, or the book's language's. */
     private suspend fun speak(u: Utterance, o: Open): Sound? {
         // notes in a slightly different tone, so they are heard as an aside
         val pitch = prefs.pitch * if (u.part == Part.NOTE) 0.93f else 1f
@@ -485,8 +532,8 @@ class Narrator(
             if (v.isEmpty() && e.online) down(e)
             v
         }
-        val voices = candidates(lists, u.language, o.language, prefs::voiceFor)
-        if (voices.isNotEmpty() && !speaks(voices.first(), u.language) && !voices.first().multilingual) {
+        val voices = candidates(lists, u.language, o.language, prefs.voice)
+        if (voices.isNotEmpty() && !sameLanguage(voices.first().language, u.language) && !voices.first().multilingual) {
             problem("No voice for ${languageName(u.language)}: read with the ${languageName(voices.first().language)} one")
         }
         for (voice in voices) {
@@ -671,23 +718,31 @@ class Narrator(
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private var focusRequest: AudioFocusRequest? = null
 
+    /**
+     * Asks for the speaker. Another app's notification sound, or a map's directions, only lower the voice while they
+     * play (the phone doesn't do it by itself for speech); a call or a voice message holds it, and it carries on after.
+     * Another app playing for good (music, a video) pauses it.
+     */
     private fun focus(): Boolean {
         val r = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attributes)
-            .setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener { change ->
-                when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS -> pause()
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                        val was = _state.value?.playing == true
-                        pause()
-                        resumeOnFocus = was
-                    }
-                    AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) { resumeOnFocus = false; play() }
-                }
-            }.build().also { focusRequest = it }
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener { change -> focusChanged(change) }
+            .build().also { focusRequest = it }
         noisy(true)
         return audio.requestAudioFocus(r) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
+    }
+
+    private fun focusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> { output.duck(false); pause() }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> hold()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> output.duck(true)
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                output.duck(false)
+                if (resumeOnFocus) { resumeOnFocus = false; play() }
+            }
+        }
     }
 
     private fun unfocus() {
@@ -723,6 +778,8 @@ class Narrator(
             private set
         @Volatile var finished = false
         private var volume = 1f
+        /** Lowered while another app's sound plays over it. */
+        private var duck = 1f
         private val wantPlaying = MutableStateFlow(false)
 
         fun prepare(r: Int) {
@@ -735,7 +792,7 @@ class Narrator(
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(maxOf(min, r / 3 * 2))
                 .build().also { t ->
-                    t.setVolume(volume)
+                    t.setVolume(volume * duck)
                     if (wantPlaying.value) t.play()
                 }
         }
@@ -772,7 +829,9 @@ class Narrator(
             finished = false
         }
 
-        fun volume(v: Float) { volume = v; track?.setVolume(v) }
+        fun volume(v: Float) { volume = v; track?.setVolume(v * duck) }
+
+        fun duck(on: Boolean) { duck = if (on) DUCKED else 1f; track?.setVolume(volume * duck) }
 
         fun release() {
             track?.let { runCatching { it.pause(); it.flush(); it.release() } }
@@ -790,6 +849,11 @@ class Narrator(
         private const val CHUNK = 2048
         private const val FADE_MS = 12_000L
         private const val SHAKE_WINDOW_MS = 60_000L
+        /** How loud the voice stays under another app's sound. */
+        private const val DUCKED = 0.25f
+        /** A book that names no language: its first pages, up to this much text, tell which it is in. */
+        private const val GUESS_PAGES = 40
+        private const val GUESS_LETTERS = 6000
 
         /** A soft two-note chime, before a footnote. */
         fun chime(rate: Int): ShortArray {

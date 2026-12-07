@@ -108,7 +108,7 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
         val VOICES: List<Voice> = SupertonicText.LANGUAGES.flatMap { lang ->
             Supertonic.VOICES.map { v ->
                 val female = v.startsWith("F")
-                Voice(ID, "$lang/$v", "${if (female) "Female" else "Male"} ${v.drop(1)} (Supertonic)", lang, female = female, quality = 500)
+                Voice(ID, "$lang/$v", "${if (female) "Female" else "Male"} ${v.drop(1)} (Supertonic)", lang, female = female, quality = 500, persona = v)
             }
         }
     }

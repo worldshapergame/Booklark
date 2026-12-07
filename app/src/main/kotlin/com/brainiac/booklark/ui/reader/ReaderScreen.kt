@@ -132,6 +132,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -139,6 +140,8 @@ import kotlin.math.roundToInt
 
 /** How long after a page is turned by hand the voice leaves the pages alone. */
 private const val FOLLOW_AFTER_TURN_MS = 8_000L
+/** How long pages turned by hand must stay put before the voice goes to them (several turned at once: the last). */
+private const val TURN_SETTLE_MS = 450L
 
 /** Opens the phone's text-to-speech settings, where engines and voices are installed. */
 private fun openSpeechSettings(context: android.content.Context) {
@@ -392,7 +395,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
         startTab = settingsTab,
         voice = VoiceChoices(
-            listen, languageTag(s.book.language), voices,
+            listen, graph.narrator.state.value?.takeIf { it.book == s.book.id }?.language ?: languageTag(s.book.language), voices,
             online = mods.any { it.running && it.voices && it.manifest.hosts.isNotEmpty() },
             onChange = { p -> scope.launch { graph.settings.updateListen { p } } },
             onPreview = { graph.narrator.preview(it) },
@@ -546,6 +549,19 @@ private fun Pages(
     // pages turned by hand: the voice doesn't turn them back for a while
     var turnedAt by remember { mutableLongStateOf(0L) }
     var following by remember { mutableStateOf(false) }
+    // pages turned (or jumped to) by hand while listening: the voice goes there, once they have settled
+    var handTurns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(handTurns) {
+        if (handTurns == 0) return@LaunchedEffect
+        delay(TURN_SETTLE_MS)
+        turner.list?.let { l -> snapshotFlow { l.isScrollInProgress }.first { !it } }
+        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow } ?: return@LaunchedEffect
+        // the voice's sentence on show (the voice turned to it, or it goes on over the page): it reads on
+        val onShow = turner.list?.layoutInfo?.visibleItemsInfo?.map { it.index } ?: turner.shown
+        val voiceOn = l.sentence.keys + listOfNotNull(l.page, l.utterance?.end?.page)
+        if (voiceOn.any { it in onShow }) return@LaunchedEffect
+        narrator.readFrom(turner.page, 0)
+    }
 
     // jumps (not page turns) are remembered, to go back to where the reader was, like a browser
     val history = remember { History() }
@@ -625,7 +641,7 @@ private fun Pages(
             clock.read(SystemClock.elapsedRealtime(), if (on) cur - prev else 0)
             flush()
             prev = cur
-            if (!following) turnedAt = SystemClock.elapsedRealtime()
+            if (!following) { turnedAt = SystemClock.elapsedRealtime(); handTurns++ }
             save(cur)
         }
     }
