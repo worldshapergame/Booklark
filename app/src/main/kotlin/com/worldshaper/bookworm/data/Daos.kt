@@ -21,6 +21,7 @@ interface FolderDao {
 @Dao
 interface BookDao {
     @Query("SELECT * FROM books") fun all(): Flow<List<BookEntity>>
+    @Query("SELECT * FROM books") suspend fun allNow(): List<BookEntity>
     @Query("SELECT * FROM books WHERE id = :id") suspend fun get(id: Long): BookEntity?
     @Query("SELECT * FROM books WHERE id = :id") fun watch(id: Long): Flow<BookEntity?>
     @Query("SELECT * FROM books WHERE contentHash = :hash") suspend fun byHash(hash: String): BookEntity?
@@ -47,6 +48,8 @@ interface BookDao {
 @Dao
 interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :book ORDER BY progress, created") fun of(book: Long): Flow<List<BookmarkEntity>>
+    @Query("SELECT * FROM bookmarks") suspend fun allNow(): List<BookmarkEntity>
+    @Query("SELECT * FROM bookmarks WHERE bookId = :book") suspend fun ofNow(book: Long): List<BookmarkEntity>
     @Insert suspend fun insert(bookmark: BookmarkEntity): Long
     @Query("UPDATE bookmarks SET name = :name WHERE id = :id") suspend fun rename(id: Long, name: String)
     @Query("DELETE FROM bookmarks WHERE id = :id") suspend fun delete(id: Long)
@@ -55,6 +58,8 @@ interface BookmarkDao {
 @Dao
 interface AnnotationDao {
     @Query("SELECT * FROM annotations WHERE bookId = :book ORDER BY progress, created") fun of(book: Long): Flow<List<AnnotationEntity>>
+    @Query("SELECT * FROM annotations") suspend fun allNow(): List<AnnotationEntity>
+    @Query("SELECT * FROM annotations WHERE bookId = :book") suspend fun ofNow(book: Long): List<AnnotationEntity>
     @Insert suspend fun insert(a: AnnotationEntity): Long
     @Update suspend fun update(a: AnnotationEntity)
     @Query("DELETE FROM annotations WHERE id = :id") suspend fun delete(id: Long)
@@ -68,6 +73,12 @@ interface ReadingDao {
 
     @Query("UPDATE reading_days SET millis = millis + :millis, pages = pages + :pages WHERE bookId = :book AND day = :day")
     suspend fun add(book: Long, day: Long, millis: Long, pages: Int)
+
+    /** Keeps the larger of what is there and what is given: bringing back the same backup twice counts nothing twice. */
+    @Query("UPDATE reading_days SET millis = MAX(millis, :millis), pages = MAX(pages, :pages) WHERE bookId = :book AND day = :day")
+    suspend fun atLeast(book: Long, day: Long, millis: Long, pages: Int)
+
+    @Query("SELECT * FROM reading_days") suspend fun allNow(): List<ReadingDay>
 
     @Query("SELECT * FROM reading_days WHERE bookId = :book ORDER BY day")
     fun of(book: Long): Flow<List<ReadingDay>>

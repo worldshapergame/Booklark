@@ -8,7 +8,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import com.worldshaper.bookworm.core.reading.ReaderFont
 import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.core.reading.ReaderTheme
@@ -18,6 +28,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore("settings")
+
+/** One stored setting, as it goes into a backup: its key, its type (b, i, l, f, d or s) and its value. */
+@Serializable
+data class SettingValue(val key: String, val type: String, val value: JsonPrimitive)
 
 enum class LibraryView { SHELF, GRID, LIST }
 enum class LibrarySort { RECENT, TITLE, AUTHOR, ADDED, PROGRESS }
@@ -186,4 +200,36 @@ class SettingsStore(private val context: Context) {
     suspend fun setWood(v: ShelfWood) = context.dataStore.edit { it[K.wood] = v.name }
     suspend fun setCoverScale(v: Int) = context.dataStore.edit { it[K.coverScale] = v.coerceIn(80, 160) }
     suspend fun setDefaultCover(v: CoverMode) = context.dataStore.edit { it[K.defaultCover] = v.name }
+
+    /** Every setting, for a backup. Keys starting with "secret_" never leave the phone. */
+    suspend fun snapshot(): List<SettingValue> = context.dataStore.data.first().asMap().mapNotNull { (k, v) ->
+        if (k.name.startsWith("secret_")) return@mapNotNull null
+        when (v) {
+            is Boolean -> SettingValue(k.name, "b", JsonPrimitive(v))
+            is Int -> SettingValue(k.name, "i", JsonPrimitive(v))
+            is Long -> SettingValue(k.name, "l", JsonPrimitive(v))
+            is Float -> SettingValue(k.name, "f", JsonPrimitive(v))
+            is Double -> SettingValue(k.name, "d", JsonPrimitive(v))
+            is String -> SettingValue(k.name, "s", JsonPrimitive(v))
+            else -> null
+        }
+    }.sortedBy { it.key }
+
+    /** Takes the settings of a backup; settings it doesn't have stay as they are. */
+    suspend fun restore(values: List<SettingValue>) {
+        context.dataStore.edit { p ->
+            for (s in values) {
+                if (s.key.isBlank() || s.key.startsWith("secret_")) continue
+                val v = s.value
+                when (s.type) {
+                    "b" -> v.booleanOrNull?.let { p[booleanPreferencesKey(s.key)] = it }
+                    "i" -> v.intOrNull?.let { p[intPreferencesKey(s.key)] = it }
+                    "l" -> v.longOrNull?.let { p[longPreferencesKey(s.key)] = it }
+                    "f" -> v.floatOrNull?.let { p[floatPreferencesKey(s.key)] = it }
+                    "d" -> v.doubleOrNull?.let { p[doublePreferencesKey(s.key)] = it }
+                    "s" -> if (v.isString) p[stringPreferencesKey(s.key)] = v.content
+                }
+            }
+        }
+    }
 }

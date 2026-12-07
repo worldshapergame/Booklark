@@ -38,7 +38,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.HeartBroken
@@ -88,6 +90,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worldshaper.bookworm.AppGraph
+import com.worldshaper.bookworm.data.BackupManifest
+import com.worldshaper.bookworm.data.BackupState
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
 import com.worldshaper.bookworm.data.BookStatus
 import com.worldshaper.bookworm.data.CoverMode
 import com.worldshaper.bookworm.data.ImportState
@@ -106,6 +112,8 @@ private sealed interface LibDialog {
     data object Delete : LibDialog
     data object Move : LibDialog
     data object Cover : LibDialog
+    data class Backup(val filesSize: Long?) : LibDialog
+    data class Restore(val uri: Uri, val manifest: BackupManifest) : LibDialog
 }
 
 private val ShelfBar = Color(0xFF1A120C)
@@ -116,6 +124,8 @@ private val ShelfInk = Color(0xFFF1E6CC)
 fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val imports by graph.importer.state.collectAsStateWithLifecycle()
+    val backing by graph.backups.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val message by model.message.collectAsStateWithLifecycle()
     val drag = remember { DragDropState() }
     val scope = rememberCoroutineScope()
@@ -128,6 +138,16 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { graph.importer.importUris(it, ui.folder) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let { u -> graph.importer.importTree(u, ui.folder) } }
+    var backupWithFiles by rememberSaveable { mutableStateOf(true) }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let { graph.backUp(context, it, backupWithFiles) }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { u -> scope.launch {
+            val m = graph.peekBackup(context, u)
+            if (m == null) snackbar.showSnackbar("That file isn't a Bookworm backup") else dialog = LibDialog.Restore(u, m)
+        } }
+    }
 
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); model.message.value = null } }
 
@@ -205,6 +225,11 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onTheme = { t -> scope.launch { graph.settings.setTheme(t) } },
                     onCoverScale = { c -> scope.launch { graph.settings.setCoverScale(c) } },
                     onDefaultCover = { c -> scope.launch { graph.settings.setDefaultCover(c) } },
+                    onBackup = {
+                        dialog = LibDialog.Backup(null)
+                        scope.launch { val size = graph.backups.filesSize(); if (dialog is LibDialog.Backup) dialog = LibDialog.Backup(size) }
+                    },
+                    onRestore = { openBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                 )
             },
             floatingActionButton = {
@@ -220,6 +245,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
             Column(Modifier.padding(pad).fillMaxSize()) {
                 if (!searching) Breadcrumbs(ui.path, drag, shelf, model::open)
                 ImportBanner(imports, shelf, graph.importer::clearFinished)
+                BackupBanner(backing, shelf, graph.backups::clearFinished)
                 when {
                     searching -> ListView(ui.items, header, slot)
                     ui.settings.libraryView == LibraryView.SHELF -> ShelfView(ui.items, ui.settings.shelfWood, coverWidth, header, slot)
@@ -244,6 +270,15 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
             onMode = { mode -> model.setCoverMode(ui.selection, mode); dialog = null },
             onPage = { id, page -> model.usePageAsCover(id, page); dialog = null },
         )
+        is LibDialog.Backup -> BackupDialog(ui.library.books.size, d.filesSize, { dialog = null }) { withFiles ->
+            dialog = null
+            backupWithFiles = withFiles
+            saveBackup.launch(backupFileName())
+        }
+        is LibDialog.Restore -> RestoreDialog(d.manifest, { dialog = null }) { withSettings ->
+            dialog = null
+            graph.restore(context, d.uri, withSettings)
+        }
         null -> {}
     }
 }
@@ -256,6 +291,7 @@ private fun LibraryBar(
     onBack: () -> Unit, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
+    onBackup: () -> Unit = {}, onRestore: () -> Unit = {},
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -309,6 +345,9 @@ private fun LibraryBar(
                         HorizontalDivider()
                         Text("Theme", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                         for (t in ThemeMode.entries) DropdownMenuItem({ Text(when (t) { ThemeMode.SYSTEM -> "Like the phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }) }, { onTheme(t); more = false })
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("Back up everything") }, { more = false; onBackup() }, leadingIcon = { Icon(Icons.Outlined.Backup, null) })
+                        DropdownMenuItem({ Text("Bring back a backup") }, { more = false; onRestore() }, leadingIcon = { Icon(Icons.Outlined.Restore, null) })
                     }
                 }
             }
@@ -413,6 +452,31 @@ private fun ImportBanner(s: ImportState, shelf: Boolean, onDismiss: () -> Unit) 
                         TextButton(onDismiss) { Text("OK") }
                     }
                     for (f in s.failed.take(3)) Text(f, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BackupBanner(s: BackupState, shelf: Boolean, onDismiss: () -> Unit) {
+    AnimatedVisibility(s.running || s.result != null) {
+        Surface(color = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                if (s.running) {
+                    Text(
+                        (if (s.restoring) "Bringing back the backup" else "Backing up") + if (s.total > 0) " · ${s.done} of ${s.total} files" else "",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (s.total > 0) LinearProgressIndicator({ s.done / s.total.toFloat() }, Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        s.result.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        color = if (s.failed) MaterialTheme.colorScheme.error else Color.Unspecified,
+                    )
+                    TextButton(onDismiss) { Text("OK") }
                 }
             }
         }

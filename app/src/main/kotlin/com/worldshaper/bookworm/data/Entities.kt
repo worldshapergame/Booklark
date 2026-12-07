@@ -5,8 +5,10 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 /** A folder of the library. Folders nest without limit; a null parent is the top level. */
+@Serializable
 @Entity(
     tableName = "folders",
     indices = [Index("parentId")],
@@ -37,6 +39,7 @@ enum class CoverMode {
 }
 
 /** One book of the library and everything the app remembers about it. */
+@Serializable
 @Entity(
     tableName = "books",
     indices = [Index("folderId"), Index(value = ["contentHash"], unique = true), Index("lastOpened")],
@@ -87,6 +90,7 @@ data class BookEntity(
 )
 
 /** A bookmark with a name of the reader's choosing. */
+@Serializable
 @Entity(
     tableName = "bookmarks",
     indices = [Index("bookId")],
@@ -114,6 +118,7 @@ object MarkKind {
  * A marked passage, with or without a note. The passage is kept as its words and a little context
  * ([com.worldshaper.bookworm.core.text.TextQuote]) so it is found again whatever the layout; [position] says roughly where.
  */
+@Serializable
 @Entity(
     tableName = "annotations",
     indices = [Index("bookId")],
@@ -138,6 +143,7 @@ data class AnnotationEntity(
 
 
 /** How long a book was read on one day, and how many pages were read through. */
+@Serializable
 @Entity(
     tableName = "reading_days",
     primaryKeys = ["bookId", "day"],

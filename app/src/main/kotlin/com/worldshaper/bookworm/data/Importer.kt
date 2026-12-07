@@ -47,6 +47,8 @@ class Importer(
     private val storage: Storage,
     private val repo: LibraryRepository,
     private val scope: CoroutineScope,
+    /** Called with each new book's content hash and id, so notes waiting for it from a backup find it. */
+    private val added: suspend (hash: String, id: Long) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow(ImportState())
     val state: StateFlow<ImportState> = _state
@@ -157,6 +159,7 @@ class Importer(
                 language = info.meta.language, format = format.name, fileName = stored, openName = openName, originalName = fileName,
                 size = storage.book(stored).length(), contentHash = hash, pageCount = info.pages, coverFile = info.cover,
             ))
+            runCatching { added(hash, id) }.onFailure { Log.w("Importer", "notes waiting for $name", it) }
             _state.update { it.copy(done = it.done + 1, added = it.added + 1) }
             return id
         } catch (e: Throwable) {

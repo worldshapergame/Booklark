@@ -2,6 +2,9 @@ package com.worldshaper.bookworm
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,10 +40,20 @@ import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.data.Storage
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.ui.library.CoverDialog
+import com.worldshaper.bookworm.ui.library.BackupBanner
+import com.worldshaper.bookworm.ui.library.BackupDialog
+import com.worldshaper.bookworm.ui.library.RestoreDialog
+import com.worldshaper.bookworm.data.AnnotationEntity
+import com.worldshaper.bookworm.data.BackupManifest
+import com.worldshaper.bookworm.data.BackupState
+import com.worldshaper.bookworm.data.BookBackup
+import com.worldshaper.bookworm.data.FolderEntity
+import com.worldshaper.bookworm.data.ReadingDay
+import com.worldshaper.bookworm.data.SettingValue
+import kotlinx.serialization.json.JsonPrimitive
 import com.worldshaper.bookworm.ui.reader.AutoBar
 import com.worldshaper.bookworm.ui.reader.BackChip
 import com.worldshaper.bookworm.ui.reader.StatsContent
-import com.worldshaper.bookworm.data.ReadingDay
 import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
@@ -273,5 +286,44 @@ class ComponentShots {
         Thread.sleep(500)
         compose.waitForIdle()
         captureScreenRoboImage("build/shots/cover_dialog.png")
+    }
+
+    @Test fun backupDialog() {
+        compose.setContent { BookwormTheme { BackupDialog(34, 1_840_000_000L, {}, {}) } }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/shots/backup_dialog.png")
+    }
+
+    @Test fun restoreDialog() {
+        fun b(i: Int, marks: Int, notes: Int) = BookBackup(
+            BookEntity(i.toLong(), null, "Book $i", format = "EPUB", fileName = "$i.epub", openName = "$i.epub", originalName = "$i.epub", size = 1, contentHash = "h$i"),
+            marks = List(marks) { AnnotationEntity(bookId = i.toLong(), position = "1", progress = 0f, exact = "x", prefix = "", suffix = "", color = 0, note = if (it < notes) "n" else null) },
+            days = List(i) { ReadingDay(i.toLong(), 20_400L + it, 60_000, 2) },
+        )
+        val m = BackupManifest(
+            made = 1_796_000_000_000L, withFiles = true,
+            folders = listOf(FolderEntity(1, null, "Classics"), FolderEntity(2, 1, "Russian")),
+            books = (1..34).map { b(it, if (it % 3 == 0) 7 else 0, if (it % 9 == 0) 3 else 0) },
+            settings = listOf(SettingValue("theme_mode", "s", JsonPrimitive("DARK"))),
+        )
+        compose.setContent { BookwormTheme { RestoreDialog(m, {}, {}) } }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/shots/restore_dialog.png")
+    }
+
+    @Test fun backupBanners() {
+        compose.setContent {
+            BookwormTheme {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                    BackupBanner(BackupState(running = true, done = 12, total = 70), shelf = true) {}
+                    Spacer(Modifier.height(8.dp))
+                    BackupBanner(BackupState(result = "Added 31 books · brought 3 books up to date · 77 marks · 4 bookmarks"), shelf = false) {}
+                    Spacer(Modifier.height(8.dp))
+                    BackupBanner(BackupState(result = "Couldn't bring it back: This backup was made by a newer Bookworm", failed = true), shelf = false) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/shots/backup_banners.png")
     }
 }
