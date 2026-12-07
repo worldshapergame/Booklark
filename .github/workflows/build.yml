@@ -69,13 +69,15 @@ jobs:
           key: ocr-${{ hashFiles('vision/src/main/kotlin/com/brainiac/booklark/vision/OcrPacks.kt') }}
       - name: Text recognition models
         run: gradle --no-daemon -q :vision:fetchOcr -Pinto="$HOME/.cache/booklark/ocr" -Ppacks=ocr-eslav,ocr-el
-      # ffprobe checks the audiobooks the tests write; the text recognition tests draw their pages in these fonts
-      - name: ffprobe and fonts
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg fonts-dejavu-core fonts-liberation
+      # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
+      # tests draw their pages in these fonts
+      - name: ffprobe, poppler and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
           BOOKLARK_FFPROBE: /usr/bin/ffprobe
+          BOOKLARK_PDFTOTEXT: /usr/bin/pdftotext
         run: |
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
           export BOOKLARK_PIPER="$HOME/.cache/booklark/piper"

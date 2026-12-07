@@ -29,6 +29,11 @@ tasks.test {
     val probe = System.getenv("BOOKLARK_FFPROBE").orEmpty()
     inputs.property("BOOKLARK_FFPROBE", probe)
     if (probe.isNotEmpty()) environment("BOOKLARK_FFPROBE", probe)
+    // BOOKLARK_PDFTOTEXT=/usr/bin/pdftotext: scanned PDFs are read back by poppler (pdftotext, pdfinfo, pdffonts)
+    val pdftotext = System.getenv("BOOKLARK_PDFTOTEXT").orEmpty()
+    inputs.property("BOOKLARK_PDFTOTEXT", pdftotext)
+    if (pdftotext.isNotEmpty()) environment("BOOKLARK_PDFTOTEXT", pdftotext)
+    System.getenv("BOOKLARK_PDF_OUT")?.takeIf { it.isNotEmpty() }?.let { environment("BOOKLARK_PDF_OUT", it); outputs.upToDateWhen { false } }
     System.getenv("BOOKLARK_AUDIOBOOK_OUT")?.takeIf { it.isNotEmpty() }?.let { environment("BOOKLARK_AUDIOBOOK_OUT", it); outputs.upToDateWhen { false } }
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
