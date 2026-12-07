@@ -4,6 +4,10 @@
 # The device's log and the runner's memory are written to files all through the run, so a test that takes the
 # emulator down (the device vanishes, and adb then has nothing left to ask) still leaves a trace. Failures are
 # also printed to the job's log, since artifacts can't always be fetched.
+#
+# The tests run in three goes: everything that only reads, writes and draws; then the speaker on its own; then
+# reading aloud with the app on screen. The emulator has gone down while reading aloud, so each go says which part
+# was to blame, and the first go's results stand whatever happens after.
 set -u
 out=app/build/device-logs
 mkdir -p "$out"
@@ -19,19 +23,42 @@ logcat=$!
 ) > "$out/memory.txt" 2>&1 &
 memory=$!
 
-gradle --no-daemon :app:connectedDebugAndroidTest
-status=$?
+loud=com.brainiac.booklark.SpeakerTest,com.brainiac.booklark.NarratorTest
+status=0
+failed() {
+  echo "=== $1 failed"
+  find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \;
+  echo "--- the device's log from the last test's start"
+  from=$(grep -n "TestRunner: started:" "$out/logcat.txt" | tail -n 1 | cut -d: -f1)
+  tail -n +"${from:-1}" "$out/logcat.txt" | grep -vE " V (WindowManager|WindowManagerShell)" | head -n 600
+  echo "--- the device's log, errors before that"
+  grep -E " [EF] |AndroidRuntime|lowmemorykiller|am_kill|am_crash|Watchdog" "$out/logcat.txt" | tail -n 100
+}
+here() { [ "$(timeout 15 adb get-state 2>/dev/null)" = device ]; }
+run() {
+  local name=$1; shift
+  echo "=== $name"
+  if ! gradle --no-daemon :app:connectedDebugAndroidTest "$@"; then
+    failed "$name"
+    status=1
+  fi
+}
+
+run "the quiet tests" -Pandroid.testInstrumentationRunnerArguments.notClass=$loud
+if here; then run "the speaker" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.SpeakerTest; fi
+if here; then run "reading aloud" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.NarratorTest; fi
+if ! here; then
+  echo "=== the emulator has gone"
+  status=1
+fi
 
 kill "$logcat" "$memory" 2>/dev/null || true
 if [ "$status" -ne 0 ]; then
-  find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \;
-  echo "--- the device's log, last lines that matter"
-  grep -E " [EF] |AndroidRuntime|DEBUG|System.out|booklark|lowmemorykiller|am_kill|am_crash|Watchdog" "$out/logcat.txt" | tail -n 300
-  echo "--- the device's log, last lines of all"
-  tail -n 60 "$out/logcat.txt"
   echo "--- the runner's memory"
   tail -n 30 "$out/memory.txt"
-  echo "--- the runner's kernel, on processes it killed"
-  sudo dmesg 2>/dev/null | grep -iE "out of memory|killed process|oom" | tail -n 20 || true
+  echo "--- the runner's kernel, on processes that crashed or were killed"
+  sudo dmesg 2>/dev/null | grep -iE "segfault|general protection|traps:|out of memory|killed process|oom" | tail -n 20 || true
+  echo "--- the emulator's crash reports"
+  ls -laR /tmp/android-runner 2>/dev/null | tail -n 30 || true
 fi
 exit "$status"

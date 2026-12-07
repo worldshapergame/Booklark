@@ -3,6 +3,7 @@ package com.brainiac.booklark
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,8 +33,10 @@ class NarratorTest {
     private val audio = app.getSystemService(AudioManager::class.java)
 
     private suspend fun until(what: String, ms: Long = 20_000, ok: (Listening) -> Boolean): Listening {
+        Log.i(TAG, "waiting: $what")
         val s = withTimeoutOrNull(ms) { graph.narrator.state.first { it != null && ok(it) } }
         assertNotNull("$what (${graph.narrator.state.value})", s)
+        Log.i(TAG, "done: $what")
         return s!!
     }
 
@@ -53,12 +56,15 @@ class NarratorTest {
         val id = graph.importer.importFile(made.file, "printed.pdf", null)!!
         val book = graph.library.book(id)!!
         // Android 16 gives the speaker only to an app on screen (or one already playing in the background)
+        Log.i(TAG, "showing the app")
         val shown = ActivityScenario.launch(MainActivity::class.java)
         try {
+            Log.i(TAG, "starting to read")
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0))
             until("it reads the first page") { it.book == id && it.playing && !it.waiting && it.page == 0 }
 
             // another app's notification sound: the voice goes on, only lower
+            Log.i(TAG, "a notification sound")
             val ding = focus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, AudioAttributes.USAGE_NOTIFICATION)
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(ding))
             delay(800)
@@ -66,6 +72,7 @@ class NarratorTest {
             audio.abandonAudioFocusRequest(ding)
 
             // a call: held, and on again after it
+            Log.i(TAG, "a call")
             val call = focus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, AudioAttributes.USAGE_VOICE_COMMUNICATION)
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(call))
             until("held for the call") { it.held && !it.playing }
@@ -73,6 +80,7 @@ class NarratorTest {
             until("reading again after the call") { it.playing && !it.held }
 
             // the notification's buttons: the next page, and back
+            Log.i(TAG, "the next page")
             graph.narrator.page(1)
             until("on to the next page") { it.playing && it.page == 1 }
             graph.narrator.page(-1)
@@ -81,6 +89,7 @@ class NarratorTest {
             // the language of a book that names none is that of its pages
             assertEquals("en", graph.narrator.state.value!!.language)
         } finally {
+            Log.i(TAG, "stopping")
             graph.narrator.stop()
             withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
             graph.library.deleteBooks(listOf(id))
@@ -89,5 +98,9 @@ class NarratorTest {
             dir.deleteRecursively()
             shown.close()
         }
+    }
+
+    private companion object {
+        const val TAG = "NarratorTest"
     }
 }
