@@ -1,16 +1,16 @@
-# Making Bookworm mods
+# Making Booklark mods
 
-A mod adds to Bookworm something it doesn't have of its own. API level 1 lets a mod add **voices** for reading aloud;
+A mod adds to Booklark something it doesn't have of its own. API level 1 lets a mod add **voices** for reading aloud;
 later levels will add more kinds of things (text rules, book sources, themes) as those parts of the app land.
 
-Mods are small Lua 5.2 programs. Bookworm runs them in its own sandboxed interpreter
+Mods are small Lua 5.2 programs. Booklark runs them in its own sandboxed interpreter
 ([LuaJ](https://github.com/luaj/luaj)); they can only use what this page describes. People add a mod from the library's
-⋮ menu > **Mods** > **Add a mod**, or by opening a `.bwmod` file with Bookworm. Before it is added they see its name,
+⋮ menu > **Mods** > **Add a mod**, or by opening a `.blmod` file with Booklark. Before it is added they see its name,
 version, author, description and every internet host it may reach.
 
 ## The package
 
-A `.bwmod` file is a zip:
+A `.blmod` file is a zip (`.bwmod` files, from when the app was called Bookworm, are the same thing and still open):
 
 ```
 mod.json        what the mod is (below)
@@ -43,7 +43,7 @@ Everything may also sit in one top folder inside the zip. Limits: 500 files, 20 
 
 - `id`: lowercase letters, digits, `_`, `.` and `-`, up to 48 long. It is the mod's identity: a file with the same id
   updates the mod (its settings and storage stay). It also names the mod's voices: a voice `v1` of the mod `tones` is
-  remembered as `tones:v1`. These ids are taken: `system`, `bookworm`, `app`, `phone`, `supertonic`, `piper`, `builtin`.
+  remembered as `tones:v1`. These ids are taken: `system`, `booklark`, `bookworm`, `app`, `phone`, `supertonic`, `piper`, `builtin`.
 - `api`: the API level the mod was written for. A mod asking for a level newer than the app's isn't added.
 - `hosts`: the only internet hosts the mod may reach. `*.example.com` covers any host under `example.com` (the part
   after `*.` needs at least one dot). Leave it out for a mod that doesn't use the internet.
@@ -77,7 +77,7 @@ voices.add{
         {first = 1, last = 5, ms = 0},      -- the word's first and last byte in req.text (1-based, as Lua counts)
         {first = 7, last = 11, ms = 420},   -- and when it starts, in milliseconds from the start of this audio
       },
-      speed = 1,              -- the speed the audio already has (1 if left out); Bookworm speeds it up the rest of the way
+      speed = 1,              -- the speed the audio already has (1 if left out); Booklark speeds it up the rest of the way
     }
   end,
 }
@@ -90,7 +90,7 @@ voices.add{
   table above, with its words timed from the start of that part. Pieces at different rates are joined at the first
   one's rate.
 - If speaking fails, call `voices.fail(message, down)`. `down = true` says the voice won't work for a while (the service
-  is unreachable, a key was refused): Bookworm then uses the next voice for a while instead of asking again for every
+  is unreachable, a key was refused): Booklark then uses the next voice for a while instead of asking again for every
   sentence. Any other error counts as `down = true` too, and is written to the mod's log.
 - Mod voices that use the internet come first when the reader's "online voices first" switch is on; the phone's own
   voices are used when there is no connection.
@@ -134,7 +134,7 @@ Only `https://` and `wss://` addresses can be reached, and only on the mod's hos
 
 ## Trying a mod
 
-Zip the folder (`cd mymod && zip -r ../mymod.bwmod .`), send the file to the phone, and open it with Bookworm. The
+Zip the folder (`cd mymod && zip -r ../mymod.blmod .`), send the file to the phone, and open it with Booklark. The
 mod's page shows its log; turning the mod off and on again reloads it.
 
 The `:mods` module's tests (`mods/src/test`) build small mods in code and are a good place to see each part of the API

@@ -7,7 +7,7 @@ plugins {
 // The app's own native code: CLD2 (language identification) and libarchive (RAR), from the git submodules in
 // third_party/. Built for the same ABIs as the app, with 16 KB pages.
 android {
-    namespace = "com.worldshaper.bookworm.nativelib"
+    namespace = "com.brainiac.booklark.nativelib"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

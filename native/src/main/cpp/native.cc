@@ -56,7 +56,7 @@ jbyteArray bytes(JNIEnv* env, const std::string& s) {
 // The languages of UTF-8 text, likeliest first, as "reliable|code:percent,code:percent" (reliable is 1 or 0;
 // percent is the share of the text's letters in that language).
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_worldshaper_bookworm_nativelib_Cld2_detectUtf8(JNIEnv* env, jclass, jbyteArray utf8) {
+Java_com_brainiac_booklark_nativelib_Cld2_detectUtf8(JNIEnv* env, jclass, jbyteArray utf8) {
   jsize n = env->GetArrayLength(utf8);
   std::string text(static_cast<size_t>(n), '\0');
   env->GetByteArrayRegion(utf8, 0, n, reinterpret_cast<jbyte*>(&text[0]));
@@ -88,7 +88,7 @@ Java_com_worldshaper_bookworm_nativelib_Cld2_detectUtf8(JNIEnv* env, jclass, jby
 // UTF-8, each followed by a NUL character. Stops with an IOException when the archive is damaged or encrypted, or when
 // the files would take more than [limit] bytes.
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_worldshaper_bookworm_nativelib_Rar_extractInto(JNIEnv* env, jclass, jstring jsrc, jstring jdest, jlong limit) {
+Java_com_brainiac_booklark_nativelib_Rar_extractInto(JNIEnv* env, jclass, jstring jsrc, jstring jdest, jlong limit) {
   const char* src = env->GetStringUTFChars(jsrc, nullptr);
   const char* dest = env->GetStringUTFChars(jdest, nullptr);
   std::string names, error;

@@ -17,7 +17,7 @@ plugins {
 val keystorePath: String? = System.getenv("BOOKWORM_KEYSTORE")?.takeIf { it.isNotEmpty() && file(it).exists() }
 
 android {
-    namespace = "com.worldshaper.bookworm"
+    namespace = "com.brainiac.booklark"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -25,11 +25,11 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.worldshaper.bookworm"
+        applicationId = "com.brainiac.booklark"
         minSdk = 26
         targetSdk = 35
-        versionCode = (findProperty("bookwormVersionCode") as String?)?.toInt() ?: 1
-        versionName = (findProperty("bookwormVersionName") as String?) ?: "0.1-dev"
+        versionCode = (findProperty("booklarkVersionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("booklarkVersionName") as String?) ?: "0.1-dev"
         // phones are arm64; x86_64 is for the emulator in CI
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,7 +1,7 @@
 # The app's own native code: language identification (CLD2) and reading RAR archives (libarchive).
 # Both come from git submodules in native/third_party, pinned to a commit.
 cmake_minimum_required(VERSION 3.22)
-project(bookworm_native C CXX)
+project(booklark_native C CXX)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party)
@@ -32,9 +32,9 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${THIRD_PARTY}/libarchive libarchive EXCLUDE_FROM_ALL)
 target_compile_options(archive_static PRIVATE -ffunction-sections -fdata-sections)
 
-add_library(bookworm_native SHARED native.cc)
-target_include_directories(bookworm_native PRIVATE ${THIRD_PARTY}/libarchive/libarchive)
-target_compile_options(bookworm_native PRIVATE -Wall -Werror)
-target_link_libraries(bookworm_native PRIVATE cld2 archive_static)
+add_library(booklark_native SHARED native.cc)
+target_include_directories(booklark_native PRIVATE ${THIRD_PARTY}/libarchive/libarchive)
+target_compile_options(booklark_native PRIVATE -Wall -Werror)
+target_link_libraries(booklark_native PRIVATE cld2 archive_static)
 # keep only what is used; 16 KB pages (the default from NDK r28, stated so it stays true)
-target_link_options(bookworm_native PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+target_link_options(booklark_native PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)

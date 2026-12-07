@@ -16,14 +16,14 @@
     </queries>
 
     <application
-        android:name=".BookwormApp"
+        android:name=".BooklarkApp"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Bookworm">
+        android:theme="@style/Theme.Booklark">
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -52,7 +52,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Open with Bookworm -->
+            <!-- Open with Booklark -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -85,7 +85,7 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
-            <!-- Share to Bookworm -->
+            <!-- Share to Booklark -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

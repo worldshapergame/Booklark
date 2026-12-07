@@ -1,7 +1,7 @@
-# Third-party software in Bookworm
+# Third-party software in Booklark
 
-Bookworm (AGPL-3.0-or-later) is built with the software below. The app's About screen (library ⋮ menu > About
-Bookworm) lists every library in the build with its version and licence text, generated at build time by
+Booklark (AGPL-3.0-or-later) is built with the software below. The app's About screen (library ⋮ menu > About
+Booklark) lists every library in the build with its version and licence text, generated at build time by
 [licensee](https://github.com/cashapp/licensee), and shows the NOTICE files of the Apache-licensed ones.
 
 ## Native code (git submodules in `native/third_party`)

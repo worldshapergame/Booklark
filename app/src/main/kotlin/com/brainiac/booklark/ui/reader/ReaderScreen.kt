@@ -1,0 +1,1032 @@
+package com.brainiac.booklark.ui.reader
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import com.brainiac.booklark.core.reading.History
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.awaitCancellation
+import com.brainiac.booklark.core.reading.ReadingClock
+import com.brainiac.booklark.core.reading.ReadingPace
+import android.os.SystemClock
+import androidx.lifecycle.compose.LifecycleStartEffect
+import java.time.LocalDate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brainiac.booklark.AppGraph
+import com.brainiac.booklark.core.format.BookFormat
+import com.brainiac.booklark.core.reading.ReaderCss
+import com.brainiac.booklark.core.reading.Spreads
+import com.brainiac.booklark.core.reading.CustomFont
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
+import com.brainiac.booklark.core.reading.ReaderTheme
+import com.brainiac.booklark.core.reading.ReadingPosition
+import com.brainiac.booklark.core.reading.Ribbon
+import com.brainiac.booklark.core.reading.TapAction
+import com.brainiac.booklark.data.BookEntity
+import com.brainiac.booklark.data.BookmarkEntity
+import com.brainiac.booklark.data.ReaderPrefs
+import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.data.Storage
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.widthIn
+import com.brainiac.booklark.doc.PageBox
+import com.brainiac.booklark.doc.TocEntry
+import com.brainiac.booklark.ui.common.Art
+import com.brainiac.booklark.ui.common.rememberArt
+import com.brainiac.booklark.core.speech.Mark
+import com.brainiac.booklark.data.ListenPrefs
+import com.brainiac.booklark.speech.Layout
+import com.brainiac.booklark.speech.Voice
+import com.brainiac.booklark.speech.languageTag
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** How long after a page is turned by hand the voice leaves the pages alone. */
+private const val FOLLOW_AFTER_TURN_MS = 8_000L
+
+/** Opens the phone's text-to-speech settings, where engines and voices are installed. */
+private fun openSpeechSettings(context: android.content.Context) {
+    val tries = listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), Intent(Settings.ACTION_SETTINGS))
+    for (i in tries) if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+}
+
+/** Comics and pictures are always shown as they are, whatever the theme. */
+private val naturalFormats = setOf(BookFormat.CBZ.name, BookFormat.CBR.name, BookFormat.CB7.name, BookFormat.CBT.name, BookFormat.IMAGE.name)
+
+/** An open book, and what the reader keeps about it from one layout to the next. */
+private class Session(val book: BookEntity, private val pdf: MuBook) {
+    /** What is being read: the book as it is, or a PDF's text reflowed. */
+    var mu by mutableStateOf(pdf)
+        private set
+    private var reflowed: MuBook? = null
+    /** A PDF (not a comic) whose text can be reflowed, and whether it is shown that way. */
+    val canReflow = !pdf.reflowable && book.format !in naturalFormats
+    var reflow by mutableStateOf(canReflow && book.reflow)
+    /** How far reflowing has got, while it is being done. */
+    var reflowing by mutableStateOf<Float?>(null)
+        private set
+    var reflowProblem by mutableStateOf<String?>(null)
+    /** Whether [mu] is the book as it is to be read (a book kept reflowed is first reflowed). */
+    var ready by mutableStateOf(!reflow)
+        private set
+
+    /** Where the reader is, in a form that finds the same text after a relayout. */
+    var anchor: ReadingPosition? = ReadingPosition.parse(book.position)
+    var ribbon: ReadingPosition? = ReadingPosition.parse(book.ribbon)
+    /** Pages of this book turn right to left. */
+    var rightToLeft by mutableStateOf(book.rightToLeft)
+    private var version = 0
+
+    /** Shows the PDF's pages, or its text reflowed (reflowing it first if that hasn't been done). */
+    suspend fun show(storage: Storage, reflow: Boolean) {
+        try {
+            mu = if (!reflow) pdf else reflowed ?: run {
+                reflowing = 0f
+                try {
+                    Reflowed.open(storage, book, pdf) { p -> if (p >= 1f || p - (reflowing ?: 0f) >= 0.01f) reflowing = p }
+                } finally { reflowing = null }
+            }.also { reflowed = it }
+        } finally { ready = true }
+    }
+
+    /**
+     * Lays [mu] out for a [width]×[height]-point text area (reflowable books only; pages of PDFs stay as they are)
+     * and works out where to open: the ribbon or the last page the first time, the same text afterwards.
+     */
+    suspend fun relayout(mu: MuBook, width: Float, height: Float, em: Float, css: String?, publisherCss: Boolean): Laid {
+        mu.layout(width, height, em, css, publisherCss)
+        val pages = mu.pageCount().coerceAtLeast(1)
+        val ribbonPage = ribbon?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
+        val here = anchor?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
+        val start = if (version == 0) Ribbon.startPage(ribbonPage, here, pages) else here ?: 0
+        val toc = runCatching { mu.outline() }.getOrDefault(emptyList())
+        return Laid(++version, mu, pages, start, ribbonPage, toc, Layout(width, height, em, css, publisherCss))
+    }
+
+    fun close() {
+        pdf.close()
+        reflowed?.close()
+    }
+}
+
+/** One layout of the book ([mu]: the book as it is or reflowed). */
+private class Laid(
+    val version: Int, val mu: MuBook, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>,
+    /** What it was laid out at, for the voice reading it aloud to lay its copy out the same. */
+    val layout: Layout,
+)
+
+/** Where the text (or a PDF page) goes on the screen, in dp. */
+private data class Frame(
+    val left: Float, val top: Float, val width: Float, val height: Float, val bottomInset: Float,
+    /** The whole reader's width, and whether two pages go side by side with [gutter] between them. */
+    val fullWidth: Float = 0f, val twoUp: Boolean = false, val gutter: Float = 0f,
+) {
+    /**
+     * For two pages side by side: the frame of the page on the left of the screen and of the one on the right, each
+     * measured from the left edge of its own half of the screen.
+     */
+    fun halves(): Pair<Frame, Frame> {
+        val w = (width - gutter) / 2
+        return copy(width = w) to copy(left = left + w + gutter - fullWidth / 2, width = w)
+    }
+
+    /** The width pages are laid out at. */
+    val pageWidth get() = if (twoUp) (width - gutter) / 2 else width
+}
+
+/**
+ * The reader. A book opens at its progress ribbon when it has one, otherwise at the page you were last on.
+ * Taps on the page turn it or show the controls, depending on the tap layout chosen.
+ */
+@Composable
+fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val prefs by graph.settings.reader.collectAsStateWithLifecycle(null)
+    val theme = prefs?.theme ?: ReaderTheme.PAPER
+    Box(Modifier.fillMaxSize().background(Color(theme.paper))) {
+        val session by produceState<Result<Session>?>(null, bookId) {
+            var mu: MuBook? = null
+            var made: Session? = null
+            value = runCatching {
+                val book = graph.library.book(bookId) ?: error("This book is no longer in the library")
+                val m = MuBook.open(graph.storage, book).also { mu = it }
+                graph.library.opened(bookId)
+                Session(book, m).also { made = it }
+            }
+            awaitDispose { made?.close() ?: mu?.close() }
+        }
+        val p = prefs
+        when (val r = session) {
+            null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.4f))
+            else -> r.fold(
+                onSuccess = { if (p != null) Reader(graph, it, p, onClose) },
+                onFailure = { e ->
+                    Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("This book couldn't be opened", color = Color(theme.ink), style = MaterialTheme.typography.titleMedium)
+                        Text(e.message ?: e.javaClass.simpleName, color = Color(theme.ink).copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var chrome by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    var settingsTab by remember { mutableIntStateOf(0) }
+    val fonts by graph.fonts.families.collectAsStateWithLifecycle()
+    var fontNote by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val addFonts = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val problems = ArrayList<String>()
+            var added: CustomFont? = null
+            for (u in uris) {
+                val name = displayName(context, u) ?: "That file"
+                runCatching { graph.fonts.add(name) { context.contentResolver.openInputStream(u) } }
+                    .onSuccess { added = it }.onFailure { problems += it.message ?: "$name couldn't be added" }
+            }
+            added?.let { f -> graph.settings.updateReader { it.copy(type = it.type.copy(customFont = f.id)) } }
+            fontNote = problems.joinToString("\n").ifEmpty { null }
+        }
+    }
+    // brightness follows the finger on the page's left edge and is saved when it is let go
+    var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness) }
+    var adjusting by remember { mutableStateOf(false) }
+    ReaderWindow(prefs.copy(brightness = brightness), chrome || settings)
+
+    // a PDF's text reflowed, made the first time it is asked for
+    LaunchedEffect(s.reflow) {
+        if (!s.canReflow) return@LaunchedEffect
+        try {
+            s.show(graph.storage, s.reflow)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            s.reflowProblem = (e as? Reflowed.NoText)?.message ?: "The text couldn't be reflowed (${e.message ?: e.javaClass.simpleName})."
+            s.reflow = false
+            graph.library.setReflow(s.book.id, false)
+        }
+    }
+    val reflow = s.mu.reflowable
+    val tone = !reflow && prefs.toneFixedPages && s.book.format !in naturalFormats
+    val ld = LocalLayoutDirection.current
+    val cut = WindowInsets.displayCutout.asPaddingValues()
+    val bars = if (prefs.fullScreen) PaddingValues(0.dp) else WindowInsets.systemBars.asPaddingValues()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val insetL = max(cut.calculateLeftPadding(ld).value, bars.calculateLeftPadding(ld).value)
+        val insetR = max(cut.calculateRightPadding(ld).value, bars.calculateRightPadding(ld).value)
+        val insetT = max(cut.calculateTopPadding().value, bars.calculateTopPadding().value)
+        val insetB = max(cut.calculateBottomPadding().value, bars.calculateBottomPadding().value)
+        val margin = if (reflow) prefs.margin.toFloat() else 0f
+        val edge = if (reflow) max(margin * 0.8f, 14f) else 0f
+        val top = insetT + edge
+        val bottom = insetB + if (prefs.statusBar) 28f else edge
+        val twoUp = prefs.spreads && prefs.turn.paged && Spreads.roomForTwo(maxWidth.value, maxHeight.value)
+        val frame = Frame(
+            left = insetL + margin, top = top,
+            width = (maxWidth.value - insetL - insetR - 2 * margin).coerceAtLeast(80f),
+            height = (maxHeight.value - top - bottom).coerceAtLeast(80f),
+            bottomInset = insetB,
+            fullWidth = maxWidth.value, twoUp = twoUp, gutter = if (!twoUp) 0f else if (reflow) max(2 * margin, 28f) else 0f,
+        )
+
+        val css = if (reflow) ReaderCss.build(prefs.type, prefs.theme, fonts.firstOrNull { it.id == prefs.type.customFont }) else null
+        val em = prefs.type.size.toFloat()
+        var laid by remember { mutableStateOf<Laid?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        LaunchedEffect(s.mu, s.ready, frame.pageWidth, frame.height, css, em, prefs.type.bookStyles) {
+            if (!s.ready) return@LaunchedEffect
+            if (laid != null) delay(120) // a burst of changes lays out once
+            busy = true
+            laid = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            busy = false
+        }
+
+        val l = laid
+        if (l == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(prefs.theme.ink).copy(alpha = 0.4f))
+        else key(l.version) {
+            Pages(
+                graph, s, l, prefs, frame, tone, chrome, onChrome = { chrome = it },
+                onSettings = { tab -> settingsTab = tab; settings = true; chrome = false },
+                onBrightness = { d ->
+                    adjusting = true
+                    brightness = ((if (brightness < 0f) 0.5f else brightness) + d).coerceIn(0.01f, 1f)
+                },
+                onBrightnessDone = { adjusting = false; scope.launch { graph.settings.updateReader { it.copy(brightness = brightness) } } },
+                onClose = onClose,
+            )
+        }
+        s.reflowing?.let { p -> ReflowingCard(p, Modifier.align(Alignment.Center)) }
+        if (busy && l != null) CircularProgressIndicator(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(18.dp),
+            color = Color(prefs.theme.ink).copy(alpha = 0.5f), strokeWidth = 2.dp,
+        )
+        AnimatedVisibility(adjusting, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Chrome, contentColor = ChromeInk) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.LightMode, null)
+                    Text("  ${(brightness.coerceAtLeast(0f) * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+
+    s.reflowProblem?.let { problem ->
+        AlertDialog(
+            onDismissRequest = { s.reflowProblem = null },
+            confirmButton = { TextButton({ s.reflowProblem = null }) { Text("OK") } },
+            title = { Text("The text can't be reflowed") },
+            text = { Text(problem) },
+        )
+    }
+    // reading aloud's settings, in the Voice tab
+    val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
+    val mods by graph.mods.entries.collectAsStateWithLifecycle()
+    val voices by produceState<List<Voice>?>(null, settings, listen.online, mods) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
+    if (settings) ReaderSettingsSheet(
+        prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
+        startTab = settingsTab,
+        voice = VoiceChoices(
+            listen, languageTag(s.book.language), voices,
+            online = mods.any { it.running && it.voices && it.manifest.hosts.isNotEmpty() },
+            onChange = { p -> scope.launch { graph.settings.updateListen { p } } },
+            onPreview = { graph.narrator.preview(it) },
+            onPhoneSettings = { openSpeechSettings(context) },
+        ),
+        reflowText = if (s.canReflow) s.reflow else null,
+        onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(s.book.id, on) } },
+        rightToLeft = s.rightToLeft,
+        onRightToLeft = { rtl -> s.rightToLeft = rtl; scope.launch { graph.library.setRightToLeft(s.book.id, rtl) } },
+        fonts = FontChoices(
+            fonts, fontNote,
+            onAdd = { fontNote = null; addFonts.launch(arrayOf("*/*")) },
+            onRemove = { f ->
+                scope.launch {
+                    graph.fonts.remove(f.id)
+                    graph.settings.updateReader { it.copy(type = it.type.copy(customFont = it.type.customFont.takeIf { id -> id != f.id })) }
+                }
+            },
+        ),
+    )
+}
+
+private sealed interface MarkDialog {
+    data class New(val page: Int, val suggested: String) : MarkDialog
+    data class Edit(val bookmark: BookmarkEntity, val page: Int) : MarkDialog
+}
+
+/** Draws page [index] for the reader: reflowable type in the theme's ink, or a fixed page fitted and toned. */
+internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: Int, theme: ReaderTheme, tone: Boolean, box: PageBox? = null): ImageBitmap =
+    if (mu.reflowable) mu.renderInk(index, widthPx).asImageBitmap()
+    else mu.renderFit(index, widthPx, heightPx, box).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pages(
+    graph: AppGraph, s: Session, laid: Laid, prefs: ReaderPrefs, frame: Frame, tone: Boolean, chrome: Boolean,
+    onChrome: (Boolean) -> Unit, onSettings: (tab: Int) -> Unit, onBrightness: (Float) -> Unit, onBrightnessDone: () -> Unit, onClose: () -> Unit,
+) {
+    val mu = laid.mu
+    val id = s.book.id
+    val theme = prefs.theme
+    // two pages side by side when there is room; printed books and comics keep the cover on its own, so the pages that
+    // face each other in print face each other here
+    val spreads = Spreads(laid.pages, double = frame.twoUp, coverAlone = !mu.reflowable)
+    val turner = rememberTurner(laid.start, laid.pages, spreads)
+    LaunchedEffect(spreads) { turner.use(spreads) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    var sheet by remember { mutableStateOf(false) }
+    var markDialog by remember { mutableStateOf<MarkDialog?>(null) }
+
+    var ribbon by remember { mutableStateOf(laid.ribbon) }
+    var follows by remember { mutableStateOf(s.book.ribbonFollows) }
+    var offerMove by remember { mutableStateOf(false) }
+    var declinedAt by remember { mutableStateOf<Int?>(null) }
+
+    val bookmarks by graph.library.bookmarks(id).collectAsStateWithLifecycle(emptyList())
+    val markPages by produceState(emptyMap<Long, Int>(), bookmarks) {
+        value = bookmarks.associate { b -> b.id to (ReadingPosition.parse(b.position)?.let { mu.pageOf(it) } ?: 0) }
+    }
+
+    // highlights, notes, the passage being selected and search hits
+    val spots = remember { PageSpots() }
+    val notes by graph.library.annotations(id).collectAsStateWithLifecycle(emptyList())
+    val notePages by produceState(emptyMap<Long, Int>(), notes) {
+        value = notes.associate { n -> n.id to (ReadingPosition.parse(n.position)?.let { mu.pageOf(it) } ?: (n.progress * laid.pages).toInt()) }
+    }
+    val ann = remember { Annotator(graph.library, s.book, mu, laid.pages, scope, snackbar, spots) }
+    val density0 = LocalDensity.current
+    ann.page = { turner.page }
+    ann.shown = { turner.shown }
+    ann.paged = prefs.turn.paged
+    ann.theme = theme
+    ann.haptic = LocalHapticFeedback.current
+    ann.slackPx = with(density0) { 10.dp.toPx() }
+    LaunchedEffect(notes, notePages) {
+        snapshotFlow { turner.page }.collectLatest { ann.onPages = ann.places.around(it, notes, notePages) }
+    }
+    LaunchedEffect(ann) {
+        snapshotFlow { turner.page }.collectLatest { p ->
+            ann.links = ((p - 1)..(p + 1)).filter { it in 0 until laid.pages }.associateWith { runCatching { mu.links(it) }.getOrDefault(emptyList()) }
+        }
+    }
+    // a selection belongs to its page: turning or scrolling away puts it down
+    LaunchedEffect(ann) { snapshotFlow { turner.page }.collect { if (ann.selected?.page !in turner.shown) ann.clear() } }
+    BackHandler(ann.selected != null || ann.found != null) { ann.clear(); ann.found = null }
+    val press = remember { Press(start = ann::pressAt, drag = ann::pressDrag, end = ann::pressEnd) }
+
+    suspend fun save(page: Int) {
+        val pos = mu.positionOf(page)
+        s.anchor = pos
+        graph.library.savePosition(id, pos.format(), Ribbon.progress(ribbon, page, laid.pages), laid.pages)
+    }
+    suspend fun storeRibbon(page: Int?) {
+        val pos = page?.let { mu.positionOf(it) }
+        s.ribbon = pos
+        graph.library.setRibbon(id, pos?.format())
+    }
+    fun placeRibbon(page: Int?) {
+        ribbon = page
+        offerMove = false
+        scope.launch { storeRibbon(page); save(turner.page) }
+    }
+    // fixed pages zoom; filling the width or zoomed in, taps and keys read down the page before turning it
+    val fixed = !mu.reflowable
+    val trim = fixed && prefs.trimMargins && s.book.format !in naturalFormats
+    val density = LocalDensity.current
+    // (not with two pages on screen: turn the phone upright to look closer)
+    val zoom = if (fixed && !frame.twoUp) remember { Zoom(scope) } else null
+    if (zoom != null) with(density) {
+        zoom.frame = IntSize(frame.width.dp.roundToPx(), frame.height.dp.roundToPx())
+        zoom.origin = Offset(frame.left.dp.toPx(), frame.top.dp.toPx())
+        zoom.fitWidth = prefs.fitWidth
+    }
+    LaunchedEffect(zoom, prefs.fitWidth, trim) {
+        if (zoom == null) return@LaunchedEffect
+        var prev = turner.page
+        zoom.show(prev, fromBehind = false)
+        snapshotFlow { turner.page }.collect { cur -> if (cur != zoom.page) zoom.show(cur, fromBehind = cur < prev); prev = cur }
+    }
+
+    // reading aloud: the voice's sentence and word are shown on the page, and the pages follow it
+    val narrator = graph.narrator
+    val listening by narrator.state.collectAsStateWithLifecycle()
+    val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
+    val reflowedNow = s.canReflow && mu.reflowable
+    // (read from the same pages as these: a PDF's own, or its text reflowed)
+    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var askedNotify by rememberSaveable { mutableStateOf(false) }
+    fun readAloud(page: Int, char: Int) {
+        // the notification, with its buttons and the lock screen's, needs leave on Android 13 and later
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askedNotify = true
+            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (here != null) narrator.readFrom(page, char)
+        else narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(page, char))
+    }
+    ann.onReadAloud = ::readAloud
+    // laid out anew (another type size, or reflowed): the voice's copy of the book follows, and carries on where it was
+    LaunchedEffect(laid) {
+        val l = narrator.state.value?.takeIf { it.book == id } ?: return@LaunchedEffect
+        if (l.reflowed != reflowedNow) narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(turner.page, 0))
+        else if (mu.reflowable) narrator.relayout(id, laid.layout)
+    }
+    // pages turned by hand: the voice doesn't turn them back for a while
+    var turnedAt by remember { mutableLongStateOf(0L) }
+    var following by remember { mutableStateOf(false) }
+
+    // jumps (not page turns) are remembered, to go back to where the reader was, like a browser
+    val history = remember { History() }
+    var historyVersion by remember { mutableIntStateOf(0) }
+    var landed by remember { mutableStateOf<Int?>(null) }
+    var goTo by remember { mutableStateOf(false) }
+    // time spent reading, counted between page turns and kept day by day
+    val clock = remember { ReadingClock() }
+    val days by graph.library.readingDays(id).collectAsStateWithLifecycle(emptyList())
+    var stats by remember { mutableStateOf(false) }
+    fun flush() {
+        val (ms, pages) = clock.take()
+        if (ms > 0 || pages > 0) graph.scope.launch { graph.library.addReading(id, LocalDate.now().toEpochDay(), ms, pages) }
+    }
+    LifecycleStartEffect(clock) {
+        clock.resume(SystemClock.elapsedRealtime())
+        onStopOrDispose { clock.pause(SystemClock.elapsedRealtime()); flush() }
+    }
+
+    // pages turning, or the book scrolling, by themselves
+    var auto by remember { mutableStateOf(false) }
+    var autoPaused by remember { mutableStateOf(false) }
+    val autoProgress = remember { Animatable(0f) }
+
+    fun go(page: Int) {
+        val from = turner.page
+        if (page != from) {
+            history.jumped(from, page)
+            landed = page
+            historyVersion++
+        }
+        turner.jump(page)
+    }
+    fun back() {
+        val to = history.back(turner.page) ?: return
+        landed = null
+        historyVersion++
+        turner.jump(to)
+    }
+    fun forward() {
+        val to = history.forward(turner.page) ?: return
+        landed = to
+        historyVersion++
+        turner.jump(to)
+    }
+    ann.onLink = { link ->
+        val to = link.page
+        if (to != null) go(to)
+        else if (link.uri != null) runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { scope.launch { snackbar.showSnackbar("No app can open ${link.uri}") } }
+    }
+    fun turn(by: Int) {
+        val z = zoom
+        if (z != null && prefs.turn.paged && z.canStep(by)) { z.step(by); clock.read(SystemClock.elapsedRealtime(), page = false) }
+        else turner.go(by)
+    }
+
+    PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy && !goTo, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
+
+    // remember where we are, and carry the ribbon along while reading on from it
+    LaunchedEffect(turner) {
+        var prev = turner.page
+        var streak = 0
+        snapshotFlow { turner.page }.collect { cur ->
+            if (cur == prev) return@collect
+            // one sheet on: one page, or two side by side, read through
+            val on = turner.spreads.sheetOf(cur) - turner.spreads.sheetOf(prev) == 1 && cur > prev
+            streak = if (on) streak + 1 else 0
+            val r = ribbon
+            if (r != null && follows) {
+                val moved = Ribbon.follow(r, prev, cur)
+                if (moved != r) { ribbon = moved; storeRibbon(moved) }
+            }
+            val now = ribbon
+            offerMove = now != null && now != declinedAt && Ribbon.offerMove(now, cur, streak)
+            clock.read(SystemClock.elapsedRealtime(), if (on) cur - prev else 0)
+            flush()
+            prev = cur
+            if (!following) turnedAt = SystemClock.elapsedRealtime()
+            save(cur)
+        }
+    }
+
+    val current = turner.page
+    val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
+    val chapterEnd = laid.toc.firstOrNull { it.page > current }?.page
+    val pace = remember(days) { ReadingPace.perPage(days.sumOf { it.millis }, days.sumOf { it.pages }) }
+    val chapterLeft = if (chapterEnd != null || laid.toc.isNotEmpty()) (chapterEnd ?: laid.pages) - current - 1 else null
+    // just after a jump, a way straight back (the system's back button too), until reading carries on from there
+    val backTo = historyVersion.let { history.backTo } // read through the version, so a jump redraws this
+
+    // turning by itself: wait out the page (a page turned by hand starts the wait again), then turn or read on down it
+    LaunchedEffect(auto, autoPaused, prefs.autoSeconds, prefs.turn.paged, current) {
+        if (!auto || autoPaused || !prefs.turn.paged) return@LaunchedEffect
+        while (true) {
+            autoProgress.snapTo(0f)
+            autoProgress.animateTo(1f, tween(prefs.autoSeconds * 1000, easing = LinearEasing))
+            val stepping = zoom?.canStep(1) == true
+            if (!stepping && turner.atEnd) { auto = false; break }
+            turn(1)
+            if (!stepping) awaitCancellation() // the new page starts this over
+        }
+    }
+    // scrolling by itself, a little every frame; a finger on the page wins
+    LaunchedEffect(auto, autoPaused, prefs.autoSpeed, prefs.turn.paged) {
+        if (!auto || autoPaused || prefs.turn.paged) return@LaunchedEffect
+        val perSecond = prefs.autoSpeed * density.density
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val list = turner.list ?: continue
+            if (!list.canScrollForward) { auto = false; break }
+            if (!list.isScrollInProgress) list.dispatchRawDelta(perSecond * (now - last) / 1e9f)
+            last = now
+        }
+    }
+    // the voice going on to another page (or down a scrolled one): the pages go with it
+    LaunchedEffect(here?.utterance, here?.page, listen.follow) {
+        val l = here ?: return@LaunchedEffect
+        val p = l.page ?: return@LaunchedEffect
+        if (!listen.follow || !l.playing || ann.selected != null || chrome) return@LaunchedEffect
+        if (SystemClock.elapsedRealtime() - turnedAt < FOLLOW_AFTER_TURN_MS) return@LaunchedEffect
+        following = true
+        try {
+            val list = turner.list
+            if (list == null) {
+                if (p in turner.shown) return@LaunchedEffect
+                // the next page turns as by hand; further, it is shown at once
+                if (turner.spreads.sheetOf(p) == turner.spreads.sheetOf(turner.page) + 1) turner.go(1) else turner.jump(p)
+                delay(700)
+                return@LaunchedEffect
+            }
+            // scrolled: keep the sentence in view, a third of the way down
+            val r = l.sentence[p]
+            val top = r?.firstOrNull()?.let { spots.toWindow(p, it[0], it[1]) }
+            val bottom = r?.lastOrNull()?.let { spots.toWindow(p, it[2], it[3]) }
+            val areaTop = ann.overlay.toWindow(Offset.Zero)?.y
+            val height = ann.overlay.height
+            if (top == null || bottom == null || areaTop == null || height == null) { turner.jump(p); delay(300); return@LaunchedEffect }
+            if (top.y < areaTop + height * 0.04f || bottom.y > areaTop + height * 0.86f) list.animateScrollBy(top.y - (areaTop + height * 0.3f))
+        } finally {
+            following = false
+        }
+    }
+
+    val justJumped = landed != null && backTo != null && abs(current - landed!!) <= 2
+    BackHandler(justJumped && ann.selected == null && ann.found == null) { back() }
+    val marksHere = bookmarks.filter { markPages[it.id] == current }
+    val paper = if (!theme.textured) null else rememberArt("paper" to theme to frame) {
+        Art.paper(with(density) { (frame.width + frame.left * 2).dp.roundToPx() }, with(density) { (frame.height + frame.top + 40).dp.roundToPx() }, theme.paper)
+    }.value
+    val currentChrome by rememberUpdatedState(chrome)
+
+    val tapLayout by rememberUpdatedState(prefs.tapLayout)
+    val onTap: (Offset, IntSize) -> Unit = { o, sz ->
+        if (currentChrome) onChrome(false)
+        else if (ann.tap(o)) Unit
+        else if (auto) autoPaused = !autoPaused // a tap pauses turning by itself, another carries on
+        else when (tapLayout.action(o.x, o.y, sz.width.toFloat(), sz.height.toFloat())) {
+            TapAction.BACK -> turn(-1)
+            TapAction.FORWARD -> turn(1)
+            TapAction.MENU -> onChrome(true)
+        }
+    }
+    val drawPaper = Modifier.drawBehind {
+        val p = paper
+        if (p != null) drawImage(p, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        else drawRect(Color(theme.paper))
+    }
+    val marks: @Composable BoxScope.(Int) -> Unit = { index ->
+        if (markPages.values.any { it == index }) BookmarkOnPage(Modifier.align(Alignment.TopStart).padding(start = 22.dp))
+        if (ribbon == index) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
+    }
+
+    // a book read right to left turns mirrored: the whole surface is flipped, and each page flipped back
+    val rtl = s.rightToLeft
+    val mirror = if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier
+    Box(Modifier.fillMaxSize().then(ann.overlay.modifier)) {
+        if (prefs.turn.paged) PageTurner(
+            turner, prefs.turn, Color(theme.paper),
+            Modifier.fillMaxSize().then(mirror).then(ann.surface.modifier)
+                .turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone, zoom = zoom, mirrored = rtl, press = press),
+        ) { sheet ->
+            @Composable
+            fun BoxScope.onePage(index: Int, f: Frame, align: Float) {
+                val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index))
+                if (fixed) FixedPage(mu, index, f.left, f.top, f.width, f.height, theme, tone, trim, zoom, placed, spots, align)
+                else PageImage(mu, index, f, theme, tone, placed, spots)
+                marks(index)
+            }
+            if (!frame.twoUp) Box(Modifier.fillMaxSize().then(mirror).then(drawPaper)) { onePage(turner.spreads.firstPage(sheet), frame, 0f) }
+            else Box(Modifier.fillMaxSize().then(drawPaper)) {
+                val (left, right) = frame.halves()
+                val (first, second) = turner.spreads.sides(sheet)
+                TwoPages(first, second, rtl, Color(theme.ink), theme.dark) { index, onLeft ->
+                    // each page against the spine
+                    onePage(index, if (onLeft) left else right, if (onLeft) 1f else -1f)
+                }
+            }
+        }
+        else ScrollPages(
+            turner, mu, frame, theme, tone, trim,
+            Modifier.fillMaxSize().then(drawPaper).then(ann.surface.modifier).pointerInput(Unit) {
+                detectTapGestures(onLongPress = { press.start(it); press.end() }) { onTap(it, size) }
+            },
+            spots, onScroll = { if (!ann.selecting) ann.clear(); if (!following) turnedAt = SystemClock.elapsedRealtime() },
+            placed = { index -> marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index)) },
+            overlay = marks,
+        )
+
+        SelectionLayer(ann)
+
+        if (prefs.statusBar) StatusLine(
+            Color(theme.ink), chapter, current, laid.pages,
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = max(frame.left, 16f).dp, end = max(frame.left, 16f).dp, bottom = (frame.bottomInset + 8f).dp),
+            left = if (pace == null || chapterLeft == null) null else ReadingPace.words(ReadingPace.left(chapterLeft, pace)),
+        )
+
+        AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
+            ReaderTopBar(
+                s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = { onSettings(0) },
+                onSearch = { ann.searching = "" },
+                onStats = { stats = true },
+                autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
+                reflowText = if (s.canReflow) s.reflow else null,
+                onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(id, on) } },
+                onAuto = { auto = true; autoPaused = false; onChrome(false) },
+                onBookmark = {
+                    markDialog = marksHere.firstOrNull()?.let { MarkDialog.Edit(it, current) }
+                        ?: MarkDialog.New(current, chapter ?: "Page ${current + 1}")
+                },
+                onCover = {
+                    scope.launch {
+                        val page = turner.page
+                        val ok = runCatching { graph.library.usePageAsCover(id, page, mu.positionOf(page)) }.isSuccess
+                        snackbar.showSnackbar(if (ok) "This page is now the cover" else "Couldn't make a cover from this page")
+                    }
+                },
+            )
+        }
+
+        AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            ReaderBottomBar(
+                laid.pages, current, chapter, ribbon, markPages.values.toSet(), follows,
+                onSeek = { go(it) }, onMoveRibbon = { placeRibbon(it) }, onPlaceRibbon = { placeRibbon(current) },
+                onRemoveRibbon = { placeRibbon(null) },
+                onFollows = { f -> follows = f; scope.launch { graph.library.setRibbonFollows(id, f) } },
+                preview = { PagePreview(mu, it, theme, tone) },
+                thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
+                onGoTo = { goTo = true },
+                onReadAloud = { onChrome(false); readAloud(turner.page, 0) },
+                backTo = backTo, forwardTo = historyVersion.let { history.forwardTo }, onBack = { back() }, onForward = { forward() },
+            )
+        }
+
+        AnimatedVisibility(auto && !chrome, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            val scrolling = !prefs.turn.paged
+            fun speed(faster: Boolean) = scope.launch {
+                graph.settings.updateReader {
+                    if (scrolling) it.copy(autoSpeed = autoStep(it.autoSpeed, true, faster))
+                    else it.copy(autoSeconds = autoStep(it.autoSeconds, false, faster))
+                }
+            }
+            AutoBar(
+                scrolling, autoPaused, if (scrolling) prefs.autoSpeed else prefs.autoSeconds, progress = { autoProgress.value },
+                onPause = { autoPaused = !autoPaused }, onSlower = { speed(false) }, onFaster = { speed(true) }, onStop = { auto = false },
+            )
+        }
+
+        // reading aloud: its bar, while the controls are away
+        AnimatedVisibility(here != null && !chrome && !auto, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            val l = here ?: return@AnimatedVisibility
+            ListenBar(
+                l, listen.speed,
+                onToggle = { turnedAt = 0L; narrator.toggle() }, onSkip = { turnedAt = 0L; narrator.skip(it) },
+                onSpeed = { v -> scope.launch { graph.settings.updateListen { it.copy(speed = v) } } },
+                onSleep = { narrator.sleepAfter(it) }, onSleepChapter = { narrator.sleepAtChapterEnd() },
+                onVoice = { onSettings(2) }, onStop = { narrator.stop() },
+            )
+        }
+
+        AnimatedVisibility(justJumped && !chrome && here == null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            BackChip(backTo ?: 0, onBack = { back() })
+        }
+
+        // reading on somewhere ahead of the ribbon: offer to bring it along
+        val r = ribbon
+        AnimatedVisibility(offerMove && !chrome && r != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 40.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            MoveRibbonOffer(r ?: 0, onMove = { placeRibbon(turner.page) }, onDismiss = { offerMove = false; declinedAt = r })
+        }
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp))
+    }
+
+    if (sheet) ContentsSheet(
+        laid.toc, bookmarks, markPages, ribbon, current,
+        onGo = { sheet = false; onChrome(false); go(it) },
+        onEdit = { b -> markDialog = MarkDialog.Edit(b, markPages[b.id] ?: 0) },
+        onDismiss = { sheet = false },
+        notes = notes, notePages = notePages,
+        onOpenNote = { n -> ann.open = n },
+        onExport = { ann.export(context, notes, notePages, laid.toc) },
+    )
+    AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (stats) StatsSheet(days, LocalDate.now().toEpochDay(), chapterLeft, laid.pages - current - 1, onDismiss = { stats = false })
+    if (goTo) GoToDialog(laid.pages, current, onDismiss = { goTo = false }) { p -> goTo = false; onChrome(false); go(p) }
+
+    when (val d = markDialog) {
+        is MarkDialog.New -> BookmarkDialog(null, d.suggested, d.page, { markDialog = null }, {}) { name ->
+            markDialog = null
+            scope.launch {
+                graph.library.addBookmark(id, name, mu.positionOf(d.page).format(), Ribbon.progress(null, d.page, laid.pages))
+                snackbar.showSnackbar("Bookmarked “$name”")
+            }
+        }
+        is MarkDialog.Edit -> BookmarkDialog(d.bookmark, d.bookmark.name, d.page, { markDialog = null },
+            onDelete = { markDialog = null; scope.launch { graph.library.deleteBookmark(d.bookmark.id) } },
+        ) { name -> markDialog = null; scope.launch { graph.library.renameBookmark(d.bookmark.id, name) } }
+        null -> {}
+    }
+}
+
+/** One page's picture, drawn into the frame: reflowable type fills it from the top, fixed pages sit centred. */
+@Composable
+private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, tone: Boolean, marks: List<Placed>, spots: PageSpots) {
+    val density = LocalDensity.current
+    val wPx = with(density) { frame.width.dp.roundToPx() }
+    val hPx = with(density) { frame.height.dp.roundToPx() }
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
+        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
+    }
+    val bounds by produceState<PageBox?>(null, index) { value = runCatching { mu.bounds(index) }.getOrNull() }
+    val img = image
+    // from the page's points to the frame's pixels: reflowable type starts at the top left, a fixed page is centred
+    fun map(): PageMap? {
+        val b = bounds ?: return null
+        val i = img ?: return null
+        val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
+        val dw = i.width * fit
+        val dh = i.height * fit
+        return if (mu.reflowable) PageMap(0f, 0f, dw / b.width, b.x0, b.y0)
+        else PageMap((wPx - dw) / 2f, (hPx - dh) / 2f, dw / b.width, b.x0, b.y0)
+    }
+    Box(
+        Modifier.offset(frame.left.dp, frame.top.dp).size(frame.width.dp, frame.height.dp).then(spots.spot(index, ::map))
+            .drawWithContent {
+                // marks go under reflowable type, like a highlighter on paper, and over a picture of a page
+                val m = if (marks.isEmpty()) null else map()
+                if (m != null && mu.reflowable) drawMarks(marks, m, overPicture = false, dark = theme.dark)
+                drawContent()
+                if (m != null && !mu.reflowable) drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)
+            },
+    ) {
+        if (img != null) Image(
+            img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+            alignment = if (mu.reflowable) Alignment.TopStart else Alignment.Center,
+        )
+        else CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.3f))
+    }
+}
+
+/**
+ * The book as one long strip, scrolled with the finger. Reflowable pages join edge to edge so the text runs on;
+ * fixed pages fill the width with a small gap between them.
+ */
+@Composable
+private fun ScrollPages(
+    turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, trim: Boolean, modifier: Modifier,
+    spots: PageSpots, onScroll: () -> Unit, placed: @Composable (Int) -> List<Placed>,
+    overlay: @Composable BoxScope.(Int) -> Unit,
+) {
+    suspend fun box(index: Int) = if (trim) mu.trimmedBox(index) else mu.bounds(index)
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = turner.page)
+    DisposableEffect(list) {
+        turner.list = list
+        onDispose { if (turner.list === list) turner.list = null }
+    }
+    LaunchedEffect(list) {
+        // the page counts as current once more than half of it is on screen
+        snapshotFlow {
+            val first = list.layoutInfo.visibleItemsInfo.firstOrNull()
+            if (first == null) list.firstVisibleItemIndex
+            else list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > first.size / 2) 1 else 0
+        }.collect { turner.page = it.coerceIn(0, (turner.pages - 1).coerceAtLeast(0)) }
+    }
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) onScroll() } }
+    val firstAspect by produceState(1.414f, mu, trim) {
+        if (!mu.reflowable) value = runCatching { box(0).let { it.height / it.width } }.getOrDefault(1.414f)
+    }
+    LazyColumn(
+        modifier, state = list,
+        contentPadding = PaddingValues(top = frame.top.dp, bottom = (frame.bottomInset + 28f).dp),
+        verticalArrangement = Arrangement.spacedBy(if (mu.reflowable) 0.dp else 8.dp),
+    ) {
+        items(turner.pages, key = { it }) { index ->
+            val pageBox by produceState<PageBox?>(null, index, trim) {
+                if (!mu.reflowable) value = runCatching { box(index) }.getOrNull()
+            }
+            val aspect = pageBox?.let { it.height / it.width } ?: firstAspect
+            val height = if (mu.reflowable) frame.height else frame.width * aspect
+            Box(Modifier.padding(start = frame.left.dp).size(frame.width.dp, height.dp)) {
+                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox, placed(index), spots)
+                overlay(index)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollPage(
+    mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean, box: PageBox?,
+    marks: List<Placed>, spots: PageSpots,
+) {
+    val density = LocalDensity.current
+    val wPx = with(density) { width.dp.roundToPx() }
+    val hPx = with(density) { height.dp.roundToPx() }
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box) {
+        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, box) }.getOrNull()
+    }
+    val bounds by produceState(box, index, box) { if (box == null) value = runCatching { mu.bounds(index) }.getOrNull() }
+    val img = image
+    fun map(): PageMap? {
+        val b = bounds ?: return null
+        val i = img ?: return null
+        val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
+        return PageMap(0f, 0f, i.width * fit / b.width, b.x0, b.y0)
+    }
+    Box(
+        Modifier.fillMaxSize().then(spots.spot(index, ::map)).drawWithContent {
+            val m = if (marks.isEmpty()) null else map()
+            if (m != null && mu.reflowable) drawMarks(marks, m, overPicture = false, dark = theme.dark)
+            drawContent()
+            if (m != null && !mu.reflowable) drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)
+        },
+    ) {
+        if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
+    }
+}
+
+/** The name a picked file goes by, if the app it comes from says. */
+internal fun displayName(context: android.content.Context, uri: android.net.Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull()
+
+/**
+ * Two pages side by side, each in its own half with the fold between them. The [first] page is on the left, or on the
+ * right in a book read right to left, whose surface is drawn flipped (each page is flipped back here). [page] draws a
+ * page in its half, told whether that half is on the left of the screen.
+ */
+@Composable
+internal fun TwoPages(first: Int?, second: Int?, rtl: Boolean, ink: Color, dark: Boolean, page: @Composable BoxScope.(index: Int, onLeft: Boolean) -> Unit) {
+    val mirror = if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight().then(mirror)) { if (first != null) page(first, !rtl) }
+            Box(Modifier.weight(1f).fillMaxHeight().then(mirror)) { if (second != null) page(second, rtl) }
+        }
+        Spine(ink, dark, Modifier.align(Alignment.Center))
+    }
+}
+
+/** The fold between two pages side by side: a soft shadow down the middle. */
+@Composable
+private fun Spine(ink: Color, dark: Boolean, modifier: Modifier) {
+    val shade = (if (dark) Color.Black else ink).copy(alpha = if (dark) 0.35f else 0.10f)
+    Box(modifier.fillMaxHeight().width(36.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, shade, Color.Transparent))))
+}
+
+/** Shown while a PDF's text is being reflowed, which takes a while the first time. */
+@Composable
+internal fun ReflowingCard(progress: Float, modifier: Modifier = Modifier) {
+    Surface(modifier.padding(32.dp).widthIn(max = 360.dp), shape = RoundedCornerShape(16.dp), color = Chrome, contentColor = ChromeInk) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Reflowing the text", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Laying the PDF out like an ebook, without its running heads and page numbers. This is done once.",
+                Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodySmall, color = ChromeInk.copy(alpha = 0.75f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LinearProgressIndicator({ progress }, Modifier.weight(1f), color = ChromeInk, trackColor = ChromeInk.copy(alpha = 0.2f))
+                Text("  ${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}

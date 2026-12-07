@@ -1,8 +1,12 @@
-# Bookworm
+# Booklark
 
 An Android book reader: a visual library with folders and subfolders, a reader in the spirit of Moon+ Reader, and (as the phases land) smart text-to-speech, scan to PDF with OCR, live and visual translation, faithful upscaling, and in-app book sources.
 
-**Get the app:** every push to `main` builds `bookworm.apk` and attaches it to the **Latest build** pre-release on the Releases page. Each build is signed with the same key, so it installs over the previous one.
+Published by **Brainiac**. App id `com.brainiac.booklark`.
+
+**Get the app:** every push to `main` builds `booklark.apk` and attaches it to the **Latest build** pre-release on the Releases page. Each build is signed with the same key, so it installs over the previous one.
+
+**Renamed from Bookworm.** The app used to be called Bookworm, with the id `com.worldshaper.bookworm`. A new id means Booklark installs as a separate app beside it instead of updating it. To move your library: in Bookworm, ⋮ menu > **Back up everything** > **Everything, with the books**; in Booklark, ⋮ menu > **Bring back a backup** and pick that file. Your folders, books, places, notes, bookmarks, reading time and settings come across. Then you can uninstall Bookworm. Booklark also opens Bookworm's `.bwmod` mod files.
 
 ## What works now (phase 1)
 
@@ -27,9 +31,9 @@ An Android book reader: a visual library with folders and subfolders, a reader i
   - Jumping elsewhere leaves it in place. If you read a few pages ahead of it, the app offers to move it there.
   - Library progress comes from the ribbon.
 
-**Importing:** the + button, "Open with" and "Share to Bookworm".
+**Importing:** the + button, "Open with" and "Share to Booklark".
 
-**Mods:** the library's ⋮ menu > Mods. A mod is a `.bwmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
+**Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
 1. Reader parity with Moon+: page curl, themes and fonts, annotations, search, dictionary, PDF reflow and statistics.
@@ -76,7 +80,7 @@ Without secrets, CI signs with a cached debug key. To use your own key, add thes
 - `BOOKWORM_KEY_PASSWORD`.
 
 ## Licence
-Bookworm is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+Booklark is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 
 It is built with MuPDF (AGPL-3.0) and other free libraries; [THIRD_PARTY.md](THIRD_PARTY.md) lists them. The app's About screen (library ⋮ menu) shows every library with its licence and links to the source code of the exact version installed.
 

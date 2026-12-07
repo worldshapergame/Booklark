@@ -101,7 +101,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           # artifacts can't always be fetched, so failures are also printed to the log
-          script: gradle --no-daemon :app:connectedDebugAndroidTest || { find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; ; adb logcat -d -b crash ; adb logcat -d | grep -E " [EF] |AndroidRuntime|DEBUG|System.out|bookworm" | tail -n 300 ; exit 1; }
+          script: gradle --no-daemon :app:connectedDebugAndroidTest || { find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; ; adb logcat -d -b crash ; adb logcat -d | grep -E " [EF] |AndroidRuntime|DEBUG|System.out|booklark" | tail -n 300 ; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -146,12 +146,12 @@ jobs:
           BOOKWORM_KEY_ALIAS: ${{ secrets.BOOKWORM_KEY_ALIAS }}
           BOOKWORM_KEY_PASSWORD: ${{ secrets.BOOKWORM_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:assembleRelease -PbookwormVersionCode=${{ github.run_number }} -PbookwormVersionName=0.1.${{ github.run_number }}
-          cp app/build/outputs/apk/release/app-release.apk bookworm.apk
+          gradle --no-daemon :app:assembleRelease -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk booklark.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: bookworm-apk
-          path: bookworm.apk
+          name: booklark-apk
+          path: booklark.apk
 
   publish:
     name: Publish
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: bookworm-apk
+          name: booklark-apk
           path: dist
       # every push to main refreshes the "Latest build" pre-release; a v* tag makes a proper release
       - name: Move the latest tag
@@ -178,10 +178,10 @@ jobs:
           name: Latest build
           prerelease: true
           make_latest: false
-          body: Built automatically from the newest commit on main (${{ github.sha }}). Install bookworm.apk on your phone.
-          files: dist/bookworm.apk
+          body: Built automatically from the newest commit on main (${{ github.sha }}). Install booklark.apk on your phone.
+          files: dist/booklark.apk
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/bookworm.apk
+          files: dist/booklark.apk

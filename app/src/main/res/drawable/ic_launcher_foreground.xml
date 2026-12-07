@@ -1,28 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A bookworm in round spectacles peeking out of an open book. 108dp canvas, art inside the 66dp safe zone. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A lark singing on an open book. 108dp canvas; the art is scaled into the 66dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- binding under the pages -->
-    <path android:fillColor="#FF7A2E2E" android:pathData="M22,47 Q38,42 54,47 Q70,42 86,47 L86,81 Q70,76 54,81 Q38,76 22,81 Z" />
-    <!-- left and right pages -->
-    <path android:fillColor="#FFFBF6EE" android:pathData="M25,45 Q39,40 53,45 L53,77 Q39,72 25,77 Z" />
-    <path android:fillColor="#FFF1E6D2" android:pathData="M55,45 Q69,40 83,45 L83,77 Q69,72 55,77 Z" />
-    <!-- lines of text -->
-    <path android:strokeColor="#FFB9A88E" android:strokeWidth="1.6" android:strokeLineCap="round"
-        android:pathData="M30,52 Q39,49.5 48,52 M30,58 Q39,55.5 48,58 M30,64 Q39,61.5 48,64 M30,70 Q37,68 43,69.5 M60,58 Q69,55.5 78,58 M60,64 Q69,61.5 78,64 M60,70 Q67,68 73,69.5" />
-    <!-- the worm's body arching out of the gutter -->
-    <path android:strokeColor="#FF8FD3AE" android:strokeWidth="9" android:strokeLineCap="round"
-        android:pathData="M54,52 Q55,38 63,33" />
-    <path android:strokeColor="#FF6FB892" android:strokeWidth="1.4" android:strokeLineCap="round"
-        android:pathData="M50.5,47 L58,46.5 M51.5,41.5 L58.5,42 M54.5,37 L60.5,39" />
-    <!-- head -->
-    <path android:fillColor="#FF8FD3AE" android:pathData="M68,30 m-10,0 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0" />
-    <!-- spectacles -->
-    <path android:strokeColor="#FF2A2119" android:strokeWidth="1.6" android:fillColor="#66FFFFFF"
-        android:pathData="M63.5,29 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M73,29 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
-    <path android:strokeColor="#FF2A2119" android:strokeWidth="1.4" android:pathData="M67.5,28.6 L69,28.6" />
-    <!-- eyes -->
-    <path android:fillColor="#FF2A2119" android:pathData="M64.2,29.6 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 M73.7,29.6 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
-    <!-- smile -->
-    <path android:strokeColor="#FF2A2119" android:strokeWidth="1.2" android:strokeLineCap="round" android:pathData="M66,35 Q68.5,37 71,35" />
+    <group android:pivotX="54" android:pivotY="53" android:scaleX="0.72" android:scaleY="0.72" android:translateY="1">
+        <!-- binding under the pages -->
+        <path android:fillColor="#FF7A2E2E" android:pathData="M23,64 Q38.5,59 54,64 Q69.5,59 85,64 L85,84 Q69.5,79 54,84 Q38.5,79 23,84 Z" />
+        <!-- left and right pages -->
+        <path android:fillColor="#FFFBF6EE" android:pathData="M26,62 Q40,57 53,62 L53,81 Q40,76 26,81 Z" />
+        <path android:fillColor="#FFEFE3CC" android:pathData="M55,62 Q68,57 82,62 L82,81 Q68,76 55,81 Z" />
+        <!-- lines of text -->
+        <path android:strokeColor="#FFC2B193" android:strokeWidth="1.5" android:strokeLineCap="round"
+            android:pathData="M31,68 Q39.5,65.5 48,68 M31,73 Q39.5,70.5 48,73 M60,68 Q68.5,65.5 77,68 M60,73 Q68.5,70.5 77,73" />
+        <!-- legs -->
+        <path android:strokeColor="#FF5A3A1E" android:strokeWidth="1.6" android:strokeLineCap="round"
+            android:pathData="M46,55 L45,61.5 M51,55 L51.5,61" />
+        <!-- tail -->
+        <path android:fillColor="#FFB7772C" android:pathData="M37,52 L25,56 L27,59.5 L39,56 Z" />
+        <!-- body -->
+        <path android:pathData="M36,52 C36,43 46,38 56,39 C62,40 64,45 62,50 C59,56 50,58 43,57 C39,56.5 36,55 36,52 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="38.9" android:endX="0" android:endY="57.2"
+                    android:startColor="#FFF0B85A" android:endColor="#FFD4913A" />
+            </aapt:attr>
+        </path>
+        <!-- breast -->
+        <path android:fillColor="#FFF8E2B4" android:pathData="M53,41 C60,41 63,46 60.5,51 C58,55 52,56.5 48,56 C54,52 55,46 53,41 Z" />
+        <path android:strokeColor="#FFC98A3A" android:strokeWidth="1" android:strokeLineCap="round"
+            android:pathData="M55.5,45 l1.2,1.6 M57.5,48.5 l1.2,1.4 M54,50.5 l1.1,1.3" />
+        <!-- wing -->
+        <path android:fillColor="#FFA8692A" android:pathData="M38,50 C42,44 50,43 54,46 C51,51 44,54 38,53 Z" />
+        <path android:strokeColor="#FF8A5320" android:strokeWidth="0.9"
+            android:pathData="M41,50.5 C44,48 48,47.5 51,47.8 M42,52.6 C45,51 48,50.5 50.5,50.5" />
+        <!-- head and crest -->
+        <path android:pathData="M53.4,36.5 a6.6,6.6 0 1,0 13.2,0 a6.6,6.6 0 1,0 -13.2,0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="29.9" android:endX="0" android:endY="43.1"
+                    android:startColor="#FFF0B85A" android:endColor="#FFD4913A" />
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFB7772C" android:pathData="M54.5,33 L55.5,26.5 L59,31 Z" />
+        <!-- open beak, singing upward -->
+        <path android:fillColor="#FF5A3A1E" android:pathData="M65.6,33.4 L72.8,29.2 L66.6,35.2 Z M66.4,36 L72.6,35.4 L66,37.8 Z" />
+        <!-- eye -->
+        <path android:fillColor="#FF2A2119" android:pathData="M60.3,35.4 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0 Z" />
+        <!-- song -->
+        <path android:strokeColor="#FFFBF6EE" android:strokeWidth="2.2" android:strokeLineCap="round"
+            android:pathData="M76.5,27.5 Q79,32 76.8,36.6 M80.8,24.6 Q84.6,32 81.2,39.4" />
+        <path android:strokeColor="#FFFBF6EE" android:strokeAlpha="0.75" android:strokeWidth="2.2" android:strokeLineCap="round"
+            android:pathData="M85.2,21.8 Q90.2,32 85.6,42.2" />
+    </group>
 </vector>
