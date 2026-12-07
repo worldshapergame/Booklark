@@ -53,6 +53,18 @@ class ModelDownloaderTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun aFileKeptElsewhereIsFetchedFromThere() = runBlocking {
+        server.enqueue(MockResponse.Builder().body(body(small)).build())
+        server.enqueue(MockResponse.Builder().body(body(big)).build())
+        val p = pack().let { it.copy(files = listOf(it.files[0], it.files[1].copy(path = "model.onnx", from = server.url("/other/rev/inference.onnx").toString()))) }
+        val dir = tmp.newFolder("m")
+        downloader.fetch(p, dir)
+        assertTrue(downloader.installed(p, dir))
+        assertTrue(big.contentEquals(dir.resolve("model.onnx").readBytes()))
+        assertEquals("/m/onnx/a.json", server.takeRequest().target)
+        assertEquals("/other/rev/inference.onnx", server.takeRequest().target)
+    }
+
     @Test fun aStoppedDownloadGoesOnFromWhereItWas() = runBlocking {
         val dir = tmp.newFolder("m")
         dir.resolve("onnx").mkdirs()

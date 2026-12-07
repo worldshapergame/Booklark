@@ -11,8 +11,11 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
-/** A file of a model: where it goes in the model's folder, how big it is and what its SHA-256 is. */
-data class ModelFile(val path: String, val size: Long, val sha256: String)
+/**
+ * A file of a model: where it goes in the model's folder, how big it is and what its SHA-256 is. [from] is where it
+ * comes from when that isn't the pack's base followed by [path] (a model made of files kept in several places).
+ */
+data class ModelFile(val path: String, val size: Long, val sha256: String, val from: String? = null)
 
 /**
  * A model downloaded on first use: its files are fetched from [base] (a fixed revision, so they never change under
@@ -103,7 +106,7 @@ class ModelDownloader(private val client: OkHttpClient) {
             while (true) {
                 coroutineContext.ensureActive()
                 val part = File(dir, f.path + PART)
-                download(pack.base + f.path, part, f.size) { got -> progress(before + got, pack.size) }
+                download(f.from ?: (pack.base + f.path), part, f.size) { got -> progress(before + got, pack.size) }
                 if (sha256(part) == f.sha256) {
                     target.delete()
                     if (!part.renameTo(target)) throw ModelDownloadException("Couldn't save ${f.path}", lasting = true)

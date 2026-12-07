@@ -60,8 +60,18 @@ jobs:
           key: piper-b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25-it_IT-paola-medium
       - name: Piper voice
         run: gradle --no-daemon -q :voices:fetchPiper -Pinto="$HOME/.cache/booklark/piper" -Pvoice=it_IT-paola-medium
-      - name: ffprobe, to check the audiobooks the tests write
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      # the text recognition models (38 MB, and the Russian and Greek recognisers, 16 MB) for the tests that really
+      # read, the same way
+      - name: Text recognition model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/ocr
+          key: ocr-${{ hashFiles('vision/src/main/kotlin/com/brainiac/booklark/vision/OcrPacks.kt') }}
+      - name: Text recognition models
+        run: gradle --no-daemon -q :vision:fetchOcr -Pinto="$HOME/.cache/booklark/ocr" -Ppacks=ocr-eslav,ocr-el
+      # ffprobe checks the audiobooks the tests write; the text recognition tests draw their pages in these fonts
+      - name: ffprobe and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg fonts-dejavu-core fonts-liberation
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
@@ -69,7 +79,8 @@ jobs:
         run: |
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
           export BOOKLARK_PIPER="$HOME/.cache/booklark/piper"
-          gradle --no-daemon :core:test :mods:test :voices:test :app:testDebugUnitTest -Proborazzi.test.record=true
+          export BOOKLARK_OCR="$HOME/.cache/booklark/ocr"
+          gradle --no-daemon :core:test :mods:test :voices:test :vision:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,6 +99,7 @@ jobs:
             core/build/reports/tests/
             mods/build/reports/tests/
             voices/build/reports/tests/
+            vision/build/reports/tests/
             app/build/reports/tests/
 
   device:
