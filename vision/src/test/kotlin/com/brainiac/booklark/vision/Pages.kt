@@ -104,6 +104,144 @@ internal object Pages {
         return Raster(out.width, out.height, out.getRGB(0, 0, out.width, out.height, null, 0, out.width))
     }
 
+    /**
+     * [page] photographed lying on a table: its corners at [corners] in a [w]×[h] photo, the light falling off by
+     * [dim] towards the left, with a little grain. The table is [table] at each pixel.
+     */
+    fun photo(page: Raster, corners: Quad, w: Int, h: Int, dim: Float = 0.3f, seed: Long = 1, table: (Int, Int) -> Int = ::wood): Raster {
+        val toPage = Homography.between(
+            corners.corners,
+            listOf(Point(0f, 0f), Point(page.width.toFloat(), 0f), Point(page.width.toFloat(), page.height.toFloat()), Point(0f, page.height.toFloat())),
+        )
+        val random = java.util.Random(seed)
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            var r = 0f; var g = 0f; var b = 0f
+            for (sy in 0 until 2) for (sx in 0 until 2) {
+                val p = toPage.map(x + (sx + 0.5f) / 2, y + (sy + 0.5f) / 2)
+                val c = if (p.x >= 0 && p.y >= 0 && p.x < page.width && p.y < page.height) page.sample(p.x - 0.5f, p.y - 0.5f) else table(x, y)
+                r += c shr 16 and 0xFF; g += c shr 8 and 0xFF; b += c and 0xFF
+            }
+            val light = (1 - dim * (1 - x.toFloat() / w)) / 4
+            val grain = random.nextGaussian().toFloat() * 3f
+            out[y * w + x] = Raster.argb(r * light + grain, g * light + grain, b * light + grain)
+        }
+        return Raster(w, h, out)
+    }
+
+    /**
+     * [page] photographed as a book's page lies open: curving up towards the spine on its left, which stands [lift]
+     * of the page's width off the table, seen tilted away by [tilt] degrees by a camera with a [focal] length (in the
+     * photo's pixels) from as far as fills most of a [w]×[h] photo. The page keeps its size along the curve, and the
+     * curve is shaded as it turns from the light.
+     */
+    fun bent(page: Raster, w: Int, h: Int, focal: Double, lift: Double, tilt: Double = 15.0, seed: Long = 1, table: (Int, Int) -> Int = ::wood): Raster {
+        val pw = page.width.toDouble()
+        val ph = page.height.toDouble()
+        // the curve across the page, (x, height) at each step, scaled so that it is as long as the page is wide
+        val steps = 2000
+        val xs = DoubleArray(steps + 1) { it * pw / steps }
+        val zs = DoubleArray(steps + 1) { val t = 1 - xs[it] / pw; lift * pw * t * t * t }
+        val along = DoubleArray(steps + 1)
+        for (i in 1..steps) along[i] = along[i - 1] + kotlin.math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1])
+        val k = pw / along[steps]
+        fun curve(s: Double): Triple<Double, Double, Double> {
+            // x, height and how steep, at s along the page
+            val target = s / k
+            var i = java.util.Arrays.binarySearch(along, target).let { if (it < 0) -it - 2 else it }.coerceIn(0, steps - 1)
+            val f = ((target - along[i]) / (along[i + 1] - along[i])).coerceIn(0.0, 1.0)
+            val slope = (zs[i + 1] - zs[i]) / (xs[i + 1] - xs[i])
+            return Triple((xs[i] + f * (xs[i + 1] - xs[i])) * k, (zs[i] + f * (zs[i + 1] - zs[i])) * k, slope)
+        }
+        val t = Math.toRadians(tilt)
+        val d = 1.9 * focal * maxOf(pw, ph) / h
+        val cx = pw * k / 2
+        val s2 = 2
+        val bw = w * s2
+        val bh = h * s2
+        fun project(x: Double, y: Double, z: Double): Point {
+            val y2 = (y - ph / 2) * kotlin.math.cos(t) + z * kotlin.math.sin(t)
+            val z2 = (y - ph / 2) * kotlin.math.sin(t) - z * kotlin.math.cos(t) + d
+            return Point(((focal * (x - cx) / z2 + w / 2.0) * s2).toFloat(), ((focal * y2 / z2 + h / 2.0) * s2).toFloat())
+        }
+        val buffer = IntArray(bw * bh) { table(it % bw / s2, it / bw / s2) }
+        val cols = 96
+        val rows = 64
+        val shade = DoubleArray(cols)
+        val grid = Array(cols + 1) { i -> curve(i * pw / cols) }
+        for (i in 0 until cols) {
+            val slope = grid[i].third
+            shade[i] = 1 - 0.35 * (1 - 1 / kotlin.math.sqrt(1 + slope * slope))
+        }
+        // the far end of the page first, so that what is nearer is drawn over it
+        for (j in 0 until rows) for (i in 0 until cols) {
+            val y0 = j * ph / rows
+            val y1 = (j + 1) * ph / rows
+            val (xa, za, _) = grid[i]
+            val (xb, zb, _) = grid[i + 1]
+            val q = Quad(project(xa, y0, za), project(xb, y0, zb), project(xb, y1, zb), project(xa, y1, za))
+            val toPage = Homography.between(
+                q.corners,
+                listOf(Point((i * pw / cols).toFloat(), y0.toFloat()), Point(((i + 1) * pw / cols).toFloat(), y0.toFloat()),
+                    Point(((i + 1) * pw / cols).toFloat(), y1.toFloat()), Point((i * pw / cols).toFloat(), y1.toFloat())),
+            )
+            val b = q.bounds()
+            for (py in maxOf(0, b.top.toInt()) until minOf(bh, kotlin.math.ceil(b.bottom).toInt() + 1)) {
+                for (px in maxOf(0, b.left.toInt()) until minOf(bw, kotlin.math.ceil(b.right).toInt() + 1)) {
+                    if (!q.contains(px + 0.5f, py + 0.5f)) continue
+                    val p = toPage.map(px + 0.5f, py + 0.5f)
+                    val c = page.sample(p.x - 0.5f, p.y - 0.5f)
+                    val sh = shade[i].toFloat()
+                    buffer[py * bw + px] = Raster.argb((c shr 16 and 0xFF) * sh, (c shr 8 and 0xFF) * sh, (c and 0xFF) * sh)
+                }
+            }
+        }
+        val random = java.util.Random(seed)
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            var r = 0f; var g = 0f; var bl = 0f
+            for (sy in 0 until s2) for (sx in 0 until s2) {
+                val c = buffer[(y * s2 + sy) * bw + x * s2 + sx]
+                r += c shr 16 and 0xFF; g += c shr 8 and 0xFF; bl += c and 0xFF
+            }
+            val light = (1 - 0.2f * (1 - x.toFloat() / w)) / (s2 * s2)
+            val grain = random.nextGaussian().toFloat() * 3f
+            out[y * w + x] = Raster.argb(r * light + grain, g * light + grain, bl * light + grain)
+        }
+        return Raster(w, h, out)
+    }
+
+    /** A brown wooden table top, its grain running across. */
+    fun wood(x: Int, y: Int): Int {
+        val grain = 16 * kotlin.math.sin(y * 0.09 + 3 * kotlin.math.sin(x * 0.004)) + 7 * kotlin.math.sin(y * 0.31 + x * 0.002)
+        return Raster.argb((118 + grain).toFloat(), (82 + grain * 0.8).toFloat(), (52 + grain * 0.6).toFloat())
+    }
+
+    /** A light grey desk, not much darker than paper. */
+    fun desk(x: Int, y: Int): Int {
+        val v = (178 + 6 * kotlin.math.sin(x * 0.013) * kotlin.math.cos(y * 0.011)).toFloat()
+        return Raster.argb(v, v, v + 4)
+    }
+
+    /** [picture] with an ellipse of [argb] centred at ([cx], [cy]) painted over it: a thumb holding a page down. */
+    fun blot(picture: Raster, cx: Float, cy: Float, rx: Float, ry: Float, argb: Int): Raster {
+        val out = Raster(picture.width, picture.height, picture.pixels.copyOf())
+        for (y in 0 until out.height) for (x in 0 until out.width) {
+            val dx = (x + 0.5f - cx) / rx
+            val dy = (y + 0.5f - cy) / ry
+            if (dx * dx + dy * dy <= 1f) out[x, y] = argb
+        }
+        return out
+    }
+
+    /** [picture] written to [file] as a PNG, for a person to look at. */
+    fun save(picture: Raster, file: File) {
+        val image = BufferedImage(picture.width, picture.height, BufferedImage.TYPE_INT_RGB)
+        image.setRGB(0, 0, picture.width, picture.height, picture.pixels, 0, picture.width)
+        file.parentFile?.mkdirs()
+        ImageIO.write(image, "png", file)
+    }
+
     /** [page] as found on [picture], drawn into [file] for a person to look at: lines in red, words in blue. */
     fun save(picture: Raster, page: OcrPage, file: File) {
         val image = BufferedImage(picture.width, picture.height, BufferedImage.TYPE_INT_RGB)
