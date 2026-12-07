@@ -5,9 +5,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,8 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
@@ -240,7 +244,7 @@ private fun Pages(
     val mu = s.mu
     val id = s.book.id
     val theme = prefs.theme
-    val pager = rememberPagerState(initialPage = laid.start) { laid.pages }
+    val turner = rememberTurner(laid.start, laid.pages)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf(false) }
@@ -269,18 +273,18 @@ private fun Pages(
     fun placeRibbon(page: Int?) {
         ribbon = page
         offerMove = false
-        scope.launch { storeRibbon(page); save(pager.currentPage) }
+        scope.launch { storeRibbon(page); save(turner.page) }
     }
-    fun go(page: Int) = scope.launch { pager.scrollToPage(page.coerceIn(0, laid.pages - 1)) }
-    fun turn(by: Int) = scope.launch { pager.animateScrollToPage((pager.currentPage + by).coerceIn(0, laid.pages - 1)) }
+    fun go(page: Int) = turner.jump(page)
+    fun turn(by: Int) = turner.go(by)
 
     PageKeys(enabled = !chrome && !sheet && markDialog == null, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
     // remember where we are, and carry the ribbon along while reading on from it
-    LaunchedEffect(pager) {
-        var prev = pager.settledPage
+    LaunchedEffect(turner) {
+        var prev = turner.page
         var streak = 0
-        snapshotFlow { pager.settledPage }.collect { cur ->
+        snapshotFlow { turner.page }.collect { cur ->
             if (cur == prev) return@collect
             streak = if (cur == prev + 1) streak + 1 else 0
             val r = ribbon
@@ -295,7 +299,7 @@ private fun Pages(
         }
     }
 
-    val current = pager.currentPage
+    val current = turner.page
     val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
     val marksHere = bookmarks.filter { markPages[it.id] == current }
     val density = LocalDensity.current
@@ -304,40 +308,40 @@ private fun Pages(
     }.value
     val currentChrome by rememberUpdatedState(chrome)
 
+    val tapLayout by rememberUpdatedState(prefs.tapLayout)
+    val onTap: (Offset, IntSize) -> Unit = { o, sz ->
+        if (currentChrome) onChrome(false)
+        else when (tapLayout.action(o.x, o.y, sz.width.toFloat(), sz.height.toFloat())) {
+            TapAction.BACK -> turn(-1)
+            TapAction.FORWARD -> turn(1)
+            TapAction.MENU -> onChrome(true)
+        }
+    }
+    val drawPaper = Modifier.drawBehind {
+        val p = paper
+        if (p != null) drawImage(p, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        else drawRect(Color(theme.paper))
+    }
+    val marks: @Composable BoxScope.(Int) -> Unit = { index ->
+        if (markPages.values.any { it == index }) BookmarkOnPage(Modifier.align(Alignment.TopStart).padding(start = 22.dp))
+        if (ribbon == index) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
+    }
+
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { index ->
-            Box(
-                Modifier.fillMaxSize()
-                    .drawBehind {
-                        val p = paper
-                        if (p != null) drawImage(p, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
-                        else drawRect(Color(theme.paper))
-                    }
-                    .pointerInput(prefs.tapLayout) {
-                        detectTapGestures { o ->
-                            if (currentChrome) { onChrome(false); return@detectTapGestures }
-                            when (prefs.tapLayout.action(o.x, o.y, size.width.toFloat(), size.height.toFloat())) {
-                                TapAction.BACK -> turn(-1)
-                                TapAction.FORWARD -> turn(1)
-                                TapAction.MENU -> onChrome(true)
-                            }
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        // slide along the left edge to change the brightness
-                        var active = false
-                        detectVerticalDragGestures(
-                            onDragStart = { o -> active = o.x < size.width * 0.12f },
-                            onDragEnd = { if (active) onBrightnessDone(); active = false },
-                            onDragCancel = { if (active) onBrightnessDone(); active = false },
-                        ) { change, dy -> if (active) { change.consume(); onBrightness(-dy / size.height * 1.4f) } }
-                    },
-            ) {
+        if (prefs.turn.paged) PageTurner(
+            turner, prefs.turn, Color(theme.paper),
+            Modifier.fillMaxSize().turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone),
+        ) { index ->
+            Box(Modifier.fillMaxSize().then(drawPaper)) {
                 PageImage(mu, index, frame, theme, tone)
-                if (markPages.values.any { it == index }) BookmarkOnPage(Modifier.align(Alignment.TopStart).padding(start = 22.dp))
-                if (ribbon == index) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
+                marks(index)
             }
         }
+        else ScrollPages(
+            turner, mu, frame, theme, tone,
+            Modifier.fillMaxSize().then(drawPaper).pointerInput(Unit) { detectTapGestures { onTap(it, size) } },
+            marks,
+        )
 
         if (prefs.statusBar) StatusLine(
             Color(theme.ink), chapter, current, laid.pages,
@@ -354,7 +358,7 @@ private fun Pages(
                 },
                 onCover = {
                     scope.launch {
-                        val page = pager.currentPage
+                        val page = turner.page
                         val ok = runCatching { graph.library.usePageAsCover(id, page, mu.positionOf(page).mark) }.isSuccess
                         snackbar.showSnackbar(if (ok) "This page is now the cover" else "Couldn't make a cover from this page")
                     }
@@ -376,7 +380,7 @@ private fun Pages(
         val r = ribbon
         AnimatedVisibility(offerMove && !chrome && r != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
-            MoveRibbonOffer(r ?: 0, onMove = { placeRibbon(pager.currentPage) }, onDismiss = { offerMove = false; declinedAt = r })
+            MoveRibbonOffer(r ?: 0, onMove = { placeRibbon(turner.page) }, onDismiss = { offerMove = false; declinedAt = r })
         }
 
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp))
@@ -421,4 +425,59 @@ private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, 
         )
         else CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.3f))
     }
+}
+
+/**
+ * The book as one long strip, scrolled with the finger. Reflowable pages join edge to edge so the text runs on;
+ * fixed pages fill the width with a small gap between them.
+ */
+@Composable
+private fun ScrollPages(
+    turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, modifier: Modifier,
+    overlay: @Composable BoxScope.(Int) -> Unit,
+) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = turner.page)
+    DisposableEffect(list) {
+        turner.list = list
+        onDispose { if (turner.list === list) turner.list = null }
+    }
+    LaunchedEffect(list) {
+        // the page counts as current once more than half of it is on screen
+        snapshotFlow {
+            val first = list.layoutInfo.visibleItemsInfo.firstOrNull()
+            if (first == null) list.firstVisibleItemIndex
+            else list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > first.size / 2) 1 else 0
+        }.collect { turner.page = it.coerceIn(0, (turner.pages - 1).coerceAtLeast(0)) }
+    }
+    val firstAspect by produceState(1.414f, mu) {
+        value = runCatching { mu.pageSize(0).let { (w, h) -> h / w } }.getOrDefault(1.414f)
+    }
+    LazyColumn(
+        modifier, state = list,
+        contentPadding = PaddingValues(top = frame.top.dp, bottom = (frame.bottomInset + 28f).dp),
+        verticalArrangement = Arrangement.spacedBy(if (mu.reflowable) 0.dp else 8.dp),
+    ) {
+        items(turner.pages, key = { it }) { index ->
+            val aspect by produceState(firstAspect, index, firstAspect) {
+                if (!mu.reflowable) value = runCatching { mu.pageSize(index).let { (w, h) -> h / w } }.getOrDefault(firstAspect)
+            }
+            val height = if (mu.reflowable) frame.height else frame.width * aspect
+            Box(Modifier.padding(start = frame.left.dp).size(frame.width.dp, height.dp)) {
+                ScrollPage(mu, index, frame.width, height, theme, tone)
+                overlay(index)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollPage(mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean) {
+    val density = LocalDensity.current
+    val wPx = with(density) { width.dp.roundToPx() }
+    val hPx = with(density) { height.dp.roundToPx() }
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
+        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
+    }
+    val img = image
+    if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
 }

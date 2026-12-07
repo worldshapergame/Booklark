@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.core.reading.ReaderFont
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.TapAction
@@ -152,6 +153,11 @@ private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPr
 
 @Composable
 private fun ControlsTab(prefs: ReaderPrefs, onChange: (ReaderPrefs) -> Unit) {
+    Heading("Turning pages")
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (t in PageTurn.entries) FilterChip(t == prefs.turn, { onChange(prefs.copy(turn = t)) }, label = { Text(t.label) })
+    }
+
     Heading("Tapping the page")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (l in TapLayout.entries) TapChoice(l, l == prefs.tapLayout, Modifier.weight(1f)) { onChange(prefs.copy(tapLayout = l)) }

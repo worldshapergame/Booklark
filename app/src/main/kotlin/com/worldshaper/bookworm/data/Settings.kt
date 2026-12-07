@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.worldshaper.bookworm.core.reading.ReaderFont
+import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.TapLayout
 import com.worldshaper.bookworm.core.reading.TypeSettings
@@ -47,6 +48,7 @@ data class ReaderPrefs(
     val volumeKeys: Boolean = true,
     val fullScreen: Boolean = true,
     val tapLayout: TapLayout = TapLayout.SIDES,
+    val turn: PageTurn = PageTurn.CURL,
     /** Screen brightness while reading, 0..1, or below 0 to follow the system. */
     val brightness: Float = -1f,
 ) {
@@ -83,6 +85,7 @@ class SettingsStore(private val context: Context) {
         val volumeKeys = booleanPreferencesKey("reader_volume_keys")
         val fullScreen = booleanPreferencesKey("reader_full_screen")
         val taps = stringPreferencesKey("reader_tap_layout")
+        val turn = stringPreferencesKey("reader_page_turn")
         val brightness = floatPreferencesKey("reader_brightness")
     }
 
@@ -124,6 +127,7 @@ class SettingsStore(private val context: Context) {
             volumeKeys = p[R.volumeKeys] ?: d.volumeKeys,
             fullScreen = p[R.fullScreen] ?: d.fullScreen,
             tapLayout = p.enum(R.taps, d.tapLayout),
+            turn = p.enum(R.turn, d.turn),
             brightness = p[R.brightness] ?: d.brightness,
         )
     }
@@ -150,6 +154,7 @@ class SettingsStore(private val context: Context) {
         p[R.volumeKeys] = r.volumeKeys
         p[R.fullScreen] = r.fullScreen
         p[R.taps] = r.tapLayout.name
+        p[R.turn] = r.turn.name
         p[R.brightness] = r.brightness
     }
 

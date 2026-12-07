@@ -40,6 +40,10 @@ import com.worldshaper.bookworm.ui.library.CoverDialog
 import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
+import com.worldshaper.bookworm.ui.reader.PageTurner
+import com.worldshaper.bookworm.ui.reader.Turner
+import com.worldshaper.bookworm.ui.reader.rememberTurner
+import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.ui.reader.ReaderBottomBar
 import com.worldshaper.bookworm.ui.reader.ReaderSettingsContent
 import com.worldshaper.bookworm.ui.reader.StatusLine
@@ -64,9 +68,9 @@ class ComponentShots {
     private val storage by lazy { Storage(ApplicationProvider.getApplicationContext()) }
 
     @Composable
-    private fun FakePage(paper: Color = Color(0xFFF7F1E3), ink: Color = Color(0xFF2A2119), family: FontFamily = FontFamily.Serif) {
+    private fun FakePage(paper: Color = Color(0xFFF7F1E3), ink: Color = Color(0xFF2A2119), family: FontFamily = FontFamily.Serif, numeral: String = "VII") {
         Column(Modifier.fillMaxSize().background(paper).padding(horizontal = 28.dp, vertical = 64.dp)) {
-            Text("VII", Modifier.padding(bottom = 6.dp).align(Alignment.CenterHorizontally), fontFamily = family, fontSize = 20.sp, color = ink)
+            Text(numeral, Modifier.padding(bottom = 6.dp).align(Alignment.CenterHorizontally), fontFamily = family, fontSize = 20.sp, color = ink)
             Text("The Long Field", Modifier.padding(bottom = 22.dp).align(Alignment.CenterHorizontally), fontFamily = family, fontSize = 24.sp, color = ink)
             repeat(4) {
                 Text(
@@ -140,6 +144,26 @@ class ComponentShots {
         }
         compose.onRoot().captureRoboImage("build/shots/reader_themes.png")
     }
+
+    private fun curlShot(shader: Boolean, name: String) {
+        lateinit var turner: Turner
+        val t = ReaderTheme.PAPER
+        compose.setContent {
+            BookwormTheme {
+                turner = rememberTurner(3, 10)
+                PageTurner(turner, PageTurn.CURL, Color(t.paper), Modifier.fillMaxSize(), curlShader = shader) { i ->
+                    FakePage(Color(t.paper), Color(t.ink), numeral = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")[i])
+                }
+            }
+        }
+        compose.runOnIdle { turner.pose(forward = true, touch = Offset(turner.size.width * 0.3f, turner.size.height * 0.72f)) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/shots/$name.png")
+    }
+
+    @Test fun pageCurl() = curlShot(shader = true, "reader_curl")
+
+    @Test fun pageFoldOnOlderPhones() = curlShot(shader = false, "reader_fold")
 
     @Test fun readerWithRibbonHere() {
         compose.setContent { Reader(ribbon = 133, current = 133, chrome = true) }
