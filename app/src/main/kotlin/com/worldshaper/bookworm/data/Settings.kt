@@ -92,7 +92,7 @@ data class ReaderPrefs(
     /** Recolour PDFs and scans with the theme too (comics and photos are always shown as they are). */
     val toneFixedPages: Boolean = true,
     /** Cut the blank margins off PDF and scan pages so the print is bigger. */
-    val trimMargins: Boolean = true,
+    val trimMargins: Boolean = false,
     /** Fixed pages fill the screen's width; taps and keys move down the page before turning it. */
     val fitWidth: Boolean = false,
     val statusBar: Boolean = true,
