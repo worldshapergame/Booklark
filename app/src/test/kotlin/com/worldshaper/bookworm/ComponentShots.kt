@@ -41,6 +41,7 @@ import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
 import com.worldshaper.bookworm.ui.reader.PageTurner
+import com.worldshaper.bookworm.ui.reader.ThumbStrip
 import com.worldshaper.bookworm.ui.reader.Turner
 import com.worldshaper.bookworm.ui.reader.rememberTurner
 import com.worldshaper.bookworm.core.reading.PageTurn
@@ -84,7 +85,7 @@ class ComponentShots {
     }
 
     @Composable
-    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false) {
+    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false) {
         BookwormTheme {
             Box(Modifier.fillMaxSize().background(Color(0xFF2A2420))) {
                 FakePage()
@@ -96,6 +97,13 @@ class ComponentShots {
                         ReaderBottomBar(
                             320, current, "VII · The Long Field", ribbon, setOf(20, 77, current, 210), true,
                             {}, {}, {}, {}, {}, preview = { Box(Modifier.fillMaxSize().background(Color(0xFFF7F1E3))) { FakePage() } },
+                            thumbs = if (!thumbs) null else ({
+                                ThumbStrip(320, current, false, {}) { i ->
+                                    Box(Modifier.fillMaxSize().background(Color(0xFFF7F1E3)).padding(5.dp)) {
+                                        Column { repeat(7) { k -> Box(Modifier.fillMaxWidth(if ((i + k) % 3 == 0) 0.6f else 1f).padding(vertical = 2.dp).background(Color(0xFF8A7E6A)).padding(1.dp)) } }
+                                    }
+                                }
+                            }),
                         )
                     }
                 }
@@ -107,12 +115,12 @@ class ComponentShots {
     }
 
     @Composable
-    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int) {
+    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false) {
         BookwormTheme {
             Box(Modifier.fillMaxSize()) {
                 FakePage(Color(prefs.theme.paper), Color(prefs.theme.ink))
                 Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 8.dp) {
-                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab)
+                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft)
                 }
             }
         }
@@ -121,6 +129,16 @@ class ComponentShots {
     @Test fun readerSettingsLook() {
         compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.SEPIA), reflowable = true, tab = 0) }
         compose.onRoot().captureRoboImage("build/shots/reader_settings_look.png")
+    }
+
+    @Test fun readerSettingsForPdf() {
+        compose.setContent { WithSettings(ReaderPrefs(theme = ReaderTheme.DAY, fitWidth = true), reflowable = false, tab = 0, rightToLeft = true) }
+        compose.onRoot().captureRoboImage("build/shots/reader_settings_pdf.png")
+    }
+
+    @Test fun readerPdfWithThumbnails() {
+        compose.setContent { Reader(ribbon = 98, current = 133, chrome = true, thumbs = true) }
+        compose.onRoot().captureRoboImage("build/shots/reader_thumbnails.png")
     }
 
     @Test fun readerSettingsControls() {

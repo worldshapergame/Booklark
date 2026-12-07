@@ -2,6 +2,7 @@ package com.worldshaper.bookworm.doc
 
 import android.graphics.Bitmap
 import com.artifex.mupdf.fitz.Document
+import com.artifex.mupdf.fitz.FileStream
 import com.artifex.mupdf.fitz.Font
 import com.artifex.mupdf.fitz.Image
 import com.artifex.mupdf.fitz.Matrix
@@ -13,6 +14,7 @@ import com.artifex.mupdf.fitz.RectI
 import com.artifex.mupdf.fitz.StructuredTextWalker
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.worldshaper.bookworm.core.format.BookFormat
+import com.worldshaper.bookworm.core.reading.PageTrim
 import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.Storage
@@ -87,41 +89,83 @@ class MuBook private constructor(
     }
 
     /**
-     * Draws page [index] as large as fits in [maxWidth]×[maxHeight] pixels, on white, with where its pictures are
-     * (in the bitmap's pixels) so a theme can recolour the page around them.
+     * Draws page [index] (or just its [box], in points) as large as fits in [maxWidth]×[maxHeight] pixels, on white,
+     * with where its pictures are so a theme can recolour the page around them.
      */
-    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int): RenderedPage = run { d ->
+    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int, box: PageBox? = null): RenderedPage {
+        val b = box ?: bounds(index)
+        val scale = minOf(maxWidth / b.width, maxHeight / b.height)
+        return renderArea(index, b, scale, 0, 0, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1))
+    }
+
+    /**
+     * Draws part of page [index]: the page's [box] scaled by [scale] makes a picture whose top-left is (0, 0), and
+     * the [width]×[height] pixels from ([x], [y]) of it are drawn (white where the page doesn't reach). For sharp
+     * close-ups when zoomed in. Pictures come back in the drawn bitmap's pixels.
+     */
+    suspend fun renderArea(index: Int, box: PageBox, scale: Float, x: Int, y: Int, width: Int, height: Int): RenderedPage = run { d ->
         val page = d.loadPage(index)
         try {
-            val b = page.bounds
-            val scale = minOf(maxWidth / (b.x1 - b.x0), maxHeight / (b.y1 - b.y0))
-            val m = Matrix(scale)
-            val r = RectI(b.transform(m))
-            val bmp = Bitmap.createBitmap((r.x1 - r.x0).coerceAtLeast(1), (r.y1 - r.y0).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            val dev = AndroidDrawDevice(bmp, r.x0, r.y0, true)
+            val m = Matrix(scale, 0f, 0f, scale, -box.x0 * scale, -box.y0 * scale)
+            val bmp = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val dev = AndroidDrawDevice(bmp, x, y, true)
             try { page.run(dev, m, null); dev.close() } finally { dev.destroy() }
-            val pictures = ArrayList<android.graphics.Rect>()
-            runCatching {
-                val text = page.toStructuredText("preserve-images")
-                try {
-                    text.walk(object : StructuredTextWalker {
-                        override fun onImageBlock(bbox: Rect, transform: Matrix, image: Image) {
-                            val p = RectI(Rect(bbox).transform(m))
-                            pictures.add(android.graphics.Rect(p.x0 - r.x0, p.y0 - r.y0, p.x1 - r.x0, p.y1 - r.y0))
-                        }
-                        override fun beginTextBlock(bbox: Rect, justify: Int) {}
-                        override fun endTextBlock() {}
-                        override fun beginLine(bbox: Rect, wmode: Int, dir: Point) {}
-                        override fun endLine() {}
-                        override fun onChar(c: Int, origin: Point, font: Font, size: Float, quad: Quad, argb: Int, flags: Int, bidi: Int) {}
-                        override fun beginStruct(standard: String?, raw: String?, index: Int) {}
-                        override fun endStruct() {}
-                        override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
-                    })
-                } finally { text.destroy() }
-            }
-            RenderedPage(bmp, pictures)
+            RenderedPage(bmp, pictures(page, m, x, y))
         } finally { page.destroy() }
+    }
+
+    private fun pictures(page: com.artifex.mupdf.fitz.Page, m: Matrix, x: Int, y: Int): List<android.graphics.Rect> {
+        val pictures = ArrayList<android.graphics.Rect>()
+        runCatching {
+            val text = page.toStructuredText("preserve-images")
+            try {
+                text.walk(object : StructuredTextWalker {
+                    override fun onImageBlock(bbox: Rect, transform: Matrix, image: Image) {
+                        val p = RectI(Rect(bbox).transform(m))
+                        pictures.add(android.graphics.Rect(p.x0 - x, p.y0 - y, p.x1 - x, p.y1 - y))
+                    }
+                    override fun beginTextBlock(bbox: Rect, justify: Int) {}
+                    override fun endTextBlock() {}
+                    override fun beginLine(bbox: Rect, wmode: Int, dir: Point) {}
+                    override fun endLine() {}
+                    override fun onChar(c: Int, origin: Point, font: Font, size: Float, quad: Quad, argb: Int, flags: Int, bidi: Int) {}
+                    override fun beginStruct(standard: String?, raw: String?, index: Int) {}
+                    override fun endStruct() {}
+                    override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
+                })
+            } finally { text.destroy() }
+        }
+        return pictures
+    }
+
+    /** The whole of page [index], in points. */
+    suspend fun bounds(index: Int): PageBox = run { d ->
+        val page = d.loadPage(index)
+        try { page.bounds.let { PageBox(it.x0, it.y0, it.x1, it.y1) } } finally { page.destroy() }
+    }
+
+    private val trimmed = java.util.concurrent.ConcurrentHashMap<Int, PageBox>()
+
+    /**
+     * Page [index] without its blank margins: what is printed on it, with a little room left around. Found by drawing
+     * the page small and looking for ink, so it works for scans too. Remembered per page.
+     */
+    suspend fun trimmedBox(index: Int): PageBox {
+        trimmed[index]?.let { return it }
+        val full = bounds(index)
+        val scale = 160f / full.width
+        val small = renderArea(index, full, scale, 0, 0, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1))
+        val bmp = small.bitmap
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
+        bmp.recycle()
+        val ink = PageTrim.inkBox(px, w, h)
+        val box = if (ink == null) full else PageBox(
+            full.x0 + ink[0] / scale, full.y0 + ink[1] / scale, full.x0 + ink[2] / scale, full.y0 + ink[3] / scale,
+        ).padded(full, 0.025f)
+        trimmed[index] = box
+        return box
     }
 
     /** A mark for page [page] that still finds the same text after the book is laid out again. */
@@ -142,10 +186,7 @@ class MuBook private constructor(
     }
 
     /** The page's size in points. */
-    suspend fun pageSize(index: Int): Pair<Float, Float> = run { d ->
-        val page = d.loadPage(index)
-        try { val b = page.bounds; (b.x1 - b.x0) to (b.y1 - b.y0) } finally { page.destroy() }
-    }
+    suspend fun pageSize(index: Int): Pair<Float, Float> = bounds(index).let { it.width to it.height }
 
     suspend fun outline(): List<TocEntry> = run { d ->
         fun walk(items: Array<Outline>?, depth: Int, out: MutableList<TocEntry>) {
@@ -164,12 +205,18 @@ class MuBook private constructor(
     }
 
     companion object {
-        /** Opens [file], telling MuPDF what it is with [mime] (or the file's extension when null). */
+        /** Opens [file]; [mime] says what it is when MuPDF can't tell from the file itself. */
         suspend fun open(file: File, mime: String?): MuBook = withContext(Dispatchers.IO) {
             val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "mupdf-${file.name}") }.asCoroutineDispatcher()
             try {
                 val doc = withContext(thread) {
-                    if (mime != null && mime != "image/*") Document.openDocument(file.absolutePath, mime) else Document.openDocument(file.absolutePath)
+                    // openDocument(path, String) takes an accelerator file, not a type, and MuPDF 1.28's binding aborts the
+                    // whole app when given one. So books open by path (MuPDF goes by the content and the extension), and the
+                    // type is only tried after that fails, through a stream, where it really is the type.
+                    runCatching { Document.openDocument(file.absolutePath) }.getOrElse { first ->
+                        if (mime == null || mime == "image/*") throw first
+                        Document.openDocument(FileStream(file, "r"), mime)
+                    }
                 }
                 MuBook(doc, thread)
             } catch (e: Throwable) {
@@ -192,6 +239,18 @@ class MuBook private constructor(
 }
 
 data class TocEntry(val title: String, val page: Int, val depth: Int)
+
+/** A rectangle of a page, in points. */
+data class PageBox(val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+    val width get() = (x1 - x0).coerceAtLeast(1f)
+    val height get() = (y1 - y0).coerceAtLeast(1f)
+
+    /** Grown by [share] of the page's size on every side, but never past [page]. */
+    fun padded(page: PageBox, share: Float): PageBox {
+        val m = maxOf(page.width, page.height) * share
+        return PageBox(maxOf(page.x0, x0 - m), maxOf(page.y0, y0 - m), minOf(page.x1, x1 + m), minOf(page.y1, y1 + m))
+    }
+}
 
 /** A drawn page and where its pictures are, in the bitmap's pixels. */
 class RenderedPage(val bitmap: Bitmap, val pictures: List<android.graphics.Rect>)

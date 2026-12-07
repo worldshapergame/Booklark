@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +78,7 @@ import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.BookmarkEntity
 import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.doc.MuBook
+import com.worldshaper.bookworm.doc.PageBox
 import com.worldshaper.bookworm.doc.TocEntry
 import com.worldshaper.bookworm.ui.common.Art
 import com.worldshaper.bookworm.ui.common.rememberArt
@@ -93,6 +95,8 @@ private class Session(val book: BookEntity, val mu: MuBook) {
     /** Where the reader is, in a form that finds the same text after a relayout. */
     var anchor: ReadingPosition? = ReadingPosition.parse(book.position)
     var ribbon: ReadingPosition? = ReadingPosition.parse(book.ribbon)
+    /** Pages of this book turn right to left. */
+    var rightToLeft by mutableStateOf(book.rightToLeft)
     private var version = 0
 
     /**
@@ -222,7 +226,11 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         }
     }
 
-    if (settings) ReaderSettingsSheet(prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false })
+    if (settings) ReaderSettingsSheet(
+        prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
+        rightToLeft = s.rightToLeft,
+        onRightToLeft = { rtl -> s.rightToLeft = rtl; scope.launch { graph.library.setRightToLeft(s.book.id, rtl) } },
+    )
 }
 
 private sealed interface MarkDialog {
@@ -231,9 +239,9 @@ private sealed interface MarkDialog {
 }
 
 /** Draws page [index] for the reader: reflowable type in the theme's ink, or a fixed page fitted and toned. */
-internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: Int, theme: ReaderTheme, tone: Boolean): ImageBitmap =
+internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: Int, theme: ReaderTheme, tone: Boolean, box: PageBox? = null): ImageBitmap =
     if (mu.reflowable) mu.renderInk(index, widthPx).asImageBitmap()
-    else mu.renderFit(index, widthPx, heightPx).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
+    else mu.renderFit(index, widthPx, heightPx, box).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -275,8 +283,28 @@ private fun Pages(
         offerMove = false
         scope.launch { storeRibbon(page); save(turner.page) }
     }
+    // fixed pages zoom; filling the width or zoomed in, taps and keys read down the page before turning it
+    val fixed = !mu.reflowable
+    val trim = fixed && prefs.trimMargins && s.book.format !in naturalFormats
+    val density = LocalDensity.current
+    val zoom = if (fixed) remember { Zoom(scope) } else null
+    if (zoom != null) with(density) {
+        zoom.frame = IntSize(frame.width.dp.roundToPx(), frame.height.dp.roundToPx())
+        zoom.origin = Offset(frame.left.dp.toPx(), frame.top.dp.toPx())
+        zoom.fitWidth = prefs.fitWidth
+    }
+    LaunchedEffect(zoom, prefs.fitWidth, trim) {
+        if (zoom == null) return@LaunchedEffect
+        var prev = turner.page
+        zoom.show(prev, fromBehind = false)
+        snapshotFlow { turner.page }.collect { cur -> if (cur != zoom.page) zoom.show(cur, fromBehind = cur < prev); prev = cur }
+    }
+
     fun go(page: Int) = turner.jump(page)
-    fun turn(by: Int) = turner.go(by)
+    fun turn(by: Int) {
+        val z = zoom
+        if (z != null && prefs.turn.paged && z.canStep(by)) z.step(by) else turner.go(by)
+    }
 
     PageKeys(enabled = !chrome && !sheet && markDialog == null, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
@@ -302,7 +330,6 @@ private fun Pages(
     val current = turner.page
     val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
     val marksHere = bookmarks.filter { markPages[it.id] == current }
-    val density = LocalDensity.current
     val paper = if (!theme.textured) null else rememberArt("paper" to theme to frame) {
         Art.paper(with(density) { (frame.width + frame.left * 2).dp.roundToPx() }, with(density) { (frame.height + frame.top + 40).dp.roundToPx() }, theme.paper)
     }.value
@@ -327,18 +354,23 @@ private fun Pages(
         if (ribbon == index) RibbonOnPage(Modifier.align(Alignment.TopEnd).padding(end = 26.dp))
     }
 
+    // a book read right to left turns mirrored: the whole surface is flipped, and each page flipped back
+    val rtl = s.rightToLeft
+    val mirror = if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier
     Box(Modifier.fillMaxSize()) {
         if (prefs.turn.paged) PageTurner(
             turner, prefs.turn, Color(theme.paper),
-            Modifier.fillMaxSize().turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone),
+            Modifier.fillMaxSize().then(mirror)
+                .turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone, zoom = zoom, mirrored = rtl),
         ) { index ->
-            Box(Modifier.fillMaxSize().then(drawPaper)) {
-                PageImage(mu, index, frame, theme, tone)
+            Box(Modifier.fillMaxSize().then(mirror).then(drawPaper)) {
+                if (fixed) FixedPage(mu, index, frame.left, frame.top, frame.width, frame.height, theme, tone, trim, zoom)
+                else PageImage(mu, index, frame, theme, tone)
                 marks(index)
             }
         }
         else ScrollPages(
-            turner, mu, frame, theme, tone,
+            turner, mu, frame, theme, tone, trim,
             Modifier.fillMaxSize().then(drawPaper).pointerInput(Unit) { detectTapGestures { onTap(it, size) } },
             marks,
         )
@@ -373,6 +405,7 @@ private fun Pages(
                 onRemoveRibbon = { placeRibbon(null) },
                 onFollows = { f -> follows = f; scope.launch { graph.library.setRibbonFollows(id, f) } },
                 preview = { PagePreview(mu, it, theme, tone) },
+                thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
             )
         }
 
@@ -433,9 +466,10 @@ private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, 
  */
 @Composable
 private fun ScrollPages(
-    turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, modifier: Modifier,
+    turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, trim: Boolean, modifier: Modifier,
     overlay: @Composable BoxScope.(Int) -> Unit,
 ) {
+    suspend fun box(index: Int) = if (trim) mu.trimmedBox(index) else mu.bounds(index)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = turner.page)
     DisposableEffect(list) {
         turner.list = list
@@ -449,8 +483,8 @@ private fun ScrollPages(
             else list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > first.size / 2) 1 else 0
         }.collect { turner.page = it.coerceIn(0, (turner.pages - 1).coerceAtLeast(0)) }
     }
-    val firstAspect by produceState(1.414f, mu) {
-        value = runCatching { mu.pageSize(0).let { (w, h) -> h / w } }.getOrDefault(1.414f)
+    val firstAspect by produceState(1.414f, mu, trim) {
+        if (!mu.reflowable) value = runCatching { box(0).let { it.height / it.width } }.getOrDefault(1.414f)
     }
     LazyColumn(
         modifier, state = list,
@@ -458,12 +492,13 @@ private fun ScrollPages(
         verticalArrangement = Arrangement.spacedBy(if (mu.reflowable) 0.dp else 8.dp),
     ) {
         items(turner.pages, key = { it }) { index ->
-            val aspect by produceState(firstAspect, index, firstAspect) {
-                if (!mu.reflowable) value = runCatching { mu.pageSize(index).let { (w, h) -> h / w } }.getOrDefault(firstAspect)
+            val pageBox by produceState<PageBox?>(null, index, trim) {
+                if (!mu.reflowable) value = runCatching { box(index) }.getOrNull()
             }
+            val aspect = pageBox?.let { it.height / it.width } ?: firstAspect
             val height = if (mu.reflowable) frame.height else frame.width * aspect
             Box(Modifier.padding(start = frame.left.dp).size(frame.width.dp, height.dp)) {
-                ScrollPage(mu, index, frame.width, height, theme, tone)
+                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox)
                 overlay(index)
             }
         }
@@ -471,12 +506,12 @@ private fun ScrollPages(
 }
 
 @Composable
-private fun ScrollPage(mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean) {
+private fun ScrollPage(mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean, box: PageBox?) {
     val density = LocalDensity.current
     val wPx = with(density) { width.dp.roundToPx() }
     val hPx = with(density) { height.dp.roundToPx() }
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
-        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box) {
+        value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, box) }.getOrNull()
     }
     val img = image
     if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)

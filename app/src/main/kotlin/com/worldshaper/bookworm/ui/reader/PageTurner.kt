@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -240,14 +241,20 @@ internal fun PageTurner(
 
 /**
  * Taps, turning drags and (when [onEdge] is given) brightness drags along the left edge, on one surface.
- * A tap reports where it landed; a sideways drag turns the page with the finger.
+ * A tap reports where it landed; a sideways drag turns the page with the finger. With a [zoom] (fixed pages), two
+ * fingers zoom, a zoomed page pans, and a double tap in the middle zooms in or back out. [mirrored] when the surface is
+ * flipped for a book read right to left, so zooming follows the page rather than the flipped surface.
  */
 internal fun Modifier.turnGestures(
     turner: Turner,
     onTap: (Offset, IntSize) -> Unit,
     onEdge: ((Float) -> Unit)?,
     onEdgeDone: () -> Unit,
-): Modifier = pointerInput(turner, onEdge != null) {
+    zoom: Zoom? = null,
+    mirrored: Boolean = false,
+): Modifier = pointerInput(turner, onEdge != null, zoom, mirrored) {
+    fun page(p: Offset) = if (mirrored) Offset(size.width - p.x, p.y) else p
+    fun pageDelta(d: Offset) = if (mirrored) Offset(-d.x, d.y) else d
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val slop = viewConfiguration.touchSlop
@@ -256,35 +263,66 @@ internal fun Modifier.turnGestures(
         var mode = Drag.UNDECIDED
         var last = down.position
         var lifted = false
+        var spread = 0f
+        var centre = Offset.Zero
         while (true) {
             val event = awaitPointerEvent()
-            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+            val pressed = event.changes.filter { it.pressed }
+            // a second finger: pinch to zoom, from wherever the gesture had got to
+            if (zoom != null && pressed.size >= 2) {
+                if (mode == Drag.TURN) turner.dragEnd(Offset.Zero, 0f)
+                val c = pressed.fold(Offset.Zero) { a, ch -> a + ch.position } / pressed.size.toFloat()
+                val d = pressed.map { (it.position - c).getDistance() }.average().toFloat()
+                if (mode == Drag.PINCH && spread > 0f) zoom.pinch(page(c), d / spread, pageDelta(c - centre))
+                mode = Drag.PINCH
+                spread = d
+                centre = c
+                pressed.forEach { it.consume() }
+                continue
+            }
+            val ch = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull { it.pressed } ?: break
             if (!ch.pressed) { lifted = true; break }
+            if (mode == Drag.PINCH) { last = ch.position; spread = 0f; continue } // one finger left after a pinch: hold still
             tracker.addPosition(ch.uptimeMillis, ch.position)
             val total = ch.position - down.position
-            if (mode == Drag.UNDECIDED) mode = when {
-                edge && abs(total.y) > slop && abs(total.y) > abs(total.x) -> Drag.EDGE
-                abs(total.x) > slop && abs(total.x) >= abs(total.y) -> if (turner.dragStart(total.x < 0, down.position.y)) Drag.TURN else Drag.IGNORED
-                abs(total.y) > slop -> Drag.IGNORED
-                else -> Drag.UNDECIDED
+            if (mode == Drag.UNDECIDED) {
+                val moved = abs(total.x) > slop || abs(total.y) > slop
+                mode = when {
+                    !moved -> Drag.UNDECIDED
+                    zoom != null && zoom.canPan(pageDelta(total)) -> Drag.PAN
+                    edge && abs(total.y) > abs(total.x) -> Drag.EDGE
+                    abs(total.x) >= abs(total.y) -> if (turner.dragStart(total.x < 0, down.position.y)) Drag.TURN else Drag.IGNORED
+                    else -> Drag.IGNORED
+                }
             }
             when (mode) {
                 Drag.TURN -> { turner.dragBy(total); ch.consume() }
                 Drag.EDGE -> { onEdge?.invoke(-(ch.position.y - last.y) / size.height * 1.4f); ch.consume() }
+                Drag.PAN -> { zoom?.pan(pageDelta(ch.position - last)); ch.consume() }
                 else -> {}
             }
             last = ch.position
         }
         when (mode) {
-            Drag.UNDECIDED -> if (lifted) onTap(down.position, size)
+            Drag.UNDECIDED -> if (lifted) {
+                // in the middle of a fixed page, wait a moment for a second tap: a double tap zooms
+                val middle = zoom != null && down.position.x in size.width / 3f..size.width * 2f / 3f
+                if (!middle) onTap(down.position, size)
+                else {
+                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown(requireUnconsumed = false) }
+                    if (second == null) onTap(down.position, size)
+                    else { zoom?.toggle(page(second.position)); waitForUpOrCancellation() }
+                }
+            }
             Drag.TURN -> turner.dragEnd(last - down.position, if (lifted) tracker.calculateVelocity().x else 0f)
             Drag.EDGE -> onEdgeDone()
-            Drag.IGNORED -> {}
+            Drag.PAN -> if (lifted) zoom?.fling(pageDelta(tracker.calculateVelocity().let { Offset(it.x, it.y) }))
+            Drag.PINCH, Drag.IGNORED -> {}
         }
     }
 }
 
-private enum class Drag { UNDECIDED, TURN, EDGE, IGNORED }
+private enum class Drag { UNDECIDED, TURN, EDGE, PAN, PINCH, IGNORED }
 
 /** The curl, drawn by a shader that wraps the page around a cylinder (Android 13 and later). */
 @RequiresApi(33)

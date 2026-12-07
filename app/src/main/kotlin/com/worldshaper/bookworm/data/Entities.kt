@@ -82,6 +82,8 @@ data class BookEntity(
     val favorite: Boolean = false,
     @ColumnInfo(defaultValue = "0") val borrowed: Boolean = false,
     val loanUntil: Long? = null,
+    /** Pages turn the other way, for manga and books in Arabic or Hebrew script. */
+    @ColumnInfo(defaultValue = "0") val rightToLeft: Boolean = false,
 )
 
 /** A bookmark with a name of the reader's choosing. */

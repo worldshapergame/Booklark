@@ -102,6 +102,7 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
     /** Places, moves or (with null) removes the book's progress ribbon. */
     suspend fun setRibbon(book: Long, position: String?) = db.books().setRibbon(book, position)
     suspend fun setRibbonFollows(book: Long, follows: Boolean) = db.books().setRibbonFollows(book, follows)
+    suspend fun setRightToLeft(book: Long, rtl: Boolean) = db.books().setRightToLeft(book, rtl)
 
     /** Sets how the books' covers are chosen; null follows the library default. */
     suspend fun setCoverMode(ids: List<Long>, mode: CoverMode?) = db.books().setCoverMode(ids, mode?.name)

@@ -41,6 +41,7 @@ interface BookDao {
     @Query("DELETE FROM books WHERE id IN (:ids)") suspend fun delete(ids: List<Long>)
     @Query("UPDATE books SET ribbon = :ribbon WHERE id = :id") suspend fun setRibbon(id: Long, ribbon: String?)
     @Query("UPDATE books SET ribbonFollows = :follows WHERE id = :id") suspend fun setRibbonFollows(id: Long, follows: Boolean)
+    @Query("UPDATE books SET rightToLeft = :rtl WHERE id = :id") suspend fun setRightToLeft(id: Long, rtl: Boolean)
 }
 
 @Dao

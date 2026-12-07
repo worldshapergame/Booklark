@@ -49,6 +49,16 @@ class FormatsTest {
         assertTrue("Formats with problems:\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
+    @Test fun opensByTypeWhenTheNameDoesNotSay() = runBlocking {
+        val dir = File(app.cacheDir, "fixtures-noname").apply { deleteRecursively(); mkdirs() }
+        val pdf = Fixtures.all(dir).getValue("pdf")
+        val nameless = File(dir, "download.bin").also { pdf.copyTo(it) }
+        MuBook.open(nameless, "application/pdf").use { mu ->
+            assertTrue(mu.pageCount() >= 1)
+            assertTrue(!mu.render(0, 200).isBlank())
+        }
+    }
+
     @Test fun epubMetadataAndCover() = runBlocking {
         val dir = File(app.cacheDir, "fixtures-epub").apply { deleteRecursively(); mkdirs() }
         val id = graph.importer.importFile(Fixtures.all(dir).getValue("epub"), "whatever.epub", null)!!

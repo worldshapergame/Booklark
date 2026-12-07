@@ -76,14 +76,20 @@ internal fun ReaderFont.preview(): FontFamily = when (this) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderSettingsSheet(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, onDismiss: () -> Unit) {
+fun ReaderSettingsSheet(
+    prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, onDismiss: () -> Unit,
+    rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {},
+) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Black.copy(alpha = 0.12f)) {
-        ReaderSettingsContent(prefs, reflowable, onChange)
+        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft)
     }
 }
 
 @Composable
-internal fun ReaderSettingsContent(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, startTab: Int = 0) {
+internal fun ReaderSettingsContent(
+    prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, startTab: Int = 0,
+    rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {},
+) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
     Column(Modifier.navigationBarsPadding()) {
         PrimaryTabRow(tab) {
@@ -91,13 +97,13 @@ internal fun ReaderSettingsContent(prefs: ReaderPrefs, reflowable: Boolean, onCh
             Tab(tab == 1, { tab = 1 }, text = { Text("Controls") })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            if (tab == 0) LookTab(prefs, reflowable, onChange) else ControlsTab(prefs, onChange)
+            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft) else ControlsTab(prefs, onChange)
         }
     }
 }
 
 @Composable
-private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit) {
+private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, rightToLeft: Boolean, onRightToLeft: (Boolean) -> Unit) {
     val type = prefs.type
     fun setType(t: TypeSettings) = onChange(prefs.copy(type = t))
 
@@ -110,6 +116,14 @@ private fun LookTab(prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPr
         Spacer(Modifier.height(8.dp))
         SwitchRow("Recolour pages with the theme", "Type and drawings take the theme's colours; photos stay as they are",
             prefs.toneFixedPages) { onChange(prefs.copy(toneFixedPages = it)) }
+        SwitchRow("Trim white margins", "Bigger print on PDFs and scans (comics are left whole)", prefs.trimMargins) {
+            onChange(prefs.copy(trimMargins = it))
+        }
+        SwitchRow("Fill the width", "Taps and volume keys move down the page before turning it", prefs.fitWidth) {
+            onChange(prefs.copy(fitWidth = it))
+        }
+        Heading("This book")
+        SwitchRow("Read right to left", "For manga, and books in Arabic or Hebrew", rightToLeft, onRightToLeft)
         return
     }
 

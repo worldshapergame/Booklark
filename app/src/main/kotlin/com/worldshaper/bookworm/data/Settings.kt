@@ -43,6 +43,10 @@ data class ReaderPrefs(
     val margin: Int = 22,
     /** Recolour PDFs and scans with the theme too (comics and photos are always shown as they are). */
     val toneFixedPages: Boolean = true,
+    /** Cut the blank margins off PDF and scan pages so the print is bigger. */
+    val trimMargins: Boolean = true,
+    /** Fixed pages fill the screen's width; taps and keys move down the page before turning it. */
+    val fitWidth: Boolean = false,
     val statusBar: Boolean = true,
     val keepScreenOn: Boolean = true,
     val volumeKeys: Boolean = true,
@@ -80,6 +84,8 @@ class SettingsStore(private val context: Context) {
         val bookStyles = booleanPreferencesKey("reader_book_styles")
         val margin = intPreferencesKey("reader_margin")
         val tone = booleanPreferencesKey("reader_tone_fixed")
+        val trim = booleanPreferencesKey("reader_trim_margins")
+        val fitWidth = booleanPreferencesKey("reader_fit_width")
         val statusBar = booleanPreferencesKey("reader_status_bar")
         val screenOn = booleanPreferencesKey("reader_keep_screen_on")
         val volumeKeys = booleanPreferencesKey("reader_volume_keys")
@@ -122,6 +128,8 @@ class SettingsStore(private val context: Context) {
             ),
             margin = (p[R.margin] ?: d.margin).coerceIn(ReaderPrefs.MARGINS),
             toneFixedPages = p[R.tone] ?: d.toneFixedPages,
+            trimMargins = p[R.trim] ?: d.trimMargins,
+            fitWidth = p[R.fitWidth] ?: d.fitWidth,
             statusBar = p[R.statusBar] ?: d.statusBar,
             keepScreenOn = p[R.screenOn] ?: d.keepScreenOn,
             volumeKeys = p[R.volumeKeys] ?: d.volumeKeys,
@@ -149,6 +157,8 @@ class SettingsStore(private val context: Context) {
         p[R.bookStyles] = r.type.bookStyles
         p[R.margin] = r.margin
         p[R.tone] = r.toneFixedPages
+        p[R.trim] = r.trimMargins
+        p[R.fitWidth] = r.fitWidth
         p[R.statusBar] = r.statusBar
         p[R.screenOn] = r.keepScreenOn
         p[R.volumeKeys] = r.volumeKeys

@@ -1,5 +1,13 @@
 package com.worldshaper.bookworm.ui.reader
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +62,7 @@ import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.doc.MuBook
 import kotlinx.coroutines.delay
 
-internal val Chrome = Color(0xF01F1915)
+internal val Chrome = Color(0xF81F1915)
 internal val ChromeInk = Color(0xFFF1E6CC)
 internal val ChromeAccent = Color(0xFF8FD3AE)
 
@@ -95,8 +103,10 @@ internal fun ReaderBottomBar(
     pages: Int, current: Int, chapter: String?, ribbon: Int?, marks: Set<Int>, follows: Boolean,
     onSeek: (Int) -> Unit, onMoveRibbon: (Int) -> Unit, onPlaceRibbon: () -> Unit, onRemoveRibbon: () -> Unit,
     onFollows: (Boolean) -> Unit, preview: @Composable (Int) -> Unit,
+    thumbs: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().background(Chrome).navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
+        thumbs?.invoke()
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${current + 1} / $pages", color = ChromeInk, style = MaterialTheme.typography.labelLarge)
             if (chapter != null) Text(
@@ -106,6 +116,28 @@ internal fun ReaderBottomBar(
         }
         BookScrubber(pages, current, ribbon, marks, ChromeInk, ChromeAccent, onSeek = onSeek, onMoveRibbon = onMoveRibbon, preview = preview)
         RibbonBar(ribbon, current, follows, onPlace = onPlaceRibbon, onGo = onSeek, onRemove = onRemoveRibbon, onFollows = onFollows)
+    }
+}
+
+/** Small pictures of the pages, for PDFs, scans and comics; the one on show is outlined. [reverse] for books read right to left. */
+@Composable
+internal fun ThumbStrip(pages: Int, current: Int, reverse: Boolean, onGo: (Int) -> Unit, thumb: @Composable (Int) -> Unit) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
+    LazyRow(
+        Modifier.fillMaxWidth().height(92.dp).padding(bottom = 6.dp), state = list, reverseLayout = reverse,
+        contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(pages, key = { it }) { i ->
+            val here = i == current
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(50.dp, 68.dp).clip(RoundedCornerShape(3.dp))
+                        .border(if (here) 2.dp else 0.5.dp, if (here) ChromeAccent else ChromeInk.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                        .clickable { onGo(i) },
+                ) { thumb(i) }
+                Text("${i + 1}", color = if (here) ChromeAccent else ChromeInk.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 
