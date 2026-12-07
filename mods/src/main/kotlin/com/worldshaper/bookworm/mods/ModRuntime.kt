@@ -239,8 +239,9 @@ class ModVoiceProvider internal constructor(private val runtime: ModRuntime, pri
             ModAudio(audio, format, rate, words.sortedBy { it.ms })
         }
         if (dropped > 0) runtime.log.add("speak(): $dropped words were left out (each needs first and last letters of the text, and ms)")
-        val applied = t.get("speed").optdouble(speed.toDouble()).toFloat()
-        return ModSpeech(out, if (applied.isFinite() && applied > 0) applied else speed)
+        // the pace the audio already has: the voice's own unless the mod says it sped it up
+        val applied = t.get("speed").optdouble(1.0).toFloat()
+        return ModSpeech(out, if (applied.isFinite() && applied > 0) applied else 1f)
     }
 
     companion object {

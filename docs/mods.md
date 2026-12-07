@@ -77,7 +77,7 @@ voices.add{
         {first = 1, last = 5, ms = 0},      -- the word's first and last byte in req.text (1-based, as Lua counts)
         {first = 7, last = 11, ms = 420},   -- and when it starts, in milliseconds from the start of this audio
       },
-      speed = 1,              -- the speed the audio already has; Bookworm speeds it up the rest of the way
+      speed = 1,              -- the speed the audio already has (1 if left out); Bookworm speeds it up the rest of the way
     }
   end,
 }

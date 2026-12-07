@@ -215,6 +215,13 @@ class ModsTest {
         assertEquals(listOf(0.0, 100.0, 200.0, 300.0, 400.0), part.words.map { it.ms })
     }
 
+    @Test fun audioWithoutASpeedIsAtTheVoicesOwnPace() = runBlocking {
+        val mods = mods()
+        add(mods, voiceMod(speak = "return {audio = 'ID3fake'}"))
+        // asked for twice as fast, the mod said nothing about speed: the app does all of it
+        assertEquals(1f, provider(mods).speak("Hello", "a", 2f, 1f).speed)
+    }
+
     @Test fun soundInParts() = runBlocking {
         val mods = mods()
         add(mods, voiceMod(speak = """
