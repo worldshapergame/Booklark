@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -207,6 +208,8 @@ internal fun FixedPage(
     mu: MuBook, index: Int, frameLeft: Float, frameTop: Float, frameWidth: Float, frameHeight: Float,
     theme: ReaderTheme, tone: Boolean, trim: Boolean, zoom: Zoom?,
     marks: List<Placed> = emptyList(), spots: PageSpots? = null,
+    /** Where a page narrower than its frame sits across it: -1 against the left, 0 centred, 1 against the right. */
+    align: Float = 0f,
 ) {
     val density = LocalDensity.current
     val wPx = with(density) { frameWidth.dp.roundToPx() }
@@ -257,7 +260,7 @@ internal fun FixedPage(
         val i = img ?: return null
         val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
         return PageMap(
-            (wPx - i.width * fit) / 2f, (hPx - i.height * fit) / 2f, i.width * fit / b.width, b.x0, b.y0,
+            (wPx - i.width * fit) * (1f + align) / 2f, (hPx - i.height * fit) / 2f, i.width * fit / b.width, b.x0, b.y0,
             zoom?.scaleOf(index) ?: 1f, Offset(wPx / 2f, hPx / 2f), zoom?.offsetOf(index) ?: Offset.Zero,
         )
     }
@@ -275,7 +278,7 @@ internal fun FixedPage(
                 scaleX = zs; scaleY = zs
                 translationX = zo.x; translationY = zo.y
             },
-            contentScale = ContentScale.Fit, alignment = Alignment.Center,
+            contentScale = ContentScale.Fit, alignment = BiasAlignment(align, 0f),
         )
         Canvas(Modifier.fillMaxSize()) {
             val c = closeUp ?: return@Canvas

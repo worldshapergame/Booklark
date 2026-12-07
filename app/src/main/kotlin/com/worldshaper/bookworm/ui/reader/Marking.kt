@@ -46,6 +46,13 @@ internal class PageSpots {
     fun pixelsPerPoint(index: Int): Float = live(index)?.second?.pixelsPerPoint ?: 1f
 
     /** The page under [window], of those on screen. */
+    /** Whether page [index] is laid out under [window]. */
+    fun covers(index: Int, window: Offset): Boolean {
+        val c = spots[index]?.coords?.takeIf { it.isAttached } ?: return false
+        val p = c.windowToLocal(window)
+        return p.x >= 0f && p.y >= 0f && p.x <= c.size.width && p.y <= c.size.height
+    }
+
     fun pageAt(window: Offset): Int? = spots.entries.firstOrNull { (_, s) ->
         val c = s.coords?.takeIf { it.isAttached } ?: return@firstOrNull false
         val p = c.windowToLocal(window)

@@ -155,6 +155,7 @@ private fun LookTab(
         SwitchRow("Fill the width", "Taps and volume keys move down the page before turning it", prefs.fitWidth) {
             onChange(prefs.copy(fitWidth = it))
         }
+        SwitchRow("Two pages side by side", "When the phone is turned sideways", prefs.spreads) { onChange(prefs.copy(spreads = it)) }
         Heading("This book")
         SwitchRow("Read right to left", "For manga, and books in Arabic or Hebrew", rightToLeft, onRightToLeft)
         return
@@ -207,6 +208,7 @@ private fun LookTab(
     SwitchRow("Keep the book's own styles", "Its fonts, sizes and spacing, where these settings leave them", type.bookStyles) {
         setType(type.copy(bookStyles = it))
     }
+    SwitchRow("Two pages side by side", "When the phone is turned sideways", prefs.spreads) { onChange(prefs.copy(spreads = it)) }
 }
 
 @Composable

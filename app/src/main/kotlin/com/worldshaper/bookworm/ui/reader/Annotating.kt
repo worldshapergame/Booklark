@@ -79,6 +79,8 @@ internal class Annotator(
 ) {
     /** The page being read, and whether pages turn one at a time (rather than scroll). */
     var page: () -> Int = { 0 }
+    /** The pages on show (two when they are side by side). */
+    var shown: () -> List<Int> = { listOf(page()) }
     var paged = true
     var theme = ReaderTheme.DAY
     var haptic: HapticFeedback? = null
@@ -125,7 +127,12 @@ internal class Annotator(
         selecting = false
     }
 
-    private fun pageAt(window: Offset): Int? = if (paged) page() else spots.pageAt(window)
+    private fun pageAt(window: Offset): Int? {
+        if (!paged) return spots.pageAt(window)
+        val on = shown()
+        // pages turned past are drawn too (hidden), so only the pages on show are asked
+        return if (on.size <= 1) on.firstOrNull() ?: page() else on.firstOrNull { spots.covers(it, window) } ?: on.first()
+    }
 
     /** A long press at [local] on the surface: select the word there. */
     fun pressAt(local: Offset) {

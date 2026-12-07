@@ -18,11 +18,14 @@ class ReadingClock(private val idleCap: Long = 4 * 60_000L) {
     }
 
     /** Something was read at [now]; [page] when it was a page read through to the next. */
-    fun read(now: Long, page: Boolean) {
+    fun read(now: Long, page: Boolean) = read(now, if (page) 1 else 0)
+
+    /** Something was read at [now], and [read] pages were read through (two at a time when they are shown side by side). */
+    fun read(now: Long, read: Int) {
         val l = last
         if (l != null && now > l) millis += min(now - l, idleCap)
         last = now
-        if (page) pages++
+        pages += read.coerceAtLeast(0)
     }
 
     /** The reader is off screen: the time since the last page counts, up to the cap. */

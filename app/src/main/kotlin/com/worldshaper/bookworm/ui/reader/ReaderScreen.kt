@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -75,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worldshaper.bookworm.AppGraph
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.reading.ReaderCss
+import com.worldshaper.bookworm.core.reading.Spreads
 import com.worldshaper.bookworm.core.reading.CustomFont
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -141,7 +145,23 @@ private class Session(val book: BookEntity, val mu: MuBook) {
 private class Laid(val version: Int, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
 
 /** Where the text (or a PDF page) goes on the screen, in dp. */
-private data class Frame(val left: Float, val top: Float, val width: Float, val height: Float, val bottomInset: Float)
+private data class Frame(
+    val left: Float, val top: Float, val width: Float, val height: Float, val bottomInset: Float,
+    /** The whole reader's width, and whether two pages go side by side with [gutter] between them. */
+    val fullWidth: Float = 0f, val twoUp: Boolean = false, val gutter: Float = 0f,
+) {
+    /**
+     * For two pages side by side: the frame of the page on the left of the screen and of the one on the right, each
+     * measured from the left edge of its own half of the screen.
+     */
+    fun halves(): Pair<Frame, Frame> {
+        val w = (width - gutter) / 2
+        return copy(width = w) to copy(left = left + w + gutter - fullWidth / 2, width = w)
+    }
+
+    /** The width pages are laid out at. */
+    val pageWidth get() = if (twoUp) (width - gutter) / 2 else width
+}
 
 /**
  * The reader. A book opens at its progress ribbon when it has one, otherwise at the page you were last on.
@@ -220,21 +240,23 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         val edge = if (reflow) max(margin * 0.8f, 14f) else 0f
         val top = insetT + edge
         val bottom = insetB + if (prefs.statusBar) 28f else edge
+        val twoUp = prefs.spreads && prefs.turn.paged && Spreads.roomForTwo(maxWidth.value, maxHeight.value)
         val frame = Frame(
             left = insetL + margin, top = top,
             width = (maxWidth.value - insetL - insetR - 2 * margin).coerceAtLeast(80f),
             height = (maxHeight.value - top - bottom).coerceAtLeast(80f),
             bottomInset = insetB,
+            fullWidth = maxWidth.value, twoUp = twoUp, gutter = if (!twoUp) 0f else if (reflow) max(2 * margin, 28f) else 0f,
         )
 
         val css = if (reflow) ReaderCss.build(prefs.type, prefs.theme, fonts.firstOrNull { it.id == prefs.type.customFont }) else null
         val em = prefs.type.size.toFloat()
         var laid by remember { mutableStateOf<Laid?>(null) }
         var busy by remember { mutableStateOf(false) }
-        LaunchedEffect(frame.width, frame.height, css, em, prefs.type.bookStyles) {
+        LaunchedEffect(frame.pageWidth, frame.height, css, em, prefs.type.bookStyles) {
             if (laid != null) delay(120) // a burst of changes lays out once
             busy = true
-            laid = s.relayout(frame.width, frame.height, em, css, prefs.type.bookStyles)
+            laid = s.relayout(frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
             busy = false
         }
 
@@ -301,7 +323,11 @@ private fun Pages(
     val mu = s.mu
     val id = s.book.id
     val theme = prefs.theme
-    val turner = rememberTurner(laid.start, laid.pages)
+    // two pages side by side when there is room; printed books and comics keep the cover on its own, so the pages that
+    // face each other in print face each other here
+    val spreads = Spreads(laid.pages, double = frame.twoUp, coverAlone = !mu.reflowable)
+    val turner = rememberTurner(laid.start, laid.pages, spreads)
+    LaunchedEffect(spreads) { turner.use(spreads) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -327,6 +353,7 @@ private fun Pages(
     val ann = remember { Annotator(graph.library, s.book, mu, laid.pages, scope, snackbar, spots) }
     val density0 = LocalDensity.current
     ann.page = { turner.page }
+    ann.shown = { turner.shown }
     ann.paged = prefs.turn.paged
     ann.theme = theme
     ann.haptic = LocalHapticFeedback.current
@@ -340,7 +367,7 @@ private fun Pages(
         }
     }
     // a selection belongs to its page: turning or scrolling away puts it down
-    LaunchedEffect(ann) { snapshotFlow { turner.page }.collect { if (ann.selected?.page != it) ann.clear() } }
+    LaunchedEffect(ann) { snapshotFlow { turner.page }.collect { if (ann.selected?.page !in turner.shown) ann.clear() } }
     BackHandler(ann.selected != null || ann.found != null) { ann.clear(); ann.found = null }
     val press = remember { Press(start = ann::pressAt, drag = ann::pressDrag, end = ann::pressEnd) }
 
@@ -363,7 +390,8 @@ private fun Pages(
     val fixed = !mu.reflowable
     val trim = fixed && prefs.trimMargins && s.book.format !in naturalFormats
     val density = LocalDensity.current
-    val zoom = if (fixed) remember { Zoom(scope) } else null
+    // (not with two pages on screen: turn the phone upright to look closer)
+    val zoom = if (fixed && !frame.twoUp) remember { Zoom(scope) } else null
     if (zoom != null) with(density) {
         zoom.frame = IntSize(frame.width.dp.roundToPx(), frame.height.dp.roundToPx())
         zoom.origin = Offset(frame.left.dp.toPx(), frame.top.dp.toPx())
@@ -441,7 +469,9 @@ private fun Pages(
         var streak = 0
         snapshotFlow { turner.page }.collect { cur ->
             if (cur == prev) return@collect
-            streak = if (cur == prev + 1) streak + 1 else 0
+            // one sheet on: one page, or two side by side, read through
+            val on = turner.spreads.sheetOf(cur) - turner.spreads.sheetOf(prev) == 1 && cur > prev
+            streak = if (on) streak + 1 else 0
             val r = ribbon
             if (r != null && follows) {
                 val moved = Ribbon.follow(r, prev, cur)
@@ -449,7 +479,7 @@ private fun Pages(
             }
             val now = ribbon
             offerMove = now != null && now != declinedAt && Ribbon.offerMove(now, cur, streak)
-            clock.read(SystemClock.elapsedRealtime(), page = cur == prev + 1)
+            clock.read(SystemClock.elapsedRealtime(), if (on) cur - prev else 0)
             flush()
             prev = cur
             save(cur)
@@ -471,7 +501,7 @@ private fun Pages(
             autoProgress.snapTo(0f)
             autoProgress.animateTo(1f, tween(prefs.autoSeconds * 1000, easing = LinearEasing))
             val stepping = zoom?.canStep(1) == true
-            if (!stepping && turner.page >= laid.pages - 1) { auto = false; break }
+            if (!stepping && turner.atEnd) { auto = false; break }
             turn(1)
             if (!stepping) awaitCancellation() // the new page starts this over
         }
@@ -526,12 +556,22 @@ private fun Pages(
             turner, prefs.turn, Color(theme.paper),
             Modifier.fillMaxSize().then(mirror).then(ann.surface.modifier)
                 .turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone, zoom = zoom, mirrored = rtl, press = press),
-        ) { index ->
-            Box(Modifier.fillMaxSize().then(mirror).then(drawPaper)) {
+        ) { sheet ->
+            @Composable
+            fun BoxScope.onePage(index: Int, f: Frame, align: Float) {
                 val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found)
-                if (fixed) FixedPage(mu, index, frame.left, frame.top, frame.width, frame.height, theme, tone, trim, zoom, placed, spots)
-                else PageImage(mu, index, frame, theme, tone, placed, spots)
+                if (fixed) FixedPage(mu, index, f.left, f.top, f.width, f.height, theme, tone, trim, zoom, placed, spots, align)
+                else PageImage(mu, index, f, theme, tone, placed, spots)
                 marks(index)
+            }
+            if (!frame.twoUp) Box(Modifier.fillMaxSize().then(mirror).then(drawPaper)) { onePage(turner.spreads.firstPage(sheet), frame, 0f) }
+            else Box(Modifier.fillMaxSize().then(drawPaper)) {
+                val (left, right) = frame.halves()
+                val (first, second) = turner.spreads.sides(sheet)
+                TwoPages(first, second, rtl, Color(theme.ink), theme.dark) { index, onLeft ->
+                    // each page against the spine
+                    onePage(index, if (onLeft) left else right, if (onLeft) 1f else -1f)
+                }
             }
         }
         else ScrollPages(
@@ -766,3 +806,27 @@ private fun ScrollPage(
 internal fun displayName(context: android.content.Context, uri: android.net.Uri): String? = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
 }.getOrNull()
+
+/**
+ * Two pages side by side, each in its own half with the fold between them. The [first] page is on the left, or on the
+ * right in a book read right to left, whose surface is drawn flipped (each page is flipped back here). [page] draws a
+ * page in its half, told whether that half is on the left of the screen.
+ */
+@Composable
+internal fun TwoPages(first: Int?, second: Int?, rtl: Boolean, ink: Color, dark: Boolean, page: @Composable BoxScope.(index: Int, onLeft: Boolean) -> Unit) {
+    val mirror = if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight().then(mirror)) { if (first != null) page(first, !rtl) }
+            Box(Modifier.weight(1f).fillMaxHeight().then(mirror)) { if (second != null) page(second, rtl) }
+        }
+        Spine(ink, dark, Modifier.align(Alignment.Center))
+    }
+}
+
+/** The fold between two pages side by side: a soft shadow down the middle. */
+@Composable
+private fun Spine(ink: Color, dark: Boolean, modifier: Modifier) {
+    val shade = (if (dark) Color.Black else ink).copy(alpha = if (dark) 0.35f else 0.10f)
+    Box(modifier.fillMaxHeight().width(36.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, shade, Color.Transparent))))
+}

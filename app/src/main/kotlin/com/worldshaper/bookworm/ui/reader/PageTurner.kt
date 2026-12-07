@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import com.worldshaper.bookworm.core.reading.Curl
 import com.worldshaper.bookworm.core.reading.PageTurn
+import com.worldshaper.bookworm.core.reading.Spreads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -64,11 +65,26 @@ internal class Turn(
     fun curl(maxRadius: Float) = Curl(width, height, width, cornerY, touch.x, touch.y, maxRadius)
 }
 
-/** Which page is showing, and the turn in progress. Single-page turns animate in the chosen style. */
+/**
+ * Which page is showing, and the turn in progress. Turns go a sheet at a time: one page, or two side by side when the
+ * [spreads] say so. Single-sheet turns animate in the chosen style.
+ */
 @Stable
-class Turner internal constructor(start: Int, val pages: Int, private val scope: CoroutineScope) {
-    var page by mutableIntStateOf(start.coerceIn(0, (pages - 1).coerceAtLeast(0)))
-        internal set
+class Turner internal constructor(start: Int, val pages: Int, private val scope: CoroutineScope, spreads: Spreads = Spreads(pages)) {
+    /** How the pages are put on screen; changed with [use]. */
+    var spreads by mutableStateOf(spreads)
+        private set
+    /** The sheet on show. */
+    internal var sheet by mutableIntStateOf(spreads.sheetOf(start))
+    /** The first page on show: where the reader is. */
+    var page: Int
+        get() = spreads.firstPage(sheet)
+        internal set(value) { sheet = spreads.sheetOf(value) }
+    val sheets: Int get() = spreads.sheets
+    /** The pages on show. */
+    val shown: List<Int> get() = spreads.pagesOf(sheet)
+    /** On the last sheet. */
+    val atEnd: Boolean get() = sheet >= sheets - 1
     internal var style by mutableStateOf(PageTurn.CURL)
     internal var turn by mutableStateOf<Turn?>(null)
         private set
@@ -76,6 +92,15 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
     /** Set while the pages scroll down instead of turning. */
     internal var list: LazyListState? = null
     private var job: Job? = null
+
+    /** Shows pages one at a time or side by side, staying on the same page. */
+    fun use(s: Spreads) {
+        if (s == spreads) return
+        val p = page
+        settle()
+        spreads = s
+        sheet = s.sheetOf(p)
+    }
 
     /** Goes [by] pages on (back when negative): one page turns in the chosen style, a scrolled book moves a screenful. */
     fun go(by: Int) {
@@ -85,13 +110,13 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
             job = scope.launch { l.animateScrollBy(by * step) }
             return
         }
-        val target = (page + by).coerceIn(0, (pages - 1).coerceAtLeast(0))
-        if (target == page) return
-        if (style == PageTurn.NONE || abs(target - page) > 1 || size == IntSize.Zero) { page = target; return }
-        val forward = target > page
+        val target = (sheet + by).coerceIn(0, sheets - 1)
+        if (target == sheet) return
+        if (style == PageTurn.NONE || abs(target - sheet) > 1 || size == IntSize.Zero) { sheet = target; return }
+        val forward = target > sheet
         val w = size.width.toFloat()
         val h = size.height.toFloat()
-        val t = Turn(if (forward) page else target, if (forward) target else page, forward, w, h, h, straight = false)
+        val t = Turn(if (forward) sheet else target, if (forward) target else sheet, forward, w, h, h, straight = false)
         t.touch = if (forward) t.flat else t.gone
         t.completes = true
         turn = t
@@ -108,7 +133,7 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
     fun jump(to: Int) {
         settle()
         val target = to.coerceIn(0, (pages - 1).coerceAtLeast(0))
-        page = target
+        sheet = spreads.sheetOf(target)
         list?.let { l -> job = scope.launch { l.scrollToItem(target) } }
     }
 
@@ -120,14 +145,14 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
     /** A finger starts turning: on when [forward], else back. False when there is no page that way. */
     internal fun dragStart(forward: Boolean, y: Float): Boolean {
         settle()
-        val target = page + if (forward) 1 else -1
-        if (target !in 0 until pages) return false
+        val target = sheet + if (forward) 1 else -1
+        if (target !in 0 until sheets) return false
         if (style == PageTurn.NONE || size == IntSize.Zero) return true
         val w = size.width.toFloat()
         val h = size.height.toFloat()
         // near the top or bottom the corner lifts; in the middle the page turns straight
         val cornerY = when { y < h / 3 -> 0f; y > h * 2 / 3 -> h; else -> y }
-        val t = Turn(if (forward) page else target, if (forward) target else page, forward, w, h, cornerY, straight = cornerY == y)
+        val t = Turn(if (forward) sheet else target, if (forward) target else sheet, forward, w, h, cornerY, straight = cornerY == y)
         t.touch = if (forward) t.flat else t.gone
         t.start = t.touch
         turn = t
@@ -148,7 +173,7 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
         val t = turn
         if (t == null) {
             // no animation to finish: an instant turn when the swipe was long enough
-            if (style == PageTurn.NONE && abs(total.x) > size.width * 0.08f) page = (page + if (total.x < 0) 1 else -1).coerceIn(0, pages - 1)
+            if (style == PageTurn.NONE && abs(total.x) > size.width * 0.08f) sheet = (sheet + if (total.x < 0) 1 else -1).coerceIn(0, sheets - 1)
             return
         }
         val fast = 700f
@@ -168,7 +193,7 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
 
     private fun finish(t: Turn) {
         if (turn !== t) return
-        if (t.completes) page = if (t.forward) t.under else t.top
+        if (t.completes) sheet = if (t.forward) t.under else t.top
         turn = null
     }
 
@@ -183,22 +208,23 @@ class Turner internal constructor(start: Int, val pages: Int, private val scope:
     internal fun pose(forward: Boolean, touch: Offset, cornerY: Float = size.height.toFloat()) {
         val w = size.width.toFloat()
         val h = size.height.toFloat()
-        val target = page + if (forward) 1 else -1
-        turn = Turn(if (forward) page else target, if (forward) target else page, forward, w, h, cornerY, straight = false).also { it.touch = touch }
+        val target = sheet + if (forward) 1 else -1
+        turn = Turn(if (forward) sheet else target, if (forward) target else sheet, forward, w, h, cornerY, straight = false).also { it.touch = touch }
     }
 }
 
 @Composable
-fun rememberTurner(start: Int, pages: Int): Turner {
+fun rememberTurner(start: Int, pages: Int, spreads: Spreads = Spreads(pages)): Turner {
     val scope = rememberCoroutineScope()
-    return remember { Turner(start, pages, scope) }
+    return remember { Turner(start, pages, scope, spreads) }
 }
 
 private enum class Role(val z: Float) { HIDDEN(0f), UNDER(1f), SHOWN(2f), TOP(2f) }
 
 /**
- * The page on show, with its neighbours drawn ready (but hidden) so a turn never waits for them. While a page turns,
- * it is drawn over the page it uncovers in the chosen [style]; [back] is the colour of the paper's back.
+ * The sheet on show (one page, or two side by side), with its neighbours drawn ready (but hidden) so a turn never waits
+ * for them. While a sheet turns, it is drawn over the one it uncovers in the chosen [style]; [back] is the colour of the
+ * paper's back. [page] draws a sheet.
  */
 @Composable
 internal fun PageTurner(
@@ -209,9 +235,9 @@ internal fun PageTurner(
     turner.style = style
     Box(modifier.onSizeChanged { turner.size = it }) {
         val t = turner.turn
-        val shown = turner.page
+        val shown = turner.sheet
         for (i in shown - 1..shown + 1) {
-            if (i !in 0 until turner.pages) continue
+            if (i !in 0 until turner.sheets) continue
             val role = when {
                 t == null -> if (i == shown) Role.SHOWN else Role.HIDDEN
                 i == t.top -> Role.TOP

@@ -73,6 +73,8 @@ data class ReaderPrefs(
     val autoSeconds: Int = 30,
     /** Scrolling by itself: dp a second. */
     val autoSpeed: Int = 24,
+    /** Two pages side by side when the screen is wide (a phone turned sideways). */
+    val spreads: Boolean = true,
 ) {
     companion object {
         val MARGINS = 0..56
@@ -116,6 +118,7 @@ class SettingsStore(private val context: Context) {
         val turn = stringPreferencesKey("reader_page_turn")
         val brightness = floatPreferencesKey("reader_brightness")
         val customFont = stringPreferencesKey("reader_custom_font")
+        val spreads = booleanPreferencesKey("reader_spreads")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -163,6 +166,7 @@ class SettingsStore(private val context: Context) {
             tapLayout = p.enum(R.taps, d.tapLayout),
             turn = p.enum(R.turn, d.turn),
             brightness = p[R.brightness] ?: d.brightness,
+            spreads = p[R.spreads] ?: d.spreads,
         )
     }
 
@@ -195,6 +199,7 @@ class SettingsStore(private val context: Context) {
         p[R.taps] = r.tapLayout.name
         p[R.turn] = r.turn.name
         p[R.brightness] = r.brightness
+        p[R.spreads] = r.spreads
     }
 
     suspend fun setView(v: LibraryView) = context.dataStore.edit { it[K.view] = v.name }
