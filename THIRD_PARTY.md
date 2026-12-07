@@ -22,6 +22,7 @@ Bookworm) lists every library in the build with its version and licence text, ge
 | Kotlin, kotlinx.coroutines, kotlinx.serialization | Apache-2.0 | the app itself |
 | [Coil](https://coil-kt.github.io/coil/) | Apache-2.0 | covers |
 | [OkHttp](https://square.github.io/okhttp/) | Apache-2.0 | network |
+| [LuaJ](https://github.com/luaj/luaj) 3.0.1 | MIT | running mods |
 | [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) | Apache-2.0 | 7-Zip and tar comics |
 | [XZ for Java](https://tukaani.org/xz/java.html) | 0BSD | 7-Zip comics |
 | Protocol Buffers (in DataStore) | BSD-3-Clause | settings storage |

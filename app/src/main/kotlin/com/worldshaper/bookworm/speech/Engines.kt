@@ -23,7 +23,7 @@ data class Voice(
     /** How it is stored in the settings: "engine:id". */
     val key get() = "$engine:$id"
 
-    /** The language's name and the voice's own name: "Italian (Italy) · Isabella". */
+    /** The language's name and the voice's own name: "Italian (Italy) · Giulia". */
     val label: String get() {
         val l = Locale.forLanguageTag(language)
         return "${l.getDisplayName(Locale.getDefault()).replaceFirstChar { it.titlecase() }} · $name"

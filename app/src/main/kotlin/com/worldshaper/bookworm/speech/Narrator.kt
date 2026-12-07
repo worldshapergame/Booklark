@@ -34,6 +34,8 @@ import com.worldshaper.bookworm.data.Storage
 import com.worldshaper.bookworm.doc.MuBook
 import com.worldshaper.bookworm.doc.Reflowed
 import com.worldshaper.bookworm.doc.TocEntry
+import com.worldshaper.bookworm.mods.ModVoiceProvider
+import com.worldshaper.bookworm.mods.Mods
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +105,13 @@ data class Listening(
  * the reader to show and follow. It goes on with the screen off and the reader closed; [ListenService] shows it in the
  * notification and on the lock screen and takes headset buttons.
  */
-class Narrator(context: Context, private val library: LibraryRepository, private val storage: Storage, settings: SettingsStore) {
+class Narrator(
+    context: Context,
+    private val library: LibraryRepository,
+    private val storage: Storage,
+    settings: SettingsStore,
+    private val mods: Mods,
+) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<Listening?>(null)
@@ -111,11 +119,27 @@ class Narrator(context: Context, private val library: LibraryRepository, private
 
     val system = SystemVoices(app)
     @Volatile private var prefs = ListenPrefs()
-    val edge = EdgeVoices(java.io.File(app.filesDir, "voices"), version = { prefs.edgeVersion })
     private val guesser = PhoneLanguageGuesser()
 
-    /** The engines to use, the preferred first: the online voices when allowed, then the phone's own. */
-    private fun engines(online: Boolean = prefs.online): List<SpeechEngine> = if (online) listOf(edge, system) else listOf(system)
+    /** The mods' voices, an engine for each mod that adds some; made again when the mods change. */
+    @Volatile private var modEngines: Pair<List<ModVoiceProvider>, List<ModVoices>> = emptyList<ModVoiceProvider>() to emptyList()
+
+    private fun modEngines(): List<ModVoices> {
+        val now = mods.voiceProviders()
+        val (was, engines) = modEngines
+        if (was === now) return engines
+        return now.map(::ModVoices).also { modEngines = now to it }
+    }
+
+    /**
+     * The engines to use, the preferred first: the mods' online voices when allowed, then mods' voices that need no
+     * connection, then the phone's own.
+     */
+    private suspend fun engines(online: Boolean = prefs.online): List<SpeechEngine> {
+        mods.ready()
+        val m = modEngines()
+        return m.filter { online && it.online } + m.filter { !it.online } + system
+    }
     private val backoff = Backoff(SystemClock::elapsedRealtime)
 
     /** The book being listened to, opened for the voice on its own (the reader has its own copy). */
@@ -151,10 +175,17 @@ class Narrator(context: Context, private val library: LibraryRepository, private
                 val old = prefs
                 prefs = p
                 // what changes the speech already made: make it again from what is being said
-                if (old.edgeVersion != p.edgeVersion || old.online != p.online) backoff.forget(edge.id)
+                if (old.online != p.online) for (e in modEngines()) backoff.forget(e.id)
                 if (!first && (old.speed != p.speed || old.pitch != p.pitch || old.running != p.running || old.notes != p.notes ||
-                        old.voices != p.voices || old.online != p.online || old.edgeVersion != p.edgeVersion)) restartHere()
+                        old.voices != p.voices || old.online != p.online)) restartHere()
                 first = false
+            }
+        }
+        // a mod added, turned off or set differently: its voices are found again, and it is given another chance
+        scope.launch {
+            mods.changes.collect {
+                voiceLists = emptyMap()
+                for (e in mods.voiceProviders()) backoff.forget(e.id)
             }
         }
     }
@@ -469,7 +500,7 @@ class Narrator(context: Context, private val library: LibraryRepository, private
         if (backoff.failed(engine.id) && engine.online) problem(OFFLINE)
     }
 
-    private var voiceLists: Map<String, List<Voice>> = emptyMap()
+    @Volatile private var voiceLists: Map<String, List<Voice>> = emptyMap()
 
     private suspend fun voices(engine: SpeechEngine): List<Voice> =
         voiceLists[engine.id] ?: engine.voices().also { if (it.isNotEmpty()) voiceLists = voiceLists + (engine.id to it) }

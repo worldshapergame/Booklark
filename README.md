@@ -28,6 +28,8 @@ An Android book reader: a visual library with folders and subfolders, a reader i
 
 **Importing:** the + button, "Open with" and "Share to Bookworm".
 
+**Mods:** the library's ⋮ menu > Mods. A mod is a `.bwmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
+
 ## Coming next
 1. Reader parity with Moon+: page curl, themes and fonts, annotations, search, dictionary, PDF reflow and statistics.
 2. Smart TTS:
@@ -51,6 +53,7 @@ git clone --recursive https://github.com/worldshapergame/bookworm      # or, in 
 
 ```sh
 gradle :core:test                                    # text, library and conversion logic (plain JVM)
+gradle :mods:test                                    # the mod sandbox and API (plain JVM)
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle :app:assembleRelease                          # the APK
@@ -61,6 +64,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 **Modules:**
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
 - `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics. Their sources are git submodules in `native/third_party`, pinned to a commit.
+- `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI

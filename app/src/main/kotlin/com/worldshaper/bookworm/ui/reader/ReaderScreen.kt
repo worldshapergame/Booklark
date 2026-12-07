@@ -381,12 +381,14 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     }
     // reading aloud's settings, in the Voice tab
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
-    val voices by produceState<List<Voice>?>(null, settings, listen.online) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
+    val mods by graph.mods.entries.collectAsStateWithLifecycle()
+    val voices by produceState<List<Voice>?>(null, settings, listen.online, mods) { value = null; if (settings) value = graph.narrator.voices(listen.online) }
     if (settings) ReaderSettingsSheet(
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
         startTab = settingsTab,
         voice = VoiceChoices(
             listen, languageTag(s.book.language), voices,
+            online = mods.any { it.running && it.voices && it.manifest.hosts.isNotEmpty() },
             onChange = { p -> scope.launch { graph.settings.updateListen { p } } },
             onPreview = { graph.narrator.preview(it) },
             onPhoneSettings = { openSpeechSettings(context) },

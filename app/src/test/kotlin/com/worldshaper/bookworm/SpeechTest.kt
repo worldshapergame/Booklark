@@ -71,7 +71,7 @@ class SpeechTest {
     }
 
     @Test fun voicesKeptInTheSettings() {
-        val m = mapOf("it" to "system:it-it-x-itd-local", "en" to "edge:en-US-AvaNeural")
+        val m = mapOf("it" to "system:it-it-x-itd-local", "en" to "cloud:en-US-aria")
         assertEquals(m, ListenPrefs.decodeVoices(ListenPrefs.encodeVoices(m)))
         assertEquals(emptyMap<String, String>(), ListenPrefs.decodeVoices(null))
         assertEquals(mapOf("en" to "x:y"), ListenPrefs.decodeVoices("en=x:y;broken;=z;q="))

@@ -63,10 +63,8 @@ data class ListenPrefs(
     val words: Boolean = true,
     /** Turn the pages along with the voice. */
     val follow: Boolean = true,
-    /** Use Microsoft Edge's online voices when there is a connection; the phone's own voices otherwise. */
+    /** Use the online voices that mods add when there is a connection; the phone's own voices otherwise. */
     val online: Boolean = true,
-    /** The Edge version the online voices are asked for as: changed here when the service wants a newer one. */
-    val edgeVersion: String = EDGE_VERSION,
     /** The voice chosen for each language (language → engine and voice), as [com.worldshaper.bookworm.speech.Voice.key]s. */
     val voices: Map<String, String> = emptyMap(),
 ) {
@@ -76,13 +74,7 @@ data class ListenPrefs(
         const val MIN_SPEED = 0.5f
         const val MAX_SPEED = 3f
 
-        /** The Edge version edge-tts 7.4.2 says it is. */
-        const val EDGE_VERSION = "143.0.3650.75"
-
-        /** Whether [v] looks like a version of Edge: "143.0.3650.75". */
-        fun validEdgeVersion(v: String) = Regex("""\d{2,4}(\.\d{1,6}){3}""").matches(v.trim())
-
-        /** "it=edge:it-IT-IsabellaNeural;en=system:en-us-x-iol-local" */
+        /** "it=cloud:it-IT-giulia;en=system:en-us-x-iol-local" (engine:voice, the engine a mod or the phone) */
         fun encodeVoices(m: Map<String, String>) = m.entries.joinToString(";") { (k, v) -> "$k=$v" }
         fun decodeVoices(s: String?): Map<String, String> = s.orEmpty().split(';').mapNotNull { e ->
             val i = e.indexOf('=')
@@ -171,7 +163,8 @@ class SettingsStore(private val context: Context) {
         val words = booleanPreferencesKey("listen_words")
         val follow = booleanPreferencesKey("listen_follow")
         val online = booleanPreferencesKey("listen_online")
-        val edgeVersion = stringPreferencesKey("listen_edge_version")
+        /** No longer used: a setting of the online voices the app once had of its own (removed when the settings are saved). */
+        val oldEdgeVersion = stringPreferencesKey("listen_edge_version")
         val voices = stringPreferencesKey("listen_voices")
     }
 
@@ -236,7 +229,6 @@ class SettingsStore(private val context: Context) {
             words = p[L.words] ?: d.words,
             follow = p[L.follow] ?: d.follow,
             online = p[L.online] ?: d.online,
-            edgeVersion = p[L.edgeVersion]?.takeIf(ListenPrefs::validEdgeVersion) ?: d.edgeVersion,
             voices = ListenPrefs.decodeVoices(p[L.voices]),
         )
     }
@@ -251,7 +243,7 @@ class SettingsStore(private val context: Context) {
             p[L.words] = l.words
             p[L.follow] = l.follow
             p[L.online] = l.online
-            p[L.edgeVersion] = l.edgeVersion.trim()
+            p.remove(L.oldEdgeVersion)
             p[L.voices] = ListenPrefs.encodeVoices(l.voices)
         }
     }

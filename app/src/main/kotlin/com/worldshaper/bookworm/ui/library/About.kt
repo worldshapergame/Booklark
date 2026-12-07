@@ -86,12 +86,17 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
                 val unknown = o["unknownLicenses"]?.jsonArray.orEmpty().map { it.jsonObject }
                 // MuPDF names its licence by address only
                 val agpl = unknown.any { it.str("url").orEmpty().contains("agpl", ignoreCase = true) }
+                // LuaJ names "MIT License" by address only
+                val mit = unknown.any { it.str("name").orEmpty().startsWith("MIT", ignoreCase = true) }
                 val licence = when {
                     ids.isNotEmpty() -> ids.joinToString(" or ")
                     agpl -> "AGPL-3.0"
+                    mit -> "MIT"
                     else -> unknown.firstNotNullOfOrNull { it.str("name") } ?: "see its website"
                 }
-                val text = ids.firstNotNullOfOrNull { textFor(it) } ?: if (agpl) LICENCE_TEXT else null
+                // a library's own licence text (with its copyright) when the app carries one, else the licence's
+                val text = o.str("artifactId")?.let(::textFor) ?: ids.firstNotNullOfOrNull { textFor(it) }
+                    ?: if (agpl) LICENCE_TEXT else if (mit) textFor("MIT") else null
                 val name = o.str("name")?.takeIf { it.isNotBlank() && it != "null" } ?: o.str("artifactId") ?: return@forEach
                 credits += Credit(name, o.str("version").orEmpty(), licence, text,
                     o["scm"]?.jsonObject?.str("url") ?: unknown.firstNotNullOfOrNull { it.str("url") })

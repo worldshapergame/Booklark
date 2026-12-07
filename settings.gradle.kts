@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "bookworm"
-include(":core", ":native", ":app")
+include(":core", ":native", ":mods", ":app")

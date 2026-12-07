@@ -81,6 +81,7 @@ licensee {
         "Unlicense", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0-only", "GPL-3.0-or-later", "GPL-2.0-or-later",
         "LGPL-2.1-or-later", "LGPL-3.0-only", "LGPL-3.0-or-later")) allow(id)
     allowUrl("https://www.gnu.org/licenses/agpl-3.0.html") { because("MuPDF names the GNU AGPL v3 by its address") }
+    allowUrl("http://luaj.sourceforge.net/license.txt") { because("LuaJ names its MIT licence by its address") }
     bundleAndroidAsset.set(true)
 }
 
@@ -165,6 +166,7 @@ ksp {
 dependencies {
     implementation(project(":core"))
     implementation(project(":native"))
+    implementation(project(":mods"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
