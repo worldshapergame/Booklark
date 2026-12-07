@@ -86,6 +86,12 @@ class LinkedNotesTest {
         // a link that says only the page: the note there beginning with the mark
         assertEquals("2. Both of them went to sea.", NoteLinks.note("2", pages[2], Float.NaN, printed = true)?.paragraphs?.single()?.text?.trim())
         assertNull(NoteLinks.note("3", pages[2], Float.NaN, printed = true))
+        // a reflowed book's links can leave out the page's top margin, putting the place above the note (on the
+        // heading, or on the note before): the note beginning with the mark is still the one taken
+        for ((mark, at) in listOf("1" to "1. The mill", "2" to "2. Both")) {
+            val y = pages[2].text.top(pages[2].text.text.indexOf(at)) - 36f
+            assertEquals(at, NoteLinks.note(mark, pages[2], y, printed = true)?.paragraphs?.single()?.text?.trim()?.take(at.length))
+        }
     }
 
     @Test

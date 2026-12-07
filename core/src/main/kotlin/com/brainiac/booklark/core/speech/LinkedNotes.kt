@@ -78,29 +78,27 @@ object NoteLinks {
 
     /**
      * The note at height [y] of [target], the page a mark links to: the paragraph beginning there (with those going on
-     * from it at the foot of the page, for a footnote). When the link says only the page ([y] NaN), the paragraph there
-     * beginning with the [mark]. Null when what is there is not a note: a heading.
+     * from it at the foot of the page, for a footnote). A paragraph there beginning with the [mark] is taken first, the
+     * one nearest [y] when there are several: a note's own number is surer than the height, which in a reflowed book
+     * can leave out the page's top margin. When the link says only the page ([y] NaN), it is the only way. Null when
+     * what is there is not a note: a heading.
      */
     fun note(mark: String, target: FlowPage, y: Float, printed: Boolean): LinkedNote? {
         val t = target.text
         val items = Reflow(listOf(target), printed).flow { _, _ -> false }.filterIsInstance<FlowParagraph>()
-        var best = -1
-        var bestAt: Mark? = null
-        var distance = Float.MAX_VALUE
-        for ((i, p) in items.withIndex()) {
-            val f = first(p) ?: continue
-            if (f.page != target.index || !t.placed(f.char)) continue
-            if (y.isNaN()) {
-                if (Narration.leadingMark(p)?.first != mark) continue
-                best = i; bestAt = f
-                break
-            }
-            // the paragraph whose first line is at the place linked to, or the first below it
-            if (t.bottom(f.char) <= y) continue
-            val d = abs(t.top(f.char) - y)
-            if (d < distance) { distance = d; best = i; bestAt = f }
+        // the paragraphs beginning on this page, and where
+        val begun = items.indices.mapNotNull { i ->
+            first(items[i])?.takeIf { it.page == target.index && t.placed(it.char) }?.let { i to it }
         }
-        val at = bestAt ?: return null
+        val numbered = begun.filter { (i, _) -> Narration.leadingMark(items[i])?.first == mark }
+        // the paragraph whose first line is at the place linked to, or the nearest below it
+        fun nearest(among: List<Pair<Int, Mark>>) =
+            among.filter { (_, f) -> t.bottom(f.char) > y }.minByOrNull { (_, f) -> abs(t.top(f.char) - y) }
+        val (best, at) = when {
+            y.isNaN() -> numbered.firstOrNull()
+            numbered.isNotEmpty() -> nearest(numbered) ?: numbered.minBy { (_, f) -> abs(t.top(f.char) - y) }
+            else -> nearest(begun)
+        } ?: return null
         val p = items[best]
         if (p.kind.heading || p.text.none { it.isLetterOrDigit() }) return null
         val paragraphs = mutableListOf(p)
