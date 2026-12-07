@@ -62,7 +62,11 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 **Audiobooks:** select a book and choose ⋮ > **Make an audiobook**. In the reader it is in the ⋮ menu too.
 - Make the whole book, or the chapters from one to another, read by the voice you listen with, at your speed.
 - **Audio** is an M4B audiobook: AAC at 44.1 kHz, the book's cover, its title and author, and its chapters. The chapters are written both as a Nero chapter list and as a QuickTime chapter track, so players such as Apple Books and VLC show them.
-- **Video** is an MP4 for YouTube: the sound with a 1280×720 card for each chapter (the cover, title, author, chapter, and the voice).
+- **Video** is a 1920×1080 MP4 for YouTube, to be read as well as heard (by people who can't listen, or learning the language):
+  - it begins with a card: the cover, title, author, and the voice;
+  - then it shows each page as it is read, with the sentence being said marked on it and written large beside it;
+  - the chapter and the page (with how far through the book it is) are always on screen;
+  - a note read where a link cites it is shown as a note, with the page citing it kept in view.
 - It is made in the background, one at a time, with its progress in a notification that can stop it.
 - ⋮ menu > **Audiobooks** lists the ones made:
   - **Play**, **Share** or **Save to…** any folder;

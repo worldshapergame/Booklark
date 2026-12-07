@@ -1,6 +1,7 @@
 package com.brainiac.booklark.audiobook
 
 import android.graphics.Bitmap
+import android.graphics.RectF
 import com.brainiac.booklark.core.audiobook.AudiobookText
 import com.brainiac.booklark.core.audiobook.Avc
 import com.brainiac.booklark.core.audiobook.Chapter
@@ -11,9 +12,12 @@ import com.brainiac.booklark.core.speech.Languages
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.core.speech.NarrationSettings
 import com.brainiac.booklark.core.speech.Part
+import com.brainiac.booklark.core.speech.Utterance
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.CoverMode
 import com.brainiac.booklark.data.Storage
+import com.brainiac.booklark.doc.PageBox
+import com.brainiac.booklark.doc.RenderedPage
 import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.Script
@@ -23,6 +27,7 @@ import com.brainiac.booklark.ui.library.coverImage
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import kotlin.coroutines.coroutineContext
+import kotlin.math.abs
 
 /** How far an audiobook being made has got: through the pages chosen, the sound made so far, the chapter it is in. */
 data class MakingProgress(val fraction: Float, val heardMs: Long, val chapter: String?)
@@ -35,8 +40,9 @@ class AudiobookException(message: String, cause: Throwable? = null) : Exception(
 
 /**
  * Reads pages of a book aloud into a file, as listening to it would: the same voice, speed, notes and running heads.
- * The sound becomes AAC in an M4B audiobook with the book's chapters and cover, or, for a video, goes with a card for
- * each chapter in an MP4 that YouTube takes.
+ * The sound becomes AAC in an M4B audiobook with the book's chapters and cover, or, for a video, goes with pictures
+ * in an MP4 that YouTube takes: a card with the cover first, then each page as it is read, the sentence being said
+ * marked on it and written large beside it, with the chapter and the page, so it can be read as well as heard.
  */
 class AudiobookMaker(private val narrator: Narrator, private val storage: Storage, private val recognition: Recognition) {
     suspend fun make(
@@ -79,12 +85,13 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
             var audioTrack: Mp4Writer.Audio? = null
             var aac: AacEncoder? = null
             var avc: AvcEncoder? = null
+            var drawn: RenderedPage? = null
             try {
                 aac = AacEncoder(RATE, BITRATE) { e ->
                     val t = audioTrack ?: mp4.audio(RATE, 1, aac!!.config, BITRATE).also { audioTrack = it }
                     t.write(e.data, duration = AAC_FRAME)
                 }
-                // the video: a card a second, changed when the chapter does; each picture kept until the next one's time is known
+                // the video: each picture kept until the next one's time is known
                 var videoTrack: Mp4Writer.Video? = null
                 var held: Encoded? = null
                 fun picture(e: Encoded?, endUs: Long) {
@@ -98,24 +105,53 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
                     held = e
                 }
                 if (video) avc = AvcEncoder(Cards.WIDTH, Cards.HEIGHT) { e -> picture(e, 0) }
-                var frames = 0L
-                var shown = -2
-                var card: Yuv? = null
-                val reader = { voices.values.maxByOrNull { it.second }?.first?.let { voiceName(it) } ?: "Booklark" }
-                fun pictures(untilMs: Long) {
+                // what is shown from when it is given on, given again each second until the next
+                var frame: Yuv? = null
+                var lastUs = -1L
+                var tickMs = 0L
+                fun put(us: Long) {
                     val enc = avc ?: return
-                    while (frames * 1000 < untilMs) {
-                        val ms = frames * 1000
-                        val k = chapters.indexOfLast { it.startMs <= ms }
-                        if (k != shown || card == null) {
-                            val b = Cards.card(cover, book.title, book.author, chapters.getOrNull(k)?.title ?: part, reader())
-                            card = Yuv.of(b)
-                            b.recycle()
-                            shown = k
-                        }
-                        enc.write(card!!, ms * 1000)
-                        frames++
+                    val f = frame ?: return
+                    if (us > lastUs) { enc.write(f, us); lastUs = us }
+                }
+                fun hold(untilMs: Long) {
+                    if (frame == null) return
+                    while (tickMs < untilMs) { put(tickMs * 1000); tickMs += 1000 }
+                }
+                fun show(b: Bitmap, atMs: Long) {
+                    hold(atMs)
+                    frame = Yuv.of(b)
+                    b.recycle()
+                    put(atMs * 1000)
+                }
+                // the page being read, drawn once for all its sentences
+                var shownPage = -1
+                var drawnBox: PageBox? = null
+                suspend fun pagePicture(u: Utterance, voice: String): Bitmap {
+                    val at = u.at?.page
+                    val index = when {
+                        at == null -> shownPage.coerceAtLeast(from)
+                        // a note at the end of the chapter or the book: heard where it is cited, which stays in view
+                        u.part == Part.NOTE && shownPage >= 0 && abs(at - shownPage) > 1 -> shownPage
+                        else -> at
                     }
+                    if (index != shownPage || drawn == null) {
+                        drawn?.bitmap?.recycle()
+                        drawn = src.mu.renderFit(index, Cards.PAGE_WIDTH, Cards.PAGE_HEIGHT)
+                        drawnBox = src.mu.bounds(index)
+                        shownPage = index
+                    }
+                    val d = drawn!!
+                    val box = drawnBox!!
+                    val scale = minOf(Cards.PAGE_WIDTH / box.width, Cards.PAGE_HEIGHT / box.height)
+                    val text = script.text(index)
+                    val marks = u.spots().filter { it.page == index }.flatMap { text.rects(it.start until it.end) }.map { r ->
+                        RectF((r[0] - box.x0) * scale, (r[1] - box.y0) * scale, (r[2] - box.x0) * scale, (r[3] - box.y0) * scale)
+                    }
+                    return Cards.page(
+                        d.bitmap, marks, book.title, chapters.lastOrNull()?.title ?: part, u.text.trim(), u.part == Part.NOTE,
+                        "Page ${index + 1} of ${src.pages}", (index + 1f) / src.pages, voice,
+                    )
                 }
 
                 var last: Part? = null
@@ -130,7 +166,9 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
                     } ?: break
                     for (u in batch) {
                         coroutineContext.ensureActive()
-                        page = u.at?.page ?: page
+                        val at = u.at?.page
+                        // a note read where a link cites it may stand at the end of the book: reading hasn't got there
+                        if (at != null && !(u.part == Part.NOTE && abs(at - page) > 1)) page = at
                         if (page >= until) break@read
                         // the chapters that begin by here begin now; of several at once, the last is the one heard
                         while (nextPart < parts.size && parts[nextPart].page <= page) {
@@ -143,6 +181,17 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
                         said++
                         val sound = s.sound
                         val pcm = if (sound.rate == RATE) sound.pcm else Narrator.resample(sound.pcm, sound.rate, RATE)
+                        if (avc != null) {
+                            val voice = voiceName(s.voice)
+                            if (said == 1) {
+                                // the video begins with the book's card, a moment before the voice
+                                show(Cards.card(cover, book.title, book.author, chapters.lastOrNull()?.title ?: part, voice), samples * 1000 / RATE)
+                                val quiet = ShortArray(INTRO_MS * RATE / 1000)
+                                aac.write(quiet)
+                                samples += quiet.size
+                            }
+                            show(pagePicture(u, voice), samples * 1000 / RATE)
+                        }
                         if (u.part == Part.NOTE && last != Part.NOTE) { aac.write(CHIME); samples += CHIME.size }
                         aac.write(pcm)
                         val pause = ShortArray(u.pauseAfter * RATE / 1000)
@@ -151,7 +200,6 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
                         last = u.part
                         val v = s.voice
                         voices[v.key] = v to ((voices[v.key]?.second ?: 0L) + pcm.size)
-                        pictures(samples * 1000 / RATE)
                         progress(MakingProgress(((page - from + 1f) / (until - from)).coerceIn(0f, 1f), samples * 1000 / RATE, chapters.lastOrNull()?.title))
                     }
                 }
@@ -159,7 +207,7 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
                 aac.finish()
                 val totalMs = samples * 1000 / RATE
                 avc?.let { enc ->
-                    pictures(totalMs)
+                    hold(totalMs)
                     enc.finish()
                     picture(null, totalMs * 1000)
                 }
@@ -179,6 +227,7 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
             } finally {
                 runCatching { aac?.close() }
                 runCatching { avc?.close() }
+                drawn?.bitmap?.recycle()
                 cover.recycle()
             }
         }
@@ -191,6 +240,8 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
         const val RATE = 44_100
         const val BITRATE = 96_000
         private const val AAC_FRAME = 1024
+        /** How long a video shows the book's card before the voice begins. */
+        private const val INTRO_MS = 2500
         private val CHIME = Narrator.chime(RATE)
 
         /** "Supertonic Female 1" for "Female 1 (Supertonic)": the engine first, as a credit reads. */

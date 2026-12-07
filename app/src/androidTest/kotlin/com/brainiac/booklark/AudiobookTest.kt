@@ -95,8 +95,8 @@ class AudiobookTest {
         val formats = (0 until ex.trackCount).map(ex::getTrackFormat)
         val video = formats.single { it.getString(MediaFormat.KEY_MIME)!!.startsWith("video/") }
         assertEquals(MediaFormat.MIMETYPE_VIDEO_AVC, video.getString(MediaFormat.KEY_MIME))
-        assertEquals(1280, video.getInteger(MediaFormat.KEY_WIDTH))
-        assertEquals(720, video.getInteger(MediaFormat.KEY_HEIGHT))
+        assertEquals(1920, video.getInteger(MediaFormat.KEY_WIDTH))
+        assertEquals(1080, video.getInteger(MediaFormat.KEY_HEIGHT))
         assertTrue(formats.any { it.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC })
         val videoMs = video.getLong(MediaFormat.KEY_DURATION) / 1000
         assertTrue("$videoMs ms of pictures for ${made.durationMs} of sound", abs(videoMs - made.durationMs) < 1100)
@@ -104,15 +104,23 @@ class AudiobookTest {
 
         retrieve(out) { m ->
             assertEquals("yes", m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))
-            // a picture decodes: the card, dark around the words
-            val frame = m.getFrameAtTime(1_500_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            // a picture decodes: first the card, dark around the words
+            val frame = m.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST)
             assertNotNull("a picture", frame)
             frame!!
-            assertEquals(1280, frame.width)
+            assertEquals(1920, frame.width)
             val corner = frame.getPixel(8, 8)
             assertTrue("dark background: ${Integer.toHexString(corner)}", (corner shr 16 and 0xFF) < 60)
-            val bright = (0 until frame.height step 2).sumOf { y -> (640 until 1280 step 2).count { x -> (frame.getPixel(x, y) shr 16 and 0xFF) > 200 } }
+            val bright = (0 until frame.height step 2).sumOf { y -> (960 until 1920 step 2).count { x -> (frame.getPixel(x, y) shr 16 and 0xFF) > 200 } }
             assertTrue("the title is drawn: $bright", bright > 400)
+            fun paper(b: android.graphics.Bitmap) = (0 until 40).sumOf { k -> b.getPixel(250 + k * 5, 300 + k * 12) shr 8 and 0xFF } / 40
+            // then the pages as they are read: paper on the left, the sentence marked on it
+            val page = m.getFrameAtTime(made.durationMs * 1000 / 2, MediaMetadataRetriever.OPTION_CLOSEST)!!
+            assertTrue("a page: ${paper(page)}", paper(page) > 190)
+            val yellow = (0 until page.height step 3).sumOf { y ->
+                (56 until 900 step 3).count { x -> val p = page.getPixel(x, y); (p shr 16 and 0xFF) > 220 && (p shr 8 and 0xFF) > 190 && (p and 0xFF) < 160 }
+            }
+            assertTrue("the sentence being said is marked: $yellow", yellow > 200)
         }
     }
 

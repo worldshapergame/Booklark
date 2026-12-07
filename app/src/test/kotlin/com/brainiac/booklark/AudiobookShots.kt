@@ -145,6 +145,56 @@ class AudiobookShots {
         assertTrue("$bright bright pixels", bright > 2000)
     }
 
+    @Test fun aVideosPageWithTheSentenceMarked() {
+        // a page as MuPDF draws it, as large as a video's page is
+        val w = 620
+        val h = Cards.PAGE_HEIGHT
+        val page = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(page)
+        c.drawColor(Color.WHITE)
+        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 27f; typeface = android.graphics.Typeface.SERIF }
+        val lines = listOf(
+            "The orchard kept its silence the way an", "old house keeps the warmth of a fire long", "after the last log has burned down. Maren",
+            "walked between the rows with her hands", "in her coat, counting the trees she had", "planted with her father.",
+        )
+        val lineH = 44f
+        for (k in 0 until 20) c.drawText(lines[k % lines.size], 40f, 90f + k * lineH, ink)
+        // the second sentence: the end of the third line, and the three after it
+        val marks = listOf(
+            android.graphics.RectF(470f, 90f + 2 * lineH - 24f, 580f, 90f + 2 * lineH + 8f),
+            android.graphics.RectF(40f, 90f + 3 * lineH - 24f, 580f, 90f + 3 * lineH + 8f),
+            android.graphics.RectF(40f, 90f + 4 * lineH - 24f, 570f, 90f + 4 * lineH + 8f),
+            android.graphics.RectF(40f, 90f + 5 * lineH - 24f, 340f, 90f + 5 * lineH + 8f),
+        )
+        val frame = Cards.page(
+            page, marks, "The Orchard Book", "Chapter Two: The Long Field",
+            "Maren walked between the rows with her hands in her coat, counting the trees she had planted with her father.",
+            note = false, where = "Page 12 of 320", through = 12 / 320f, voice = "Supertonic Female 1",
+        )
+        assertEquals(Cards.WIDTH, frame.width)
+        assertEquals(Cards.HEIGHT, frame.height)
+        File("build/shots").mkdirs()
+        File("build/shots/audiobook_page.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // the page is drawn at the picture's full height: where it lands, and how much larger
+        val fit = minOf(Cards.PAGE_WIDTH / w.toFloat(), Cards.PAGE_HEIGHT / h.toFloat())
+        val top = (Cards.HEIGHT - h * fit) / 2
+        fun at(x: Float, y: Float) = frame.getPixel((56 + x * fit).toInt(), (top + y * fit).toInt())
+        // the paper under the marked sentence goes yellow; the paper around it stays white
+        // (past the end of a line's words, below its letters)
+        val marked = at(555f, 90f + 4 * lineH + 2f)
+        assertTrue(Integer.toHexString(marked), Color.red(marked) > 230 && Color.blue(marked) < 160)
+        val plain = at(600f, 90f + 7 * lineH + 2f)
+        assertTrue(Integer.toHexString(plain), Color.blue(plain) > 240)
+        // the words beside the page are drawn
+        val px = IntArray(Cards.WIDTH * Cards.HEIGHT).also { frame.getPixels(it, 0, Cards.WIDTH, 0, 0, Cards.WIDTH, Cards.HEIGHT) }
+        val right = (56 + (w * fit).toInt() + 80)
+        val bright = (0 until Cards.HEIGHT).sumOf { y -> (right until Cards.WIDTH).count { x -> Color.red(px[y * Cards.WIDTH + x]) > 200 } }
+        assertTrue("$bright bright pixels", bright > 5000)
+        // and a note is said to be one
+        val note = Cards.page(page, emptyList(), "The Orchard Book", null, "The lane is gone now; a road runs where it was.", note = true, "Page 14 of 320", 14 / 320f, "Supertonic Female 1")
+        File("build/shots/audiobook_page_note.png").outputStream().use { note.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun coloursAsVideoTakesThem() {
         fun solid(c: Int) = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).also { Canvas(it).drawColor(c) }
         // BT.709 in its limited range, to within one step (the sums are done in whole numbers)

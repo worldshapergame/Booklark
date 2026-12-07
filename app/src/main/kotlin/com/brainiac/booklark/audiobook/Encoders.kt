@@ -134,7 +134,8 @@ internal class AvcEncoder(val width: Int, val height: Int, private val out: (Enc
             if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             if (baseline) {
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel31)
+                // 3.1 goes up to 1280×720; 4, to 1920×1080
+                setInteger(MediaFormat.KEY_LEVEL, if (width * height > 1280 * 720) MediaCodecInfo.CodecProfileLevel.AVCLevel4 else MediaCodecInfo.CodecProfileLevel.AVCLevel31)
             }
         }
         try {
@@ -213,7 +214,8 @@ internal class AvcEncoder(val width: Int, val height: Int, private val out: (Enc
     companion object {
         const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
         private const val WAIT_US = 10_000L
-        private const val BITRATE = 600_000
+        /** For pages whose type should be sharp: a still picture costs little of it, so a page read slowly costs little. */
+        private const val BITRATE = 1_000_000
         const val KEY_EVERY_S = 10
     }
 }

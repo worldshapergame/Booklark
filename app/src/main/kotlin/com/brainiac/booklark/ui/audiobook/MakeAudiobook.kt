@@ -113,7 +113,7 @@ fun MakeAudiobookSheet(title: String, found: Result<BookToMake>?, onClose: () ->
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Label("As")
                 Choice("Audio", "An M4B audiobook, with its chapters and cover, for any audiobook player", !video) { video = false }
-                Choice("Video", "An MP4 with the cover and each chapter's title on screen, ready for YouTube", video) { video = true }
+                Choice("Video", "An MP4 for YouTube showing each page as it is read, the sentence marked and written large beside it, with the chapter and page", video) { video = true }
                 Label("How much")
                 when {
                     found == null -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
