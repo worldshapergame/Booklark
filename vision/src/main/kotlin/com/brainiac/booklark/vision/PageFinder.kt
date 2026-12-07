@@ -19,7 +19,17 @@ import kotlin.math.sin
  */
 object PageFinder {
     /** Where the page is, in the photo's coordinates, and how sure the finder is of it (0 to 1). */
-    data class Found(val quad: Quad, val confidence: Float)
+    /**
+     * A page found: its outline as four sides, how sure that is, and how far its edges [bow] away from those sides
+     * (as a share of a side's length), which a page curving up to a book's spine does and a flat sheet doesn't.
+     */
+    data class Found(val quad: Quad, val confidence: Float, val bow: Float = 0f) {
+        /** Curved enough to need flattening ([Flattener]) as well as straightening. */
+        val bent: Boolean get() = bow > BENT
+    }
+
+    /** How far a page's edges may bow from straight (as a share of a side) before it is taken as bent. */
+    const val BENT = 0.02f
 
     /** The size the photo is looked at by [find], on its longer side. */
     const val WORK = 360
@@ -55,7 +65,32 @@ object PageFinder {
         val confidence = (straight * covered * min(1f, contrast / 40f)).coerceIn(0f, 1f)
         val sx = photo.width.toFloat() / w
         val sy = photo.height.toFloat() / h
-        return Found(quad.scaled(sx, sy), confidence)
+        return Found(quad.scaled(sx, sy), confidence, bow(quad, edge))
+    }
+
+    /**
+     * How far [edge] bows away from [quad]'s sides: for each side, the outline's points nearest it (leaving out its
+     * ends, where the corners round off) are measured from it, and the one at four fifths of the way, so that a thumb
+     * over the edge or a nick doesn't count, as a share of the side's length. The most of the four sides.
+     */
+    private fun bow(quad: Quad, edge: List<Point>): Float {
+        val c = quad.corners
+        val off = Array(4) { ArrayList<Float>() }
+        for (p in edge) {
+            var side = -1
+            var nearest = Float.MAX_VALUE
+            for (s in 0 until 4) {
+                val d = distanceToSegment(p, c[s], c[(s + 1) % 4])
+                if (d < nearest) { nearest = d; side = s }
+            }
+            val a = c[side]
+            val b = c[(side + 1) % 4]
+            val len = a.distance(b)
+            if (len < 8f) continue
+            val t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len)
+            if (t > 0.1f && t < 0.9f) off[side] += nearest / len
+        }
+        return off.filter { it.size >= 8 }.maxOfOrNull { d -> d.sorted()[(d.size * 4 / 5).coerceAtMost(d.size - 1)] } ?: 0f
     }
 
     /**

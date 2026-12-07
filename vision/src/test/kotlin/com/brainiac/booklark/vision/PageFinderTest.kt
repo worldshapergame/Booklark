@@ -121,8 +121,10 @@ class PageFinderTest {
         val diagonal = hypot(W.toFloat(), H.toFloat())
         val rough = off(corners, found.quad)
         val close = off(corners, fine)
-        println("$name: confidence ${"%.2f".format(found.confidence)}, corners off by ${"%.1f".format(rough)} px, then ${"%.1f".format(close)} px")
+        println("$name: confidence ${"%.2f".format(found.confidence)}, corners off by ${"%.1f".format(rough)} px, then ${"%.1f".format(close)} px, bowing ${"%.1f".format(found.bow * 100)}%")
         assertTrue("$name: confidence ${found.confidence}", found.confidence >= 0.7f)
+        // a flat sheet isn't taken for a bent page
+        assertTrue("$name: bowing ${found.bow}", !found.bent)
         assertTrue("$name: found corners $rough px off", rough <= diagonal * 0.01f)
         assertTrue("$name: refined corners $close px off", close <= diagonal * 0.002f)
         // the order: clockwise on the screen from the corner nearest the top left

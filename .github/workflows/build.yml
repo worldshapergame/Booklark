@@ -60,15 +60,15 @@ jobs:
           key: piper-b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25-it_IT-paola-medium
       - name: Piper voice
         run: gradle --no-daemon -q :voices:fetchPiper -Pinto="$HOME/.cache/booklark/piper" -Pvoice=it_IT-paola-medium
-      # the text recognition models (38 MB, and the Russian and Greek recognisers, 16 MB) for the tests that really
-      # read, the same way
+      # the text recognition models (38 MB, the Russian and Greek recognisers, 16 MB, and the page flattener, 32 MB)
+      # for the tests that really read, the same way
       - name: Text recognition model cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/booklark/ocr
-          key: ocr-${{ hashFiles('vision/src/main/kotlin/com/brainiac/booklark/vision/OcrPacks.kt') }}
+          key: ocr-${{ hashFiles('vision/src/main/kotlin/com/brainiac/booklark/vision/OcrPacks.kt') }}-eslav-el-flatten
       - name: Text recognition models
-        run: gradle --no-daemon -q :vision:fetchOcr -Pinto="$HOME/.cache/booklark/ocr" -Ppacks=ocr-eslav,ocr-el
+        run: gradle --no-daemon -q :vision:fetchOcr -Pinto="$HOME/.cache/booklark/ocr" -Ppacks=ocr-eslav,ocr-el,ocr-flatten
       # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
       # tests draw their pages in these fonts
       - name: ffprobe, poppler and fonts
