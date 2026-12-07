@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files handed to other apps: quote pictures and exported notes, written under the cache. -->
+<!-- Files handed to other apps: quote pictures and exported notes, written under the cache; audiobooks that were made. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <files-path name="audiobooks" path="audiobooks/" />
 </paths>

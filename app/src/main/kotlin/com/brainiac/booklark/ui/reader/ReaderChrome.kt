@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -101,6 +102,7 @@ internal fun ReaderTopBar(
     autoLabel: String = "Turn pages by themselves", onAuto: () -> Unit = {},
     /** For a PDF: whether its text is shown reflowed (null for books that can't be). */
     reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
+    onAudiobook: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -127,6 +129,7 @@ internal fun ReaderTopBar(
                     DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
                     DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })
                     DropdownMenuItem({ Text("Use this page as the cover") }, { menu = false; onCover() }, leadingIcon = { Icon(Icons.Outlined.Image, null) })
+                    DropdownMenuItem({ Text("Make an audiobook") }, { menu = false; onAudiobook() }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) })
                 }
             }
         },

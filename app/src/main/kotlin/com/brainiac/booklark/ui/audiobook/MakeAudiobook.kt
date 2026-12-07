@@ -1,0 +1,202 @@
+package com.brainiac.booklark.ui.audiobook
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.brainiac.booklark.AppGraph
+import com.brainiac.booklark.audiobook.AudiobookMaker
+import com.brainiac.booklark.audiobook.AudiobookRequest
+import com.brainiac.booklark.audiobook.AudiobookSource
+import com.brainiac.booklark.core.audiobook.Part
+import com.brainiac.booklark.data.BookEntity
+
+/** What the dialog found in the book: its chapters, its page count, and the voice that will read it. */
+class BookToMake(val chapters: List<Part>, val pages: Int, val voice: String?, val speed: Float, val ranges: (Int, Int) -> IntRange)
+
+/**
+ * Makes an audiobook of [book]: as audio or as a video, the whole book or some of its chapters, read by the voice it
+ * is listened to with. It is made in the background; [onMade] then shows the list of audiobooks.
+ */
+@Composable
+fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, onMade: () -> Unit) {
+    val context = LocalContext.current
+    var source by remember { mutableStateOf<AudiobookSource?>(null) }
+    val found by produceState<Result<BookToMake>?>(null, book.id) {
+        value = runCatching {
+            val src = AudiobookSource.open(graph.storage, book).also { source = it }
+            val narrator = graph.narrator
+            val voice = narrator.readingVoice(narrator.bookLanguage(src.mu, book.language))
+            BookToMake(src.chapters, src.pages, voice?.let(AudiobookMaker::voiceName), narrator.listenPrefs.speed, src::pagesOf)
+        }
+    }
+    DisposableEffect(book.id) { onDispose { source?.close() } }
+    // the progress is shown in a notification, which needs leave on Android 13 and later
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    MakeAudiobookSheet(
+        book.title, found, onClose = onClose,
+        onMake = { video, first, last ->
+            val f = found?.getOrNull() ?: return@MakeAudiobookSheet
+            val whole = first == null || last == null
+            val pages = if (whole) 0 until f.pages else f.ranges(first!!, last!!)
+            val part = if (whole) null else partName(f.chapters, first!!, last!!)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            graph.audiobooks.make(AudiobookRequest(book.id, book.title, pages.first, pages.last + 1, video, part))
+            onMade()
+        },
+    )
+}
+
+/** "Chapter 3", or "Chapter 3 to Chapter 5". */
+fun partName(chapters: List<Part>, first: Int, last: Int): String =
+    if (first == last) chapters[first].title else "${chapters[first].title} to ${chapters[last].title}"
+
+/** The dialog's face: the choices, and the rights to share what is made. [onMake] gets null chapters for the whole book. */
+@Composable
+fun MakeAudiobookSheet(title: String, found: Result<BookToMake>?, onClose: () -> Unit, onMake: (video: Boolean, first: Int?, last: Int?) -> Unit) {
+    var video by rememberSaveable { mutableStateOf(false) }
+    var some by rememberSaveable { mutableStateOf(false) }
+    var first by rememberSaveable { mutableIntStateOf(0) }
+    var last by rememberSaveable { mutableIntStateOf(0) }
+    val f = found?.getOrNull()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Make an audiobook") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Label("As")
+                Choice("Audio", "An M4B audiobook, with its chapters and cover, for any audiobook player", !video) { video = false }
+                Choice("Video", "An MP4 with the cover and each chapter's title on screen, ready for YouTube", video) { video = true }
+                Label("How much")
+                when {
+                    found == null -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Looking through the book", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    f == null -> Text("The book couldn't be opened", color = MaterialTheme.colorScheme.error)
+                    else -> {
+                        Choice("The whole book", "${f.pages} pages", !some) { some = false }
+                        if (f.chapters.size >= 2) {
+                            Choice("Some chapters", "From one chapter to another", some) { some = true }
+                            if (some) Column(Modifier.padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ChapterPick("From", f.chapters, first) { first = it; if (last < it) last = it }
+                                ChapterPick("To", f.chapters, last.coerceAtLeast(first)) { last = it; if (first > it) first = it }
+                            }
+                        } else {
+                            Text("The book has no contents to choose chapters from.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 40.dp))
+                        }
+                    }
+                }
+                Label("Read by")
+                Text(
+                    when {
+                        f == null -> "The voice you listen with"
+                        f.voice == null -> "No voice can read it yet: choose one in the Listen settings"
+                        else -> "${f.voice}, at ${"%.2f".format(f.speed).trimEnd('0').trimEnd('.')}×, as you listen. Change it in the reader's Listen settings."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(top = 8.dp)) {
+                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(
+                            "Share audiobooks only of books you may: out of copyright, your own, or with the rights holder's leave. " +
+                                "The file and its description say a machine voice reads it.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Text(
+                    "It is made in the background, which takes a while: a notification shows how far it has got.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton({ if (some) onMake(video, first, last.coerceAtLeast(first)) else onMake(video, null, null) }, enabled = f?.voice != null) { Text("Make") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun Choice(name: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, null)
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ChapterPick(label: String, chapters: List<Part>, chosen: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+            Text("$label: ${chapters[chosen].title}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
+            chapters.forEachIndexed { i, c ->
+                DropdownMenuItem({ Text(c.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, { open = false; onPick(i) })
+            }
+        }
+    }
+}

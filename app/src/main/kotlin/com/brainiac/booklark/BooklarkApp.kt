@@ -2,6 +2,8 @@ package com.brainiac.booklark
 
 import android.app.Application
 import android.system.Os
+import com.brainiac.booklark.audiobook.AudiobookMaker
+import com.brainiac.booklark.audiobook.Audiobooks
 import com.brainiac.booklark.data.AppDatabase
 import com.brainiac.booklark.data.Backups
 import com.brainiac.booklark.data.Fonts
@@ -65,6 +67,10 @@ class AppGraph(app: Application) {
 
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
     val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper) }
+
+    /** Audiobooks made from books, and those being made. */
+    val audiobooks = Audiobooks(app)
+    val audiobookMaker by lazy { AudiobookMaker(narrator, storage) }
 }
 
 class BooklarkApp : Application() {

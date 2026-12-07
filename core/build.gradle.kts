@@ -25,5 +25,10 @@ tasks.test {
     // -PartDir=... writes the procedural textures as PNGs (see ArtDump)
     systemProperty("artDir", (findProperty("artDir") as String?) ?: "")
     testLogging.showStandardStreams = findProperty("artDir") != null
+    // BOOKLARK_FFPROBE=/usr/bin/ffprobe: the audiobook files are checked by ffprobe and decoded by ffmpeg too
+    val probe = System.getenv("BOOKLARK_FFPROBE").orEmpty()
+    inputs.property("BOOKLARK_FFPROBE", probe)
+    if (probe.isNotEmpty()) environment("BOOKLARK_FFPROBE", probe)
+    System.getenv("BOOKLARK_AUDIOBOOK_OUT")?.takeIf { it.isNotEmpty() }?.let { environment("BOOKLARK_AUDIOBOOK_OUT", it); outputs.upToDateWhen { false } }
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

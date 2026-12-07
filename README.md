@@ -52,6 +52,19 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
   - Only voices whose model card names a licence that allows a paid app (CC0, public domain, CC BY, CC BY-SA, Apache, MIT, GPL) are offered, and only when the voice they were finetuned from allows it too. The list is pinned to one revision of rhasspy/piper-voices and every file is checked against its SHA-256.
   - Their phonemes come from eSpeak NG, built into the app at the commit Piper 1.9 uses, so each voice hears what it was trained on. Each voice's licence and credit (its makers, its training data, the voice it was finetuned from) are a tap away, and all of them are in About.
 
+**Audiobooks:** select a book and choose ⋮ > **Make an audiobook**. In the reader it is in the ⋮ menu too.
+- Make the whole book, or the chapters from one to another, read by the voice you listen with, at your speed.
+- **Audio** is an M4B audiobook: AAC at 44.1 kHz, the book's cover, its title and author, and its chapters. The chapters are written both as a Nero chapter list and as a QuickTime chapter track, so players such as Apple Books and VLC show them.
+- **Video** is an MP4 for YouTube: the sound with a 1280×720 card for each chapter (the cover, title, author, chapter, and the voice).
+- It is made in the background, one at a time, with its progress in a notification that can stop it.
+- ⋮ menu > **Audiobooks** lists the ones made:
+  - **Play**, **Share** or **Save to…** any folder;
+  - **Upload to YouTube** opens the YouTube app's upload screen with the video, from your own account.
+  - Its title and description are ready to copy. The description is also on the clipboard as YouTube opens, since the YouTube app may not fill them in itself.
+  - The description lists the chapters with their times, the way YouTube turns them into chapters (three or more, each at least 10 seconds).
+- Every file and description says it is read by a machine voice and names it, as the voice's licence asks (OpenRAIL-M for Supertonic). A Piper voice's licence and makers are credited.
+- Make and share audiobooks only of books you may share: out of copyright, your own, or with the rights holder's leave.
+
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
@@ -61,7 +74,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 2. Translation (live, on the page, read aloud).
 3. Faithful upscaling, per page or the whole book.
 4. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
-5. Audiobook export, and a pass for slower phones.
+5. A pass for slower phones.
 6. Google Play.
 
 ## Building

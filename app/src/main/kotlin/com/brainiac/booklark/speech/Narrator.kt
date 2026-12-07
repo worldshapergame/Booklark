@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.core.reading.Ribbon
 import com.brainiac.booklark.core.speech.Heard
+import com.brainiac.booklark.core.speech.LanguageGuesser
 import com.brainiac.booklark.core.speech.Languages
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.core.speech.NarrationSettings
@@ -234,9 +235,9 @@ class Narrator(
         if (s.playing) return
         // read to the end: again from the beginning
         if (s.ended) { _state.value = s.copy(ended = false, playing = true); scope.launch { lock.withLock { open?.let { begin(it, Mark(0, 0)) } } }; return }
-        if (!focus()) return
+        if (!focus()) { _state.value = s.copy(problem = NO_SPEAKER); return }
         output.play()
-        _state.value = s.copy(playing = true, held = false)
+        _state.value = s.copy(playing = true, held = false, problem = s.problem.takeIf { it != NO_SPEAKER })
         awake(true)
     }
 
@@ -417,16 +418,16 @@ class Narrator(
         val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null))
         if (mu.reflowable) lay(o, layout ?: Layout(360f, 600f, 16f, null, true)) else refresh(o)
         // a book that doesn't say which language it is in: the language of its first pages, rather than the phone's
-        if (known == null) guessLanguage(o)?.let { o.language = it }
+        if (known == null) guessLanguage(o.mu, o.pages)?.let { o.language = it }
         open = o
         return o
     }
 
-    /** The language most of the first pages of [o] are in; null when they have too little text to tell. */
-    private suspend fun guessLanguage(o: Open): String? {
+    /** The language most of the first [pages] of [mu] are in; null when they have too little text to tell. */
+    private suspend fun guessLanguage(mu: MuBook, pages: Int): String? {
         val text = StringBuilder()
-        for (p in 0 until minOf(o.pages, GUESS_PAGES)) {
-            val t = runCatching { o.mu.text(p, keep = false) }.getOrNull() ?: continue
+        for (p in 0 until minOf(pages, GUESS_PAGES)) {
+            val t = runCatching { mu.text(p, keep = false) }.getOrNull() ?: continue
             text.append(t.text).append('\n')
             if (text.length >= GUESS_LETTERS) break
         }
@@ -481,9 +482,9 @@ class Narrator(
         heard.rewind(from)
         val playing = _state.value?.playing ?: true
         if (playing && !focus()) {
-            _state.value = _state.value?.copy(playing = false)
+            _state.value = _state.value?.copy(playing = false, problem = NO_SPEAKER)
         }
-        _state.value = _state.value?.copy(waiting = true, ended = false, problem = null)
+        _state.value = _state.value?.copy(waiting = true, ended = false, problem = _state.value?.problem?.takeIf { it == NO_SPEAKER })
         val made = Channel<Spoken>(AHEAD)
         run = scope.launch {
             launch { make(o, from, made) }
@@ -520,7 +521,41 @@ class Narrator(
     }
 
     /** [u] as speech: the chosen voice, or its twin in [u]'s language, or another that speaks it, or the book's language's. */
-    private suspend fun speak(u: Utterance, o: Open): Sound? {
+    private suspend fun speak(u: Utterance, o: Open): Sound? = voiced(u, o.language, ::told)?.sound
+
+    /** What a voice said, and which voice it was. */
+    class Said(val sound: Sound, val voice: Voice)
+
+    /**
+     * [u] as speech for something other than listening (an audiobook), said as listening would say it: the same voice,
+     * speed and pitch. [report] hears of voices that failed, and null when online voices can be reached again.
+     */
+    suspend fun say(u: Utterance, bookLanguage: String, report: (String?) -> Unit): Said? = voiced(u, bookLanguage, report)
+
+    /** The voice of the book the voice reads ("Female 1 (Supertonic)"), as it would be chosen now for [language]. */
+    suspend fun readingVoice(language: String): Voice? {
+        val lists = engines().filter { backoff.ready(it.id) }.map { runCatching { voices(it) }.getOrDefault(emptyList()) }
+        return candidates(lists, language, language, prefs.voice).firstOrNull()
+    }
+
+    /** The language of [mu]'s first pages, for a book that doesn't say ([declared] unknown); else the phone's. */
+    suspend fun bookLanguage(mu: MuBook, declared: String?): String =
+        knownLanguageTag(declared) ?: guessLanguage(mu, mu.pageCount().coerceAtLeast(1)) ?: languageTag(null)
+
+    /** Who made [voice] and under which licence, to say where speech made with it is shared. */
+    suspend fun credit(voice: Voice): String? = engines().firstOrNull { it.id == voice.engine }?.credit(voice)
+
+    /** The settings the voice reads with now. */
+    val listenPrefs: ListenPrefs get() = prefs
+
+    /** The guesser that tells languages apart, when the settings ask for it. */
+    val languageGuesser: LanguageGuesser? get() = if (prefs.detect) guesser else null
+
+    private fun told(p: String?) {
+        if (p != null) problem(p) else if (_state.value?.problem == OFFLINE) problem(null)
+    }
+
+    private suspend fun voiced(u: Utterance, bookLanguage: String, report: (String?) -> Unit): Said? {
         // notes in a slightly different tone, so they are heard as an aside
         val pitch = prefs.pitch * if (u.part == Part.NOTE) 0.93f else 1f
         val speed = prefs.speed * if (u.part == Part.NOTE) 1.04f else 1f
@@ -529,35 +564,35 @@ class Narrator(
         val lists = usable.map { e ->
             val v = runCatching { voices(e) }.getOrDefault(emptyList())
             // an online engine with no voices can't be reached: leave it alone for a while
-            if (v.isEmpty() && e.online) down(e)
+            if (v.isEmpty() && e.online) down(e, report)
             v
         }
-        val voices = candidates(lists, u.language, o.language, prefs.voice)
+        val voices = candidates(lists, u.language, bookLanguage, prefs.voice)
         if (voices.isNotEmpty() && !sameLanguage(voices.first().language, u.language) && !voices.first().multilingual) {
-            problem("No voice for ${languageName(u.language)}: read with the ${languageName(voices.first().language)} one")
+            report("No voice for ${languageName(u.language)}: read with the ${languageName(voices.first().language)} one")
         }
         for (voice in voices) {
             val engine = engines.firstOrNull { it.id == voice.engine } ?: continue
             if (!backoff.ready(engine.id)) continue
             try {
                 val sound = engine.say(u.text, voice, speed, pitch)
-                if (backoff.worked(engine.id) && engine.online && _state.value?.problem == OFFLINE) problem(null)
-                return sound
+                if (backoff.worked(engine.id) && engine.online) report(null)
+                return Said(sound, voice)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SpeechUnavailable) {
-                if (e.engineDown) down(engine) else problem("${e.message ?: "A voice failed"}; trying another")
+                if (e.engineDown) down(engine, report) else report("${e.message ?: "A voice failed"}; trying another")
             } catch (e: Throwable) {
-                problem("${e.message ?: "A voice failed"}; trying another")
+                report("${e.message ?: "A voice failed"}; trying another")
             }
         }
-        problem("No voice could read ${languageName(u.language)}")
+        report("No voice could read ${languageName(u.language)}")
         return null
     }
 
     /** [engine] can't be reached: it is left alone for a while (and said so, the first time). */
-    private fun down(engine: SpeechEngine) {
-        if (backoff.failed(engine.id) && engine.online) problem(OFFLINE)
+    private fun down(engine: SpeechEngine, report: (String?) -> Unit) {
+        if (backoff.failed(engine.id) && engine.online) report(OFFLINE)
     }
 
     @Volatile private var voiceLists: Map<String, List<Voice>> = emptyMap()
@@ -846,6 +881,8 @@ class Narrator(
         /** Utterances made ahead of the one being heard. */
         const val AHEAD = 6
         const val OFFLINE = "Online voices out of reach: reading with the phone's own"
+        /** The phone wouldn't let the voice be heard now (another app has the speaker, or Booklark isn't on screen). */
+        const val NO_SPEAKER = "The phone won't let the voice be heard just now: press play to try again"
         private const val CHUNK = 2048
         private const val FADE_MS = 12_000L
         private const val SHAKE_WINDOW_MS = 60_000L

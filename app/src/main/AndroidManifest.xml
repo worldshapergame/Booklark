@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- downloading a voice model (hundreds of megabytes) in the background, shown in the notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- making an audiobook (hours of speech, encoded) in the background, shown in the notification (Android 15+) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
 
     <!-- the phone's text-to-speech engines, to read aloud with (Android 11+ hides other apps otherwise) -->
     <queries>
@@ -52,10 +54,10 @@
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:node="remove" />
 
-        <!-- WorkManager's service, for voice model downloads: its kind of work declared, as Android 14 asks -->
+        <!-- WorkManager's service, for voice model downloads and making audiobooks: its kind of work declared, as Android 14 asks -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
+            android:foregroundServiceType="dataSync|mediaProcessing"
             tools:node="merge" />
 
         <activity

@@ -60,9 +60,12 @@ jobs:
           key: piper-b9110752e0ab85cfcf6fc4606b9a08df4c5c1c25-it_IT-paola-medium
       - name: Piper voice
         run: gradle --no-daemon -q :voices:fetchPiper -Pinto="$HOME/.cache/booklark/piper" -Pvoice=it_IT-paola-medium
+      - name: ffprobe, to check the audiobooks the tests write
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
+          BOOKLARK_FFPROBE: /usr/bin/ffprobe
         run: |
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
           export BOOKLARK_PIPER="$HOME/.cache/booklark/piper"

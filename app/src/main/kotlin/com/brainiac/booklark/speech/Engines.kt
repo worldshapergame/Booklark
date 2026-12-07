@@ -51,6 +51,12 @@ interface SpeechEngine {
     /** [text] said by [voice] at [speed] times its pace and [pitch] times its pitch. Throws [SpeechUnavailable]. */
     suspend fun say(text: String, voice: Voice, speed: Float, pitch: Float): Sound
 
+    /**
+     * Who made [voice] and under which licence, for where speech made with it is shared (an audiobook's description);
+     * null when nothing needs saying.
+     */
+    fun credit(voice: Voice): String? = null
+
     /** Lets go of what it holds (a connection, a model). */
     fun close() {}
 }

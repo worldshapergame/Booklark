@@ -91,6 +91,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
+import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
+import com.brainiac.booklark.ui.audiobook.MakeAudiobookDialog
 import com.brainiac.booklark.core.format.BookFormat
 import com.brainiac.booklark.core.reading.ReaderCss
 import com.brainiac.booklark.core.reading.Spreads
@@ -572,6 +574,8 @@ private fun Pages(
     val clock = remember { ReadingClock() }
     val days by graph.library.readingDays(id).collectAsStateWithLifecycle(emptyList())
     var stats by remember { mutableStateOf(false) }
+    var makeAudiobook by remember { mutableStateOf(false) }
+    var audiobooks by remember { mutableStateOf(false) }
     fun flush() {
         val (ms, pages) = clock.take()
         if (ms > 0 || pages > 0) graph.scope.launch { graph.library.addReading(id, LocalDate.now().toEpochDay(), ms, pages) }
@@ -787,6 +791,7 @@ private fun Pages(
                 s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = { onSettings(0) },
                 onSearch = { ann.searching = "" },
                 onStats = { stats = true },
+                onAudiobook = { makeAudiobook = true },
                 autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
                 reflowText = if (s.canReflow) s.reflow else null,
                 onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(id, on) } },
@@ -872,6 +877,8 @@ private fun Pages(
         onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
     AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (makeAudiobook) MakeAudiobookDialog(graph, s.book, onClose = { makeAudiobook = false }, onMade = { makeAudiobook = false; audiobooks = true })
+    if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
     if (stats) StatsSheet(days, LocalDate.now().toEpochDay(), chapterLeft, laid.pages - current - 1, onDismiss = { stats = false })
     if (goTo) GoToDialog(laid.pages, current, onDismiss = { goTo = false }) { p -> goTo = false; onChrome(false); go(p) }
 

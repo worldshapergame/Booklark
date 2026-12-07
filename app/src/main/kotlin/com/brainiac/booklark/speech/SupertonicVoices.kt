@@ -93,6 +93,9 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
         tts = null
     }
 
+    override fun credit(voice: Voice): String =
+        "Voice: Supertonic 3 by Supertone Inc., under the OpenRAIL-M licence. The speech is machine-made."
+
     /** Lets go of the model now (it was deleted, or the app is short of memory). */
     override fun close() {
         scope.launch { unload?.cancel(); release() }

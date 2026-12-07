@@ -230,6 +230,45 @@ object Fixtures {
         ) + (1..3).associate { "c$it.xhtml" to ch(it).toByteArray() }, stored = setOf("mimetype"))
     }
 
+    /**
+     * A short EPUB in three chapters, with its contents and a cover: a book to make an audiobook of. Each chapter has a
+     * few paragraphs, so a fast voice reads it in seconds.
+     */
+    fun chaptersEpub(f: File): File {
+        val names = listOf("One", "Two", "Three")
+        fun ch(c: Int) = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${names[c]}</title></head><body><h1>Chapter ${names[c]}</h1>""" +
+            (1..6).joinToString("") { "<p>Paragraph $it of chapter ${names[c].lowercase()} tells of the orchard, the river and the lantern by the gate.</p>" } + "</body></html>"
+        return zip(f, linkedMapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""".toByteArray(),
+            "content.opf" to """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:91011</dc:identifier><dc:title>Three Chapters</dc:title><dc:creator>Ada Lane</dc:creator><dc:language>en</dc:language><meta name="cover" content="cover-img"/></metadata>
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="cover-img" href="cover.png" media-type="image/png" properties="cover-image"/>${(0..2).joinToString("") { """<item id="c$it" href="c$it.xhtml" media-type="application/xhtml+xml"/>""" }}</manifest>
+<spine>${(0..2).joinToString("") { """<itemref idref="c$it"/>""" }}</spine></package>""".toByteArray(),
+            "nav.xhtml" to """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol>${(0..2).joinToString("") { """<li><a href="c$it.xhtml">${names[it]}</a></li>""" }}</ol></nav></body></html>""".toByteArray(),
+            "cover.png" to png(1),
+        ) + (0..2).associate { "c$it.xhtml" to ch(it).toByteArray() }, stored = setOf("mimetype"))
+    }
+
+    /**
+     * A mod with a voice that needs nothing ("hum:hum", English): it hums each thing it is given, [msPerLetter]
+     * milliseconds a letter, as 16-bit PCM at 16 kHz.
+     */
+    fun humMod(msPerLetter: Int = 40): ByteArray = ByteArrayOutputStream().also { out ->
+        java.util.zip.ZipOutputStream(out).use { z ->
+            fun add(name: String, bytes: ByteArray) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(bytes); z.closeEntry() }
+            add("mod.json", """{"id": "hum", "name": "Hum", "version": "1", "api": 1}""".toByteArray())
+            add("main.lua", """
+                voices.add{
+                  list = function() return {{id = 'hum', name = 'Hum', language = 'en'}} end,
+                  speak = function(req)
+                    return {audio = string.rep(string.char(0, 16, 0, 240), #req.text * ${msPerLetter * 8}), format = 'pcm16', rate = 16000}
+                  end,
+                }
+            """.trimIndent().toByteArray())
+        }
+    }.toByteArray()
+
     private fun chapter(t: String, top: String = "") = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$t</title></head><body><h1>Chapter $t</h1>$top${"<p>$TEXT</p>".repeat(30)}</body></html>"""
 
     private fun docx(f: File): File = zip(f, linkedMapOf(

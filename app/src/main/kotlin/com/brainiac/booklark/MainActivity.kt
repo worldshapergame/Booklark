@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brainiac.booklark.data.AppSettings
+import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
 import com.brainiac.booklark.ui.library.LibraryModel
 import com.brainiac.booklark.ui.library.LibraryScreen
 import com.brainiac.booklark.ui.library.ModsDialog
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private val asked = MutableStateFlow<Long?>(null)
     /** A mod opened from another app ("Open with" on a .blmod file, or a .bwmod from before the app was renamed), to be offered for adding. */
     private val modFile = MutableStateFlow<Uri?>(null)
+    /** The list of audiobooks asked for (a tap on the notification that one is made). */
+    private val audiobooks = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -57,6 +60,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val mod by modFile.collectAsStateWithLifecycle()
                 mod?.let { uri -> key(uri) { ModsDialog(graph, uri) { modFile.value = null } } }
+                val made by audiobooks.collectAsStateWithLifecycle()
+                if (made) AudiobooksDialog(graph) { audiobooks.value = false }
             }
         }
     }
@@ -72,6 +77,7 @@ class MainActivity : ComponentActivity() {
     /** "Open with" and "Share" from other apps: the files are imported into the library (and opened if there is one). */
     private fun receive(intent: Intent) {
         intent.getLongExtra(EXTRA_BOOK, -1L).takeIf { it >= 0 }?.let { asked.value = it; return }
+        if (intent.getBooleanExtra(EXTRA_AUDIOBOOKS, false)) { audiobooks.value = true; return }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
@@ -100,6 +106,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens the book with this id. */
         const val EXTRA_BOOK = "com.brainiac.booklark.BOOK"
+
+        /** Opens the list of audiobooks. */
+        const val EXTRA_AUDIOBOOKS = "com.brainiac.booklark.AUDIOBOOKS"
 
         /** A mod's file ends in .blmod; Bookworm's .bwmod files still work. */
         val MOD_EXTENSIONS = listOf(".blmod", ".bwmod")

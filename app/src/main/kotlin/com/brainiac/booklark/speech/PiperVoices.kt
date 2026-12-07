@@ -48,6 +48,9 @@ class PiperVoices(private val models: VoiceModels, private val phonemizer: Phone
 
     override suspend fun voices(): List<Voice> = catalog.voices.filter(::usable).flatMap { voicesOf(it, catalog) }
 
+    override fun credit(voice: Voice): String? =
+        catalog.voice(voice.id.substringBefore('/'))?.let { "Voice: " + catalog.credit(it) }
+
     override suspend fun say(text: String, voice: Voice, speed: Float, pitch: Float): Sound {
         val key = voice.id.substringBefore('/')
         val v = catalog.voice(key) ?: throw SpeechUnavailable("There is no Piper voice called $key")

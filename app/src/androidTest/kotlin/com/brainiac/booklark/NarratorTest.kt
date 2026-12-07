@@ -3,6 +3,7 @@ package com.brainiac.booklark
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.brainiac.booklark.core.speech.Mark
@@ -18,10 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * On a real Android: a book read aloud goes on under another app's notification sound, waits out a call and carries
@@ -32,22 +30,6 @@ class NarratorTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BooklarkApp
     private val graph get() = app.graph
     private val audio = app.getSystemService(AudioManager::class.java)
-
-    /** A voice that needs nothing: a mod that hums each sentence, 40 ms a letter. */
-    private fun hum(): ByteArray = ByteArrayOutputStream().also { out ->
-        ZipOutputStream(out).use { z ->
-            fun add(name: String, bytes: ByteArray) { z.putNextEntry(ZipEntry(name)); z.write(bytes); z.closeEntry() }
-            add("mod.json", """{"id": "hum", "name": "Hum", "version": "1", "api": 1}""".toByteArray())
-            add("main.lua", """
-                voices.add{
-                  list = function() return {{id = 'hum', name = 'Hum', language = 'en'}} end,
-                  speak = function(req)
-                    return {audio = string.rep(string.char(0, 16, 0, 240), #req.text * 320), format = 'pcm16', rate = 16000}
-                  end,
-                }
-            """.trimIndent().toByteArray())
-        }
-    }.toByteArray()
 
     private suspend fun until(what: String, ms: Long = 20_000, ok: (Listening) -> Boolean): Listening {
         val s = withTimeoutOrNull(ms) { graph.narrator.state.first { it != null && ok(it) } }
@@ -63,13 +45,15 @@ class NarratorTest {
     @Test fun readsOnThroughOtherSoundsAndTurnsPagesFromTheNotification() = runBlocking<Unit> {
         val mods = graph.mods
         mods.ready()
-        mods.install(mods.open(ByteArrayInputStream(hum())))
+        mods.install(mods.open(ByteArrayInputStream(Fixtures.humMod())))
         val before = graph.settings.listen.first()
         graph.settings.updateListen { it.copy(voice = "hum:hum", detect = false) }
         val dir = File(app.cacheDir, "fixtures-narrator").apply { deleteRecursively(); mkdirs() }
         val made = Fixtures.printedPdf(File(dir, "printed.pdf"))
         val id = graph.importer.importFile(made.file, "printed.pdf", null)!!
         val book = graph.library.book(id)!!
+        // Android 16 gives the speaker only to an app on screen (or one already playing in the background)
+        val shown = ActivityScenario.launch(MainActivity::class.java)
         try {
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0))
             until("it reads the first page") { it.book == id && it.playing && !it.waiting && it.page == 0 }
@@ -103,6 +87,7 @@ class NarratorTest {
             graph.settings.updateListen { before }
             mods.remove("hum")
             dir.deleteRecursively()
+            shown.close()
         }
     }
 }

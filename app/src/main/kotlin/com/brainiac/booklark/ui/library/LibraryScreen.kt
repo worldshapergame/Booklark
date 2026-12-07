@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Restore
@@ -77,6 +78,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,10 +95,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
+import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
+import com.brainiac.booklark.ui.audiobook.MakeAudiobookDialog
 import com.brainiac.booklark.data.BackupManifest
 import com.brainiac.booklark.data.BackupState
 import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
+import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.BookStatus
 import com.brainiac.booklark.data.CoverMode
 import com.brainiac.booklark.data.ImportState
@@ -137,6 +142,8 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var about by rememberSaveable { mutableStateOf(false) }
     var mods by rememberSaveable { mutableStateOf(false) }
     var voices by rememberSaveable { mutableStateOf(false) }
+    var audiobooks by rememberSaveable { mutableStateOf(false) }
+    var audiobookOf by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val coversDir = graph.storage.covers
     val shelf = ui.settings.libraryView == LibraryView.SHELF && !searching
@@ -219,6 +226,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onStatus = { model.setStatus(ui.selection, it) },
                     onCover = { dialog = LibDialog.Cover },
                     onRename = { k -> ui.library.tree[k.id]?.let { dialog = LibDialog.Rename(it.id, it.name) } },
+                    onAudiobook = (ui.selection.singleOrNull() as? ItemKey.BookKey)?.let { k -> { audiobookOf = k.id } },
                 ) else LibraryBar(
                     title = ui.path.lastOrNull()?.name ?: "Booklark",
                     inFolder = ui.folder != null, shelf = shelf, searching = searching, query = ui.query,
@@ -239,6 +247,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onAbout = { about = true },
                     onMods = { mods = true },
                     onVoices = { voices = true },
+                    onAudiobooks = { audiobooks = true },
                 )
             },
             floatingActionButton = {
@@ -269,6 +278,11 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     if (about) AboutDialog { about = false }
     if (mods) ModsDialog(graph) { mods = false }
     if (voices) VoicesDialog(graph) { voices = false }
+    if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
+    audiobookOf?.let { id ->
+        val book by produceState<BookEntity?>(null, id) { value = graph.library.book(id) }
+        book?.let { b -> MakeAudiobookDialog(graph, b, onClose = { audiobookOf = null }, onMade = { audiobookOf = null; model.clearSelection(); audiobooks = true }) }
+    }
     when (val d = dialog) {
         LibDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }) { model.newFolder(it); dialog = null }
         is LibDialog.Rename -> NameDialog("Rename folder", d.name, "Rename", { dialog = null }) { model.renameFolder(d.id, it); dialog = null; model.clearSelection() }
@@ -304,7 +318,7 @@ private fun LibraryBar(
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
     onBackup: () -> Unit = {}, onRestore: () -> Unit = {}, onAbout: () -> Unit = {}, onMods: () -> Unit = {},
-    onVoices: () -> Unit = {},
+    onVoices: () -> Unit = {}, onAudiobooks: () -> Unit = {},
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -362,6 +376,7 @@ private fun LibraryBar(
                         DropdownMenuItem({ Text("Back up everything") }, { more = false; onBackup() }, leadingIcon = { Icon(Icons.Outlined.Backup, null) })
                         DropdownMenuItem({ Text("Bring back a backup") }, { more = false; onRestore() }, leadingIcon = { Icon(Icons.Outlined.Restore, null) })
                         HorizontalDivider()
+                        DropdownMenuItem({ Text("Audiobooks") }, { more = false; onAudiobooks() }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) })
                         DropdownMenuItem({ Text("Voices and models") }, { more = false; onVoices() }, leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null) })
                         DropdownMenuItem({ Text("Mods") }, { more = false; onMods() }, leadingIcon = { Icon(Icons.Outlined.Extension, null) })
                         DropdownMenuItem({ Text("About Booklark") }, { more = false; onAbout() }, leadingIcon = { Icon(Icons.Outlined.Info, null) })
@@ -377,6 +392,8 @@ private fun LibraryBar(
 private fun SelectionBar(
     count: Int, oneFolder: ItemKey.FolderKey?, hasBooks: Boolean, onClose: () -> Unit, onAll: () -> Unit, onMove: () -> Unit,
     onDelete: () -> Unit, onFavorite: (Boolean) -> Unit, onStatus: (Int) -> Unit, onCover: () -> Unit, onRename: (ItemKey.FolderKey) -> Unit,
+    /** Set when a single book is selected. */
+    onAudiobook: (() -> Unit)? = null,
 ) {
     var more by remember { mutableStateOf(false) }
     TopAppBar(
@@ -399,6 +416,7 @@ private fun SelectionBar(
                         MenuItem("Mark as finished", Icons.Default.DoneAll, close) { onStatus(BookStatus.FINISHED) }
                         MenuItem("Mark as unread", Icons.Outlined.MarkEmailUnread, close) { onStatus(BookStatus.NEW) }
                     }
+                    onAudiobook?.let { MenuItem("Make an audiobook", Icons.Outlined.Headphones, close, it) }
                 }
             }
         },
