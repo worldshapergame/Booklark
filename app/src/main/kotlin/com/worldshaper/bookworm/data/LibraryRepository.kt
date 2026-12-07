@@ -99,6 +99,11 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
     suspend fun renameBookmark(id: Long, name: String) = db.bookmarks().rename(id, name.trim().take(200))
     suspend fun deleteBookmark(id: Long) = db.bookmarks().delete(id)
 
+    fun annotations(book: Long) = db.annotations().of(book)
+    suspend fun addAnnotation(a: AnnotationEntity) = db.annotations().insert(a)
+    suspend fun updateAnnotation(a: AnnotationEntity) = db.annotations().update(a)
+    suspend fun deleteAnnotation(id: Long) = db.annotations().delete(id)
+
     /** Places, moves or (with null) removes the book's progress ribbon. */
     suspend fun setRibbon(book: Long, position: String?) = db.books().setRibbon(book, position)
     suspend fun setRibbonFollows(book: Long, follows: Boolean) = db.books().setRibbonFollows(book, follows)

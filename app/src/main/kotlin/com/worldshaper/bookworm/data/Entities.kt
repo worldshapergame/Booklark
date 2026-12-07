@@ -102,3 +102,37 @@ data class BookmarkEntity(
     val progress: Float,
     val created: Long = System.currentTimeMillis(),
 )
+
+/** How a passage is marked. */
+object MarkKind {
+    const val HIGHLIGHT = 0
+    const val UNDERLINE = 1
+    const val STRIKE = 2
+}
+
+/**
+ * A marked passage, with or without a note. The passage is kept as its words and a little context
+ * ([com.worldshaper.bookworm.core.text.TextQuote]) so it is found again whatever the layout; [position] says roughly where.
+ */
+@Entity(
+    tableName = "annotations",
+    indices = [Index("bookId")],
+    foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AnnotationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
+    /** The page it starts on, as a [com.worldshaper.bookworm.core.reading.ReadingPosition]. */
+    val position: String,
+    /** 0..1 through the book, for ordering and for showing where it is. */
+    val progress: Float,
+    val exact: String,
+    val prefix: String,
+    val suffix: String,
+    val kind: Int = MarkKind.HIGHLIGHT,
+    /** ARGB colour of the mark. */
+    val color: Int,
+    val note: String? = null,
+    val created: Long = System.currentTimeMillis(),
+)
+

@@ -252,7 +252,8 @@ internal fun Modifier.turnGestures(
     onEdgeDone: () -> Unit,
     zoom: Zoom? = null,
     mirrored: Boolean = false,
-): Modifier = pointerInput(turner, onEdge != null, zoom, mirrored) {
+    press: Press? = null,
+): Modifier = pointerInput(turner, onEdge != null, zoom, mirrored, press) {
     fun page(p: Offset) = if (mirrored) Offset(size.width - p.x, p.y) else p
     fun pageDelta(d: Offset) = if (mirrored) Offset(-d.x, d.y) else d
     awaitEachGesture {
@@ -265,11 +266,20 @@ internal fun Modifier.turnGestures(
         var lifted = false
         var spread = 0f
         var centre = Offset.Zero
+        var now = down.uptimeMillis
         while (true) {
-            val event = awaitPointerEvent()
+            // held still long enough: select the word under the finger, and the words it is dragged over after
+            val wait = viewConfiguration.longPressTimeoutMillis - (now - down.uptimeMillis)
+            val event = if (press == null || mode != Drag.UNDECIDED) awaitPointerEvent()
+            else withTimeoutOrNull(wait.coerceAtLeast(1L)) { awaitPointerEvent() } ?: run {
+                mode = Drag.SELECT
+                press.start(down.position)
+                null
+            } ?: continue
+            event.changes.firstOrNull()?.let { now = it.uptimeMillis }
             val pressed = event.changes.filter { it.pressed }
             // a second finger: pinch to zoom, from wherever the gesture had got to
-            if (zoom != null && pressed.size >= 2) {
+            if (zoom != null && pressed.size >= 2 && mode != Drag.SELECT) {
                 if (mode == Drag.TURN) turner.dragEnd(Offset.Zero, 0f)
                 val c = pressed.fold(Offset.Zero) { a, ch -> a + ch.position } / pressed.size.toFloat()
                 val d = pressed.map { (it.position - c).getDistance() }.average().toFloat()
@@ -283,6 +293,7 @@ internal fun Modifier.turnGestures(
             val ch = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull { it.pressed } ?: break
             if (!ch.pressed) { lifted = true; break }
             if (mode == Drag.PINCH) { last = ch.position; spread = 0f; continue } // one finger left after a pinch: hold still
+            if (mode == Drag.SELECT) { press?.drag(ch.position); ch.consume(); last = ch.position; continue }
             tracker.addPosition(ch.uptimeMillis, ch.position)
             val total = ch.position - down.position
             if (mode == Drag.UNDECIDED) {
@@ -317,12 +328,16 @@ internal fun Modifier.turnGestures(
             Drag.TURN -> turner.dragEnd(last - down.position, if (lifted) tracker.calculateVelocity().x else 0f)
             Drag.EDGE -> onEdgeDone()
             Drag.PAN -> if (lifted) zoom?.fling(pageDelta(tracker.calculateVelocity().let { Offset(it.x, it.y) }))
+            Drag.SELECT -> press?.end()
             Drag.PINCH, Drag.IGNORED -> {}
         }
     }
 }
 
-private enum class Drag { UNDECIDED, TURN, EDGE, PAN, PINCH, IGNORED }
+/** What a long press does: [start] where it was held, [drag] as the finger moves on, [end] when it is lifted. */
+internal class Press(val start: (Offset) -> Unit, val drag: (Offset) -> Unit, val end: () -> Unit)
+
+private enum class Drag { UNDECIDED, TURN, EDGE, PAN, PINCH, IGNORED, SELECT }
 
 /** The curl, drawn by a shader that wraps the page around a cylinder (Android 13 and later). */
 @RequiresApi(33)

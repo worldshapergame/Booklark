@@ -206,6 +206,7 @@ private class CloseUp(val image: ImageBitmap, val at: Offset, val scale: Float, 
 internal fun FixedPage(
     mu: MuBook, index: Int, frameLeft: Float, frameTop: Float, frameWidth: Float, frameHeight: Float,
     theme: ReaderTheme, tone: Boolean, trim: Boolean, zoom: Zoom?,
+    marks: List<Placed> = emptyList(), spots: PageSpots? = null,
 ) {
     val density = LocalDensity.current
     val wPx = with(density) { frameWidth.dp.roundToPx() }
@@ -249,7 +250,19 @@ internal fun FixedPage(
         }
     }
 
-    Box(Modifier.offset(frameLeft.dp, frameTop.dp).size(frameWidth.dp, frameHeight.dp)) {
+    // from the page's points to the frame's pixels: the fitted picture sits centred, then the zoom scales it about
+    // the frame's centre and moves it
+    fun map(): PageMap? {
+        val b = box ?: return null
+        val i = img ?: return null
+        val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
+        return PageMap(
+            (wPx - i.width * fit) / 2f, (hPx - i.height * fit) / 2f, i.width * fit / b.width, b.x0, b.y0,
+            zoom?.scaleOf(index) ?: 1f, Offset(wPx / 2f, hPx / 2f), zoom?.offsetOf(index) ?: Offset.Zero,
+        )
+    }
+    val spot = spots?.spot(index, ::map) ?: Modifier
+    Box(Modifier.offset(frameLeft.dp, frameTop.dp).size(frameWidth.dp, frameHeight.dp).then(spot)) {
         if (img == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(theme.ink).copy(alpha = 0.3f))
             return@Box
@@ -275,6 +288,10 @@ internal fun FixedPage(
                 translate(zo.x - c.offset.x * k, zo.y - c.offset.y * k)
                 scale(k, k, pivot = Offset(size.width / 2, size.height / 2))
             }) { drawImage(c.image, topLeft = c.at) }
+        }
+        if (marks.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+            val m = map() ?: return@Canvas
+            drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)
         }
     }
 }

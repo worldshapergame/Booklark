@@ -16,6 +16,8 @@ import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.reading.PageTrim
 import com.worldshaper.bookworm.core.reading.ReadingPosition
+import com.worldshaper.bookworm.core.text.PageText
+import com.worldshaper.bookworm.core.text.PageTextBuilder
 import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.Storage
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,7 @@ class MuBook private constructor(
      * on top of the book's own styles (or instead of them when [publisherCss] is false).
      */
     suspend fun layout(width: Float, height: Float, em: Float, css: String? = null, publisherCss: Boolean = true) = run {
+        texts.clear()
         if (reflowable) {
             if (css != null) it.style(publisherCss, css)
             it.layout(width, height, em)
@@ -145,6 +148,43 @@ class MuBook private constructor(
     }
 
     private val trimmed = java.util.concurrent.ConcurrentHashMap<Int, PageBox>()
+    private val texts = java.util.concurrent.ConcurrentHashMap<Int, PageText>()
+
+    /**
+     * Page [index]'s text and where every letter is on it, in points (the current layout's, for reflowable books).
+     * Kept for the pages being read; a search going through the whole book passes [keep] false.
+     */
+    suspend fun text(index: Int, keep: Boolean = true): PageText {
+        texts[index]?.let { return it }
+        val t = run { d ->
+            val page = d.loadPage(index)
+            try {
+                val st = page.toStructuredText()
+                try {
+                    val b = PageTextBuilder()
+                    st.walk(object : StructuredTextWalker {
+                        override fun onChar(c: Int, origin: Point, font: Font, size: Float, quad: Quad, argb: Int, flags: Int, bidi: Int) {
+                            b.char(c, minOf(quad.ul_x, quad.ll_x), minOf(quad.ul_y, quad.ur_y), maxOf(quad.ur_x, quad.lr_x), maxOf(quad.ll_y, quad.lr_y))
+                        }
+                        override fun endLine() = b.lineBreak()
+                        override fun endTextBlock() = b.lineBreak()
+                        override fun onImageBlock(bbox: Rect, transform: Matrix, image: Image) {}
+                        override fun beginTextBlock(bbox: Rect, justify: Int) {}
+                        override fun beginLine(bbox: Rect, wmode: Int, dir: Point) {}
+                        override fun beginStruct(standard: String?, raw: String?, index: Int) {}
+                        override fun endStruct() {}
+                        override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
+                    })
+                    b.build()
+                } finally { st.destroy() }
+            } finally { page.destroy() }
+        }
+        if (keep) {
+            if (texts.size > 24) texts.clear()
+            texts[index] = t
+        }
+        return t
+    }
 
     /**
      * Page [index] without its blank margins: what is printed on it, with a little room left around. Found by drawing

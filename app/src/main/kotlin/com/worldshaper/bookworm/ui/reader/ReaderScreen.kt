@@ -56,6 +56,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -254,6 +258,7 @@ private fun Pages(
     val theme = prefs.theme
     val turner = rememberTurner(laid.start, laid.pages)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf(false) }
     var markDialog by remember { mutableStateOf<MarkDialog?>(null) }
@@ -267,6 +272,27 @@ private fun Pages(
     val markPages by produceState(emptyMap<Long, Int>(), bookmarks) {
         value = bookmarks.associate { b -> b.id to (ReadingPosition.parse(b.position)?.let { mu.pageOf(it) } ?: 0) }
     }
+
+    // highlights, notes, the passage being selected and search hits
+    val spots = remember { PageSpots() }
+    val notes by graph.library.annotations(id).collectAsStateWithLifecycle(emptyList())
+    val notePages by produceState(emptyMap<Long, Int>(), notes) {
+        value = notes.associate { n -> n.id to (ReadingPosition.parse(n.position)?.let { mu.pageOf(it) } ?: (n.progress * laid.pages).toInt()) }
+    }
+    val ann = remember { Annotator(graph.library, s.book, mu, laid.pages, scope, snackbar, spots) }
+    val density0 = LocalDensity.current
+    ann.page = { turner.page }
+    ann.paged = prefs.turn.paged
+    ann.theme = theme
+    ann.haptic = LocalHapticFeedback.current
+    ann.slackPx = with(density0) { 10.dp.toPx() }
+    LaunchedEffect(notes, notePages) {
+        snapshotFlow { turner.page }.collectLatest { ann.onPages = ann.places.around(it, notes, notePages) }
+    }
+    // a selection belongs to its page: turning or scrolling away puts it down
+    LaunchedEffect(ann) { snapshotFlow { turner.page }.collect { if (ann.selected?.page != it) ann.clear() } }
+    BackHandler(ann.selected != null || ann.found != null) { ann.clear(); ann.found = null }
+    val press = remember { Press(start = ann::pressAt, drag = ann::pressDrag, end = ann::pressEnd) }
 
     suspend fun save(page: Int) {
         val pos = mu.positionOf(page)
@@ -306,7 +332,7 @@ private fun Pages(
         if (z != null && prefs.turn.paged && z.canStep(by)) z.step(by) else turner.go(by)
     }
 
-    PageKeys(enabled = !chrome && !sheet && markDialog == null, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
+    PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
     // remember where we are, and carry the ribbon along while reading on from it
     LaunchedEffect(turner) {
@@ -338,6 +364,7 @@ private fun Pages(
     val tapLayout by rememberUpdatedState(prefs.tapLayout)
     val onTap: (Offset, IntSize) -> Unit = { o, sz ->
         if (currentChrome) onChrome(false)
+        else if (ann.tap(o)) Unit
         else when (tapLayout.action(o.x, o.y, sz.width.toFloat(), sz.height.toFloat())) {
             TapAction.BACK -> turn(-1)
             TapAction.FORWARD -> turn(1)
@@ -357,23 +384,30 @@ private fun Pages(
     // a book read right to left turns mirrored: the whole surface is flipped, and each page flipped back
     val rtl = s.rightToLeft
     val mirror = if (rtl) Modifier.graphicsLayer { scaleX = -1f } else Modifier
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(ann.overlay.modifier)) {
         if (prefs.turn.paged) PageTurner(
             turner, prefs.turn, Color(theme.paper),
-            Modifier.fillMaxSize().then(mirror)
-                .turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone, zoom = zoom, mirrored = rtl),
+            Modifier.fillMaxSize().then(mirror).then(ann.surface.modifier)
+                .turnGestures(turner, onTap, onEdge = onBrightness, onEdgeDone = onBrightnessDone, zoom = zoom, mirrored = rtl, press = press),
         ) { index ->
             Box(Modifier.fillMaxSize().then(mirror).then(drawPaper)) {
-                if (fixed) FixedPage(mu, index, frame.left, frame.top, frame.width, frame.height, theme, tone, trim, zoom)
-                else PageImage(mu, index, frame, theme, tone)
+                val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found)
+                if (fixed) FixedPage(mu, index, frame.left, frame.top, frame.width, frame.height, theme, tone, trim, zoom, placed, spots)
+                else PageImage(mu, index, frame, theme, tone, placed, spots)
                 marks(index)
             }
         }
         else ScrollPages(
             turner, mu, frame, theme, tone, trim,
-            Modifier.fillMaxSize().then(drawPaper).pointerInput(Unit) { detectTapGestures { onTap(it, size) } },
-            marks,
+            Modifier.fillMaxSize().then(drawPaper).then(ann.surface.modifier).pointerInput(Unit) {
+                detectTapGestures(onLongPress = { press.start(it); press.end() }) { onTap(it, size) }
+            },
+            spots, onScroll = { if (!ann.selecting) ann.clear() },
+            placed = { index -> marksOn(mu, index, ann.onPages[index], ann.selected, ann.found) },
+            overlay = marks,
         )
+
+        SelectionLayer(ann)
 
         if (prefs.statusBar) StatusLine(
             Color(theme.ink), chapter, current, laid.pages,
@@ -384,6 +418,7 @@ private fun Pages(
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             ReaderTopBar(
                 s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = onSettings,
+                onSearch = { ann.searching = "" },
                 onBookmark = {
                     markDialog = marksHere.firstOrNull()?.let { MarkDialog.Edit(it, current) }
                         ?: MarkDialog.New(current, chapter ?: "Page ${current + 1}")
@@ -424,7 +459,11 @@ private fun Pages(
         onGo = { sheet = false; onChrome(false); go(it) },
         onEdit = { b -> markDialog = MarkDialog.Edit(b, markPages[b.id] ?: 0) },
         onDismiss = { sheet = false },
+        notes = notes, notePages = notePages,
+        onOpenNote = { n -> ann.open = n },
+        onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
+    AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
 
     when (val d = markDialog) {
         is MarkDialog.New -> BookmarkDialog(null, d.suggested, d.page, { markDialog = null }, {}) { name ->
@@ -443,15 +482,35 @@ private fun Pages(
 
 /** One page's picture, drawn into the frame: reflowable type fills it from the top, fixed pages sit centred. */
 @Composable
-private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, tone: Boolean) {
+private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, tone: Boolean, marks: List<Placed>, spots: PageSpots) {
     val density = LocalDensity.current
     val wPx = with(density) { frame.width.dp.roundToPx() }
     val hPx = with(density) { frame.height.dp.roundToPx() }
     val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
     }
+    val bounds by produceState<PageBox?>(null, index) { value = runCatching { mu.bounds(index) }.getOrNull() }
     val img = image
-    Box(Modifier.offset(frame.left.dp, frame.top.dp).size(frame.width.dp, frame.height.dp)) {
+    // from the page's points to the frame's pixels: reflowable type starts at the top left, a fixed page is centred
+    fun map(): PageMap? {
+        val b = bounds ?: return null
+        val i = img ?: return null
+        val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
+        val dw = i.width * fit
+        val dh = i.height * fit
+        return if (mu.reflowable) PageMap(0f, 0f, dw / b.width, b.x0, b.y0)
+        else PageMap((wPx - dw) / 2f, (hPx - dh) / 2f, dw / b.width, b.x0, b.y0)
+    }
+    Box(
+        Modifier.offset(frame.left.dp, frame.top.dp).size(frame.width.dp, frame.height.dp).then(spots.spot(index, ::map))
+            .drawWithContent {
+                // marks go under reflowable type, like a highlighter on paper, and over a picture of a page
+                val m = if (marks.isEmpty()) null else map()
+                if (m != null && mu.reflowable) drawMarks(marks, m, overPicture = false, dark = theme.dark)
+                drawContent()
+                if (m != null && !mu.reflowable) drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)
+            },
+    ) {
         if (img != null) Image(
             img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
             alignment = if (mu.reflowable) Alignment.TopStart else Alignment.Center,
@@ -467,6 +526,7 @@ private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, 
 @Composable
 private fun ScrollPages(
     turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, trim: Boolean, modifier: Modifier,
+    spots: PageSpots, onScroll: () -> Unit, placed: @Composable (Int) -> List<Placed>,
     overlay: @Composable BoxScope.(Int) -> Unit,
 ) {
     suspend fun box(index: Int) = if (trim) mu.trimmedBox(index) else mu.bounds(index)
@@ -483,6 +543,7 @@ private fun ScrollPages(
             else list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > first.size / 2) 1 else 0
         }.collect { turner.page = it.coerceIn(0, (turner.pages - 1).coerceAtLeast(0)) }
     }
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) onScroll() } }
     val firstAspect by produceState(1.414f, mu, trim) {
         if (!mu.reflowable) value = runCatching { box(0).let { it.height / it.width } }.getOrDefault(1.414f)
     }
@@ -498,7 +559,7 @@ private fun ScrollPages(
             val aspect = pageBox?.let { it.height / it.width } ?: firstAspect
             val height = if (mu.reflowable) frame.height else frame.width * aspect
             Box(Modifier.padding(start = frame.left.dp).size(frame.width.dp, height.dp)) {
-                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox)
+                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox, placed(index), spots)
                 overlay(index)
             }
         }
@@ -506,13 +567,32 @@ private fun ScrollPages(
 }
 
 @Composable
-private fun ScrollPage(mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean, box: PageBox?) {
+private fun ScrollPage(
+    mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean, box: PageBox?,
+    marks: List<Placed>, spots: PageSpots,
+) {
     val density = LocalDensity.current
     val wPx = with(density) { width.dp.roundToPx() }
     val hPx = with(density) { height.dp.roundToPx() }
     val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box) {
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, box) }.getOrNull()
     }
+    val bounds by produceState(box, index, box) { if (box == null) value = runCatching { mu.bounds(index) }.getOrNull() }
     val img = image
-    if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
+    fun map(): PageMap? {
+        val b = bounds ?: return null
+        val i = img ?: return null
+        val fit = minOf(wPx / i.width.toFloat(), hPx / i.height.toFloat())
+        return PageMap(0f, 0f, i.width * fit / b.width, b.x0, b.y0)
+    }
+    Box(
+        Modifier.fillMaxSize().then(spots.spot(index, ::map)).drawWithContent {
+            val m = if (marks.isEmpty()) null else map()
+            if (m != null && mu.reflowable) drawMarks(marks, m, overPicture = false, dark = theme.dark)
+            drawContent()
+            if (m != null && !mu.reflowable) drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)
+        },
+    ) {
+        if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
+    }
 }

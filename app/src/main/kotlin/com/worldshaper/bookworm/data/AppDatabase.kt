@@ -7,15 +7,17 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [FolderEntity::class, BookEntity::class, BookmarkEntity::class],
-    version = 2,
+    entities = [FolderEntity::class, BookEntity::class, BookmarkEntity::class, AnnotationEntity::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)], // 2: books.rightToLeft
+    // 2: books.rightToLeft; 3: annotations
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun folders(): FolderDao
     abstract fun books(): BookDao
     abstract fun bookmarks(): BookmarkDao
+    abstract fun annotations(): AnnotationDao
 
     companion object {
         fun open(context: Context): AppDatabase =

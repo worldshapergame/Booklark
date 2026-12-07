@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Checkbox
@@ -71,7 +72,7 @@ internal val ChromeAccent = Color(0xFF8FD3AE)
 @Composable
 internal fun ReaderTopBar(
     title: String, pageHasBookmark: Boolean, onClose: () -> Unit, onContents: () -> Unit, onSettings: () -> Unit,
-    onBookmark: () -> Unit, onCover: () -> Unit,
+    onBookmark: () -> Unit, onCover: () -> Unit, onSearch: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -81,7 +82,8 @@ internal fun ReaderTopBar(
         navigationIcon = { IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the library") } },
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         actions = {
-            IconButton(onContents) { Icon(Icons.AutoMirrored.Filled.List, "Contents and bookmarks") }
+            IconButton(onSearch) { Icon(Icons.Default.Search, "Search the book") }
+            IconButton(onContents) { Icon(Icons.AutoMirrored.Filled.List, "Contents, bookmarks and notes") }
             IconButton(onSettings) { Icon(Icons.Default.TextFields, "Look and controls") }
             IconButton(onBookmark) {
                 if (pageHasBookmark) Icon(Icons.Default.Bookmark, "Edit this page's bookmark", tint = BookmarkBrass)

@@ -3,7 +3,11 @@ package com.worldshaper.bookworm.ui.reader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,10 +53,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.worldshaper.bookworm.data.AnnotationEntity
 import com.worldshaper.bookworm.data.BookmarkEntity
+import com.worldshaper.bookworm.data.MarkKind
 import com.worldshaper.bookworm.doc.TocEntry
 import java.text.DateFormat
 import java.util.Date
@@ -125,14 +135,44 @@ fun BookmarkDialog(
 fun ContentsSheet(
     toc: List<TocEntry>, bookmarks: List<BookmarkEntity>, markPages: Map<Long, Int>, ribbon: Int?, current: Int,
     onGo: (Int) -> Unit, onEdit: (BookmarkEntity) -> Unit, onDismiss: () -> Unit,
+    notes: List<AnnotationEntity> = emptyList(), notePages: Map<Long, Int> = emptyMap(),
+    onOpenNote: (AnnotationEntity) -> Unit = {}, onExport: () -> Unit = {},
 ) {
     ModalBottomSheet(onDismiss) {
-        var tab by rememberSaveable { mutableIntStateOf(if (toc.isEmpty()) 1 else 0) }
+        ContentsBody(toc, bookmarks, markPages, ribbon, current, onGo, onEdit, notes, notePages, onOpenNote, onExport)
+    }
+}
+
+/** The contents sheet's tabs: the book's contents, its bookmarks, and the passages marked in it. */
+@Composable
+internal fun ContentsBody(
+    toc: List<TocEntry>, bookmarks: List<BookmarkEntity>, markPages: Map<Long, Int>, ribbon: Int?, current: Int,
+    onGo: (Int) -> Unit, onEdit: (BookmarkEntity) -> Unit,
+    notes: List<AnnotationEntity>, notePages: Map<Long, Int>, onOpenNote: (AnnotationEntity) -> Unit, onExport: () -> Unit,
+    startTab: Int? = null,
+) {
+    Column {
+        var tab by rememberSaveable { mutableIntStateOf(startTab ?: if (toc.isEmpty()) 1 else 0) }
         PrimaryTabRow(tab) {
             Tab(tab == 0, { tab = 0 }, text = { Text("Contents") })
             Tab(tab == 1, { tab = 1 }, text = { Text(if (bookmarks.isEmpty()) "Bookmarks" else "Bookmarks (${bookmarks.size})") })
+            Tab(tab == 2, { tab = 2 }, text = { Text(if (notes.isEmpty()) "Notes" else "Notes (${notes.size})") })
         }
-        if (tab == 0) {
+        if (tab == 2) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(min = 160.dp)) {
+                if (notes.isNotEmpty()) item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton(onExport) { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Text("  Export as Markdown") }
+                    }
+                }
+                items(notes.sortedWith(compareBy({ notePages[it.id] ?: 0 }, { it.created })), key = { it.id }) { n ->
+                    NoteRow(n, notePages[n.id] ?: 0, onGo, onOpenNote)
+                }
+                if (notes.isEmpty()) item {
+                    Empty("Nothing marked yet. Press and hold a word on the page, drag over the passage, then pick a colour or add a note.")
+                }
+            }
+        } else if (tab == 0) {
             if (toc.isEmpty()) Empty("This book has no table of contents.")
             else {
                 val here = toc.indexOfLast { it.page in 0..current }.coerceAtLeast(0)
@@ -170,6 +210,34 @@ fun ContentsSheet(
             }
         }
         Spacer(Modifier.padding(bottom = 24.dp))
+    }
+}
+
+/** A marked passage in the notes list: its colour, its words, the note on it and its page. */
+@Composable
+private fun NoteRow(n: AnnotationEntity, page: Int, onGo: (Int) -> Unit, onOpen: (AnnotationEntity) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { onGo(page) }.padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(Color(n.color)))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                "“${n.exact}”", fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                textDecoration = when (n.kind) {
+                    MarkKind.UNDERLINE -> TextDecoration.Underline
+                    MarkKind.STRIKE -> TextDecoration.LineThrough
+                    else -> null
+                },
+            )
+            if (!n.note.isNullOrBlank()) Text(
+                n.note, Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text("page ${page + 1}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton({ onOpen(n) }) { Icon(Icons.Outlined.Edit, "Change the mark or its note") }
     }
 }
 

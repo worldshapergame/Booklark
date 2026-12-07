@@ -51,3 +51,12 @@ interface BookmarkDao {
     @Query("UPDATE bookmarks SET name = :name WHERE id = :id") suspend fun rename(id: Long, name: String)
     @Query("DELETE FROM bookmarks WHERE id = :id") suspend fun delete(id: Long)
 }
+
+@Dao
+interface AnnotationDao {
+    @Query("SELECT * FROM annotations WHERE bookId = :book ORDER BY progress, created") fun of(book: Long): Flow<List<AnnotationEntity>>
+    @Insert suspend fun insert(a: AnnotationEntity): Long
+    @Update suspend fun update(a: AnnotationEntity)
+    @Query("DELETE FROM annotations WHERE id = :id") suspend fun delete(id: Long)
+}
+
