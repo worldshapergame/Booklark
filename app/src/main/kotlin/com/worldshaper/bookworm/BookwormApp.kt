@@ -8,6 +8,7 @@ import com.worldshaper.bookworm.data.Importer
 import com.worldshaper.bookworm.data.LibraryRepository
 import com.worldshaper.bookworm.data.SettingsStore
 import com.worldshaper.bookworm.data.Storage
+import com.worldshaper.bookworm.speech.Narrator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,8 @@ class AppGraph(app: Application) {
     val fonts = Fonts(storage.fonts).also { f -> scope.launch { f.refresh() } }
     val backups = Backups(db, storage, settings, File(app.filesDir, "waiting-notes.json"), fonts)
     val importer = Importer(app, db, storage, library, scope, backups::claim)
+    /** Reading aloud: made when first needed (it starts the phone's speech engine). */
+    val narrator by lazy { Narrator(app, library, storage, settings) }
 }
 
 class BookwormApp : Application() {

@@ -21,13 +21,25 @@ enum class NoteTime { AFTER_WORD, AFTER_SENTENCE, AFTER_PARAGRAPH, SKIP }
 
 data class NarrationSettings(val running: RunningText = RunningText.ONCE, val notes: NoteTime = NoteTime.AFTER_WORD)
 
-/** What has been said already while listening to a book: running heads, headings and notes, which are said once. */
+/**
+ * What has been said already while listening to a book: running heads, headings and notes, which are said once. Each
+ * is kept with where it was said, so listening again from an earlier place ([rewind]) says them again there.
+ */
 class Heard {
-    internal val running = HashSet<String>()
+    /** Running heads by their words, with the page they were said on. */
+    internal val running = HashMap<String, Int>()
     internal val headings = ArrayList<String>()
-    internal val notes = HashSet<String>()
+    /** Notes by page and mark, with where the sentence citing them ends. */
+    internal val notes = HashMap<String, Mark>()
     /** The last page whose running heads have been dealt with. */
     internal var runningUpTo = -1
+
+    /** Forgets what was said from [to] on: speech made ahead of time and never heard, or heard again from there. */
+    fun rewind(to: Mark) {
+        running.values.removeAll { it >= to.page }
+        notes.values.removeAll { it >= to }
+        runningUpTo = minOf(runningUpTo, to.page - 1)
+    }
 }
 
 /** What to say for a stretch of the book, and where the next stretch begins (null: the book has been read to its end). */
@@ -154,7 +166,7 @@ object Narration {
                 if (key.count { it.isLetter() } < 2) continue
                 if (settings.running == RunningText.ONCE) {
                     if (key in heard.running || heard.headings.any { contains(it, key) }) continue
-                    heard.running += key
+                    heard.running[key] = page
                 }
                 val t = Traced()
                 for (s in l.spans) for ((k, c) in s.text.withIndex()) t.add(c, if (s.at >= 0) page else -1, if (s.at >= 0) s.at + k else -1)
@@ -187,6 +199,7 @@ object Narration {
                 val cited = bySentence[si].orEmpty()
                 val end = (s.first..s.last).lastOrNull { t.charOf(it) >= 0 }?.let { Mark(t.pageOf(it), t.charOf(it)) }
                 if (end != null && end < from) continue
+                citedAt = end ?: Mark(p.page, 0)
                 val pause = if (lastOne) PARAGRAPH_PAUSE else 0
                 when (settings.notes) {
                     NoteTime.AFTER_WORD -> {
@@ -218,9 +231,13 @@ object Narration {
 
         private fun last(t: Traced): Mark? = (t.length - 1 downTo 0).firstOrNull { t.charOf(it) >= 0 }?.let { Mark(t.pageOf(it), t.charOf(it)) }
 
+        /** Where the sentence being said ends: listening again from before there says it again, and the notes it cites. */
+        private var citedAt = Mark(0, 0)
+
         /** A note, said once however often it is cited. */
         private fun note(n: Note) {
-            if (!heard.notes.add(n.key)) return
+            if (n.key in heard.notes) return
+            heard.notes[n.key] = citedAt
             val t = Traced()
             for ((i, p) in n.paragraphs.withIndex()) {
                 var skip = if (i == 0) Notes.markOf(p)?.second ?: 0 else 0

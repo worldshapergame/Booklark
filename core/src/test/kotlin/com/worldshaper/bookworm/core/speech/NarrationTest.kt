@@ -220,6 +220,10 @@ class NarrationTest {
         // listening again from page 2: what has been heard (the running heads, the note) isn't said again
         val again = Narration.narrate(pages, Mark(2, 0), toEnd = true, printed = true, NarrationSettings(), heard, Languages("en"))
         assertTrue(said(again).none { it.startsWith("R:") || it.startsWith("N:") })
+        // but from before where they were said, they are said again
+        heard.rewind(Mark(3, 0))
+        val rewound = Narration.narrate(pages, Mark(3, 0), toEnd = true, printed = true, NarrationSettings(), heard, Languages("en"))
+        assertEquals(said(n), said(rewound))
     }
 
     @Test

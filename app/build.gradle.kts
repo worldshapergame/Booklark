@@ -102,6 +102,12 @@ dependencies {
     implementation(libs.commons.compress)
     implementation(libs.xz)
 
+    // reading aloud: the media session (notification, lock screen, headset buttons), language identification, online voices
+    implementation(libs.media3.session)
+    implementation(libs.media3.common)
+    implementation(libs.mlkit.language.id)
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
@@ -111,6 +117,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)

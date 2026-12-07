@@ -132,16 +132,23 @@ internal fun pageText(mu: MuBook, index: Int, wanted: Boolean): PageText? {
 }
 
 /**
- * What to draw on page [index]: its marks, the passage being selected and what a search found there. The page's
+ * What to draw on page [index]: its marks, the passage being selected, what a search found there and what is being
+ * read aloud. The page's
  * text is read only when the selection or a search is on it; marks come with their places already found.
  */
 @Composable
-internal fun marksOn(mu: MuBook, index: Int, marks: List<MarkOnPage>?, selected: Selected?, found: FoundOn?): List<Placed> {
+internal fun marksOn(
+    mu: MuBook, index: Int, marks: List<MarkOnPage>?, selected: Selected?, found: FoundOn?,
+    /** Where the sentence and the word being read aloud are on this page. */
+    said: List<FloatArray>? = null, saying: List<FloatArray>? = null,
+): List<Placed> {
     val sel = selected?.takeIf { it.page == index }
     val hits = found?.takeIf { it.page == index }
     val text = pageText(mu, index, sel != null || hits != null)
-    return remember(text, marks, sel, hits) {
+    return remember(text, marks, sel, hits, said, saying) {
         buildList {
+            said?.let { add(Placed(null, SAID_KIND, SaidColor, it)) }
+            saying?.let { add(Placed(null, SAYING_KIND, SaidColor, it)) }
             marks?.forEach { m -> add(Placed(m.mark.id, m.mark.kind, m.mark.color, m.rects, !m.mark.note.isNullOrBlank())) }
             if (text != null) {
                 hits?.let { h -> Quotes.findAll(text.text, h.query).forEach { add(Placed(null, FOUND_KIND, FoundColor, text.rects(it))) } }
@@ -160,5 +167,7 @@ internal class Where {
     private fun live() = coords?.takeIf { it.isAttached }
     fun toWindow(local: Offset): Offset? = live()?.localToWindow(local)
     fun fromWindow(window: Offset): Offset? = live()?.windowToLocal(window)
+    /** Its height in pixels, once laid out. */
+    val height: Int? get() = live()?.size?.height
     val modifier: Modifier = Modifier.onPlaced { coords = it }
 }

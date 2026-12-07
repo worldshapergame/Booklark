@@ -72,6 +72,9 @@ import com.worldshaper.bookworm.ui.reader.StatusLine
 import com.worldshaper.bookworm.ui.reader.ReaderTopBar
 import com.worldshaper.bookworm.ui.reader.RibbonOnPage
 import com.worldshaper.bookworm.ui.theme.BookwormTheme
+import com.worldshaper.bookworm.data.ListenPrefs
+import com.worldshaper.bookworm.speech.Voice
+import com.worldshaper.bookworm.ui.reader.VoiceChoices
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,15 +146,30 @@ class ComponentShots {
     }
 
     @Composable
-    private fun WithSettings(prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false, fonts: FontChoices = FontChoices(), reflowText: Boolean? = null) {
+    private fun WithSettings(
+        prefs: ReaderPrefs, reflowable: Boolean, tab: Int, rightToLeft: Boolean = false, fonts: FontChoices = FontChoices(), reflowText: Boolean? = null,
+        voice: VoiceChoices? = null,
+    ) {
         BookwormTheme {
             Box(Modifier.fillMaxSize()) {
                 FakePage(Color(prefs.theme.paper), Color(prefs.theme.ink))
                 Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 8.dp) {
-                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft, fonts = fonts, reflowText = reflowText)
+                    ReaderSettingsContent(prefs, reflowable, {}, startTab = tab, rightToLeft = rightToLeft, fonts = fonts, reflowText = reflowText, voice = voice)
                 }
             }
         }
+    }
+
+    @Test fun readerSettingsVoice() {
+        val voices = listOf(
+            Voice("system", "en-us-x-iol-local", "Voice IOL", "en-US", quality = 400),
+            Voice("system", "en-gb-x-rjs-local", "Voice RJS", "en-GB", quality = 400),
+            Voice("system", "it-it-x-itd-local", "Voice ITD", "it-IT", quality = 400),
+            Voice("system", "fr-fr-x-frc-local", "Voice FRC", "fr-FR", quality = 400),
+        )
+        val prefs = ListenPrefs(speed = 1.25f, voices = mapOf("it" to "system:it-it-x-itd-local"))
+        compose.setContent { WithSettings(ReaderPrefs(), reflowable = true, tab = 2, voice = VoiceChoices(prefs, "en", voices)) }
+        compose.onRoot().captureRoboImage("build/shots/reader_settings_voice.png")
     }
 
     @Test fun readerSettingsLook() {

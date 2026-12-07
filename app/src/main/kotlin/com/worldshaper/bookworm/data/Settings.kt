@@ -24,6 +24,8 @@ import com.worldshaper.bookworm.core.reading.PageTurn
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.core.reading.TapLayout
 import com.worldshaper.bookworm.core.reading.TypeSettings
+import com.worldshaper.bookworm.core.speech.NoteTime
+import com.worldshaper.bookworm.core.speech.RunningText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -48,6 +50,38 @@ data class AppSettings(
     /** What books show as their cover unless a book has its own choice: the first page, or a title cover. */
     val defaultCover: CoverMode = CoverMode.FIRST_PAGE,
 )
+
+/** How books are read aloud. */
+data class ListenPrefs(
+    /** How fast, 0.5..3 times a voice's own pace. */
+    val speed: Float = 1f,
+    /** How high, 0.5..2 times a voice's own pitch. */
+    val pitch: Float = 1f,
+    val running: RunningText = RunningText.ONCE,
+    val notes: NoteTime = NoteTime.AFTER_WORD,
+    /** Show the word being said, as well as the sentence. */
+    val words: Boolean = true,
+    /** Turn the pages along with the voice. */
+    val follow: Boolean = true,
+    /** Use Microsoft Edge's online voices when there is a connection; the phone's own voices otherwise. */
+    val online: Boolean = true,
+    /** The voice chosen for each language (language → engine and voice), as [com.worldshaper.bookworm.speech.Voice.key]s. */
+    val voices: Map<String, String> = emptyMap(),
+) {
+    fun voiceFor(language: String): String? = voices[language] ?: voices[language.substringBefore('-')]
+
+    companion object {
+        const val MIN_SPEED = 0.5f
+        const val MAX_SPEED = 3f
+
+        /** "it=edge:it-IT-IsabellaNeural;en=system:en-us-x-iol-local" */
+        fun encodeVoices(m: Map<String, String>) = m.entries.joinToString(";") { (k, v) -> "$k=$v" }
+        fun decodeVoices(s: String?): Map<String, String> = s.orEmpty().split(';').mapNotNull { e ->
+            val i = e.indexOf('=')
+            if (i <= 0 || i == e.length - 1) null else e.substring(0, i) to e.substring(i + 1)
+        }.toMap()
+    }
+}
 
 /** How books look and behave while reading. The same for every book. */
 data class ReaderPrefs(
@@ -121,6 +155,17 @@ class SettingsStore(private val context: Context) {
         val spreads = booleanPreferencesKey("reader_spreads")
     }
 
+    private object L {
+        val speed = floatPreferencesKey("listen_speed")
+        val pitch = floatPreferencesKey("listen_pitch")
+        val running = stringPreferencesKey("listen_running")
+        val notes = stringPreferencesKey("listen_notes")
+        val words = booleanPreferencesKey("listen_words")
+        val follow = booleanPreferencesKey("listen_follow")
+        val online = booleanPreferencesKey("listen_online")
+        val voices = stringPreferencesKey("listen_voices")
+    }
+
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
         this[key]?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: default
 
@@ -168,6 +213,36 @@ class SettingsStore(private val context: Context) {
             brightness = p[R.brightness] ?: d.brightness,
             spreads = p[R.spreads] ?: d.spreads,
         )
+    }
+
+    val listen: Flow<ListenPrefs> = context.dataStore.data.map { parseListen(it) }
+
+    private fun parseListen(p: Preferences): ListenPrefs {
+        val d = ListenPrefs()
+        return ListenPrefs(
+            speed = (p[L.speed] ?: d.speed).coerceIn(ListenPrefs.MIN_SPEED, ListenPrefs.MAX_SPEED),
+            pitch = (p[L.pitch] ?: d.pitch).coerceIn(0.5f, 2f),
+            running = p.enum(L.running, d.running),
+            notes = p.enum(L.notes, d.notes),
+            words = p[L.words] ?: d.words,
+            follow = p[L.follow] ?: d.follow,
+            online = p[L.online] ?: d.online,
+            voices = ListenPrefs.decodeVoices(p[L.voices]),
+        )
+    }
+
+    suspend fun updateListen(change: (ListenPrefs) -> ListenPrefs) {
+        context.dataStore.edit { p ->
+            val l = change(parseListen(p))
+            p[L.speed] = l.speed
+            p[L.pitch] = l.pitch
+            p[L.running] = l.running.name
+            p[L.notes] = l.notes.name
+            p[L.words] = l.words
+            p[L.follow] = l.follow
+            p[L.online] = l.online
+            p[L.voices] = ListenPrefs.encodeVoices(l.voices)
+        }
     }
 
     /** Changes the reader's settings with [change] applied to the current ones. */

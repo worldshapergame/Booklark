@@ -51,6 +51,13 @@ import com.worldshaper.bookworm.ui.reader.SelectionColor
 import com.worldshaper.bookworm.ui.reader.SelectionHandle
 import com.worldshaper.bookworm.ui.reader.drawMarks
 import com.worldshaper.bookworm.ui.theme.BookwormTheme
+import com.worldshaper.bookworm.speech.Listening
+import com.worldshaper.bookworm.speech.Sleep
+import com.worldshaper.bookworm.ui.reader.ListenBar
+import com.worldshaper.bookworm.ui.reader.SAID_KIND
+import com.worldshaper.bookworm.ui.reader.SAYING_KIND
+import com.worldshaper.bookworm.ui.reader.SaidColor
+import androidx.compose.foundation.layout.navigationBarsPadding
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,14 +92,19 @@ class MarkingShots {
     private fun PageText.range(words: String) = text.indexOf(words).let { it until it + words.length }
 
     @Composable
-    private fun MarkedPage(theme: ReaderTheme, picture: Boolean, select: String?) {
+    private fun MarkedPage(theme: ReaderTheme, picture: Boolean, select: String?, speaking: Pair<String, String>? = null, listening: Listening? = null) {
         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         var at by remember { mutableStateOf(Offset.Zero) }
         var barSize by remember { mutableStateOf(IntSize.Zero) }
         val page = layout?.let(::textOf)
         val ink = Color(theme.ink)
         val marks = page?.let { p ->
-            listOfNotNull(
+            if (speaking != null) listOf(
+                Placed(null, SAID_KIND, SaidColor, p.rects(p.range(speaking.first))),
+                Placed(null, SAYING_KIND, SaidColor, p.rects(p.range(speaking.second))),
+                Placed(3, MarkKind.HIGHLIGHT, MarkColors[3], p.rects(p.range("the names he had given"))),
+            )
+            else listOfNotNull(
                 Placed(1, MarkKind.HIGHLIGHT, MarkColors[0], p.rects(p.range("the warmth of a fire long after the last log has burned down.")), note = true),
                 Placed(2, MarkKind.UNDERLINE, MarkColors[2], p.rects(p.range("counting the trees"))),
                 Placed(3, MarkKind.HIGHLIGHT, MarkColors[3], p.rects(p.range("the names he had given"))),
@@ -129,6 +141,9 @@ class MarkingShots {
                         fontFamily = FontFamily.Serif, fontSize = 17.sp, lineHeight = 26.sp, color = ink, textAlign = TextAlign.Justify,
                     )
                 }
+                if (listening != null) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp)) {
+                    ListenBar(listening, 1.25f, {}, {}, {}, {}, {}, {}, {})
+                }
                 if (page != null && select != null) {
                     val rects = page.rects(page.range(select))
                     val first = rects.first()
@@ -151,6 +166,32 @@ class MarkingShots {
         compose.setContent { MarkedPage(ReaderTheme.SEPIA, picture = false, select = "Maren walked between the rows") }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/shots/reader_selection.png")
+    }
+
+    private val said = "Maren walked between the rows with her hands in her coat, counting the trees she had planted with her father, " +
+        "and the names he had given each of them."
+
+    @Test fun readingAloud() {
+        val l = Listening(1, "The Silent Orchard", "Ada Brennan", playing = true, waiting = false, utterance = null,
+            sleep = Sleep.After(30, android.os.SystemClock.elapsedRealtime() + 12 * 60_000L))
+        compose.setContent { MarkedPage(ReaderTheme.PAPER, picture = false, select = null, speaking = said to "counting", listening = l) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/shots/reader_listening.png")
+    }
+
+    @Test fun readingAloudAtNight() {
+        val l = Listening(1, "The Silent Orchard", "Ada Brennan", playing = false, waiting = false, utterance = null,
+            problem = "No voice for Japanese: read with the English one")
+        compose.setContent { MarkedPage(ReaderTheme.NIGHT, picture = false, select = null, speaking = said to "counting", listening = l) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/shots/reader_listening_night.png")
+    }
+
+    @Test fun readingAloudAPdfPage() {
+        val l = Listening(1, "The Silent Orchard", "Ada Brennan", playing = true, waiting = true, utterance = null)
+        compose.setContent { MarkedPage(ReaderTheme.DAY, picture = true, select = null, speaking = said to "counting", listening = l) }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/shots/reader_listening_pdf.png")
     }
 
     @Test fun marksAtNight() {

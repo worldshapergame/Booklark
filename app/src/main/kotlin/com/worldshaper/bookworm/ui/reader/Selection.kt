@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,10 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -138,6 +141,14 @@ internal fun DrawScope.drawMarks(marks: List<Placed>, map: PageMap, overPicture:
                     val size = Size(b.x - a.x + 2 * pad, b.y - a.y)
                     when {
                         m.kind == SELECTION_KIND -> drawRect(c.copy(alpha = 0.32f), tl, size)
+                        // the sentence being read aloud is washed lightly, its word more (multiplied into a light picture
+                        // of a page, so the print stays black)
+                        m.kind == SAID_KIND || m.kind == SAYING_KIND -> {
+                            val word = m.kind == SAYING_KIND
+                            val corner = CornerRadius(if (word) 3.dp.toPx() else 0f)
+                            if (overPicture && !dark) drawRoundRect(lerp(Color.White, c, if (word) 0.42f else 0.16f), tl, size, corner, blendMode = BlendMode.Multiply)
+                            else drawRoundRect(c.copy(alpha = if (word) (if (dark) 0.5f else 0.36f) else (if (dark) 0.26f else 0.16f)), tl, size, corner)
+                        }
                         !overPicture -> drawRect(c.copy(alpha = if (dark) 0.42f else 0.45f), tl, size)
                         dark -> drawRect(c.copy(alpha = 0.38f), tl, size)
                         else -> drawRect(c, tl, size, blendMode = BlendMode.Multiply)
@@ -167,6 +178,7 @@ internal enum class SelectionAction(val label: String, val icon: ImageVector) {
     WIKIPEDIA("Wikipedia", Icons.Outlined.Language),
     TRANSLATE("Translate", Icons.Outlined.Translate),
     SEARCH("Search the book", Icons.Outlined.Search),
+    READ_ALOUD("Read aloud from here", Icons.Outlined.RecordVoiceOver),
 }
 
 /** The bar over a selection: a colour marks the passage, the rest act on it. */
@@ -184,7 +196,7 @@ internal fun SelectionBar(onColor: (Int) -> Unit, onAction: (SelectionAction) ->
             }
             Row {
                 for (a in listOf(SelectionAction.COPY, SelectionAction.SHARE, SelectionAction.QUOTE_IMAGE, SelectionAction.DEFINE,
-                    SelectionAction.WIKIPEDIA, SelectionAction.TRANSLATE, SelectionAction.SEARCH)) BarIcon(a, onAction)
+                    SelectionAction.WIKIPEDIA, SelectionAction.TRANSLATE, SelectionAction.SEARCH, SelectionAction.READ_ALOUD)) BarIcon(a, onAction)
             }
         }
     }

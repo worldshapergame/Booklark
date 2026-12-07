@@ -115,11 +115,34 @@ import com.worldshaper.bookworm.doc.PageBox
 import com.worldshaper.bookworm.doc.TocEntry
 import com.worldshaper.bookworm.ui.common.Art
 import com.worldshaper.bookworm.ui.common.rememberArt
+import com.worldshaper.bookworm.core.speech.Mark
+import com.worldshaper.bookworm.data.ListenPrefs
+import com.worldshaper.bookworm.speech.Layout
+import com.worldshaper.bookworm.speech.Voice
+import com.worldshaper.bookworm.speech.languageTag
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** How long after a page is turned by hand the voice leaves the pages alone. */
+private const val FOLLOW_AFTER_TURN_MS = 8_000L
+
+/** Opens the phone's text-to-speech settings, where engines and voices are installed. */
+private fun openSpeechSettings(context: android.content.Context) {
+    val tries = listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), Intent(Settings.ACTION_SETTINGS))
+    for (i in tries) if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+}
 
 /** Comics and pictures are always shown as they are, whatever the theme. */
 private val naturalFormats = setOf(BookFormat.CBZ.name, BookFormat.CBR.name, BookFormat.CB7.name, BookFormat.CBT.name, BookFormat.IMAGE.name)
@@ -171,7 +194,7 @@ private class Session(val book: BookEntity, private val pdf: MuBook) {
         val here = anchor?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
         val start = if (version == 0) Ribbon.startPage(ribbonPage, here, pages) else here ?: 0
         val toc = runCatching { mu.outline() }.getOrDefault(emptyList())
-        return Laid(++version, mu, pages, start, ribbonPage, toc)
+        return Laid(++version, mu, pages, start, ribbonPage, toc, Layout(width, height, em, css, publisherCss))
     }
 
     fun close() {
@@ -181,7 +204,11 @@ private class Session(val book: BookEntity, private val pdf: MuBook) {
 }
 
 /** One layout of the book ([mu]: the book as it is or reflowed). */
-private class Laid(val version: Int, val mu: MuBook, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>)
+private class Laid(
+    val version: Int, val mu: MuBook, val pages: Int, val start: Int, val ribbon: Int?, val toc: List<TocEntry>,
+    /** What it was laid out at, for the voice reading it aloud to lay its copy out the same. */
+    val layout: Layout,
+)
 
 /** Where the text (or a PDF page) goes on the screen, in dp. */
 private data class Frame(
@@ -244,6 +271,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     val scope = rememberCoroutineScope()
     var chrome by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var settingsTab by remember { mutableIntStateOf(0) }
     val fonts by graph.fonts.families.collectAsStateWithLifecycle()
     var fontNote by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -318,7 +346,8 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         if (l == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(prefs.theme.ink).copy(alpha = 0.4f))
         else key(l.version) {
             Pages(
-                graph, s, l, prefs, frame, tone, chrome, onChrome = { chrome = it }, onSettings = { settings = true; chrome = false },
+                graph, s, l, prefs, frame, tone, chrome, onChrome = { chrome = it },
+                onSettings = { tab -> settingsTab = tab; settings = true; chrome = false },
                 onBrightness = { d ->
                     adjusting = true
                     brightness = ((if (brightness < 0f) 0.5f else brightness) + d).coerceIn(0.01f, 1f)
@@ -350,8 +379,18 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             text = { Text(problem) },
         )
     }
+    // reading aloud's settings, in the Voice tab
+    val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
+    val voices by produceState<List<Voice>?>(null, settings) { if (settings) value = graph.narrator.voices() }
     if (settings) ReaderSettingsSheet(
         prefs, reflow, onChange = { p -> scope.launch { graph.settings.updateReader { p } } }, onDismiss = { settings = false },
+        startTab = settingsTab,
+        voice = VoiceChoices(
+            listen, languageTag(s.book.language), voices,
+            onChange = { p -> scope.launch { graph.settings.updateListen { p } } },
+            onPreview = { graph.narrator.preview(it) },
+            onPhoneSettings = { openSpeechSettings(context) },
+        ),
         reflowText = if (s.canReflow) s.reflow else null,
         onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(s.book.id, on) } },
         rightToLeft = s.rightToLeft,
@@ -383,7 +422,7 @@ internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: 
 @Composable
 private fun Pages(
     graph: AppGraph, s: Session, laid: Laid, prefs: ReaderPrefs, frame: Frame, tone: Boolean, chrome: Boolean,
-    onChrome: (Boolean) -> Unit, onSettings: () -> Unit, onBrightness: (Float) -> Unit, onBrightnessDone: () -> Unit, onClose: () -> Unit,
+    onChrome: (Boolean) -> Unit, onSettings: (tab: Int) -> Unit, onBrightness: (Float) -> Unit, onBrightnessDone: () -> Unit, onClose: () -> Unit,
 ) {
     val mu = laid.mu
     val id = s.book.id
@@ -469,6 +508,36 @@ private fun Pages(
         snapshotFlow { turner.page }.collect { cur -> if (cur != zoom.page) zoom.show(cur, fromBehind = cur < prev); prev = cur }
     }
 
+    // reading aloud: the voice's sentence and word are shown on the page, and the pages follow it
+    val narrator = graph.narrator
+    val listening by narrator.state.collectAsStateWithLifecycle()
+    val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
+    val reflowedNow = s.canReflow && mu.reflowable
+    // (read from the same pages as these: a PDF's own, or its text reflowed)
+    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var askedNotify by rememberSaveable { mutableStateOf(false) }
+    fun readAloud(page: Int, char: Int) {
+        // the notification, with its buttons and the lock screen's, needs leave on Android 13 and later
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askedNotify = true
+            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (here != null) narrator.readFrom(page, char)
+        else narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(page, char))
+    }
+    ann.onReadAloud = ::readAloud
+    // laid out anew (another type size, or reflowed): the voice's copy of the book follows, and carries on where it was
+    LaunchedEffect(laid) {
+        val l = narrator.state.value?.takeIf { it.book == id } ?: return@LaunchedEffect
+        if (l.reflowed != reflowedNow) narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(turner.page, 0))
+        else if (mu.reflowable) narrator.relayout(id, laid.layout)
+    }
+    // pages turned by hand: the voice doesn't turn them back for a while
+    var turnedAt by remember { mutableLongStateOf(0L) }
+    var following by remember { mutableStateOf(false) }
+
     // jumps (not page turns) are remembered, to go back to where the reader was, like a browser
     val history = remember { History() }
     var historyVersion by remember { mutableIntStateOf(0) }
@@ -547,6 +616,7 @@ private fun Pages(
             clock.read(SystemClock.elapsedRealtime(), if (on) cur - prev else 0)
             flush()
             prev = cur
+            if (!following) turnedAt = SystemClock.elapsedRealtime()
             save(cur)
         }
     }
@@ -584,6 +654,35 @@ private fun Pages(
             last = now
         }
     }
+    // the voice going on to another page (or down a scrolled one): the pages go with it
+    LaunchedEffect(here?.utterance, here?.page, listen.follow) {
+        val l = here ?: return@LaunchedEffect
+        val p = l.page ?: return@LaunchedEffect
+        if (!listen.follow || !l.playing || ann.selected != null || chrome) return@LaunchedEffect
+        if (SystemClock.elapsedRealtime() - turnedAt < FOLLOW_AFTER_TURN_MS) return@LaunchedEffect
+        following = true
+        try {
+            val list = turner.list
+            if (list == null) {
+                if (p in turner.shown) return@LaunchedEffect
+                // the next page turns as by hand; further, it is shown at once
+                if (turner.spreads.sheetOf(p) == turner.spreads.sheetOf(turner.page) + 1) turner.go(1) else turner.jump(p)
+                delay(700)
+                return@LaunchedEffect
+            }
+            // scrolled: keep the sentence in view, a third of the way down
+            val r = l.sentence[p]
+            val top = r?.firstOrNull()?.let { spots.toWindow(p, it[0], it[1]) }
+            val bottom = r?.lastOrNull()?.let { spots.toWindow(p, it[2], it[3]) }
+            val areaTop = ann.overlay.toWindow(Offset.Zero)?.y
+            val height = ann.overlay.height
+            if (top == null || bottom == null || areaTop == null || height == null) { turner.jump(p); delay(300); return@LaunchedEffect }
+            if (top.y < areaTop + height * 0.04f || bottom.y > areaTop + height * 0.86f) list.animateScrollBy(top.y - (areaTop + height * 0.3f))
+        } finally {
+            following = false
+        }
+    }
+
     val justJumped = landed != null && backTo != null && abs(current - landed!!) <= 2
     BackHandler(justJumped && ann.selected == null && ann.found == null) { back() }
     val marksHere = bookmarks.filter { markPages[it.id] == current }
@@ -624,7 +723,7 @@ private fun Pages(
         ) { sheet ->
             @Composable
             fun BoxScope.onePage(index: Int, f: Frame, align: Float) {
-                val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found)
+                val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index))
                 if (fixed) FixedPage(mu, index, f.left, f.top, f.width, f.height, theme, tone, trim, zoom, placed, spots, align)
                 else PageImage(mu, index, f, theme, tone, placed, spots)
                 marks(index)
@@ -644,8 +743,8 @@ private fun Pages(
             Modifier.fillMaxSize().then(drawPaper).then(ann.surface.modifier).pointerInput(Unit) {
                 detectTapGestures(onLongPress = { press.start(it); press.end() }) { onTap(it, size) }
             },
-            spots, onScroll = { if (!ann.selecting) ann.clear() },
-            placed = { index -> marksOn(mu, index, ann.onPages[index], ann.selected, ann.found) },
+            spots, onScroll = { if (!ann.selecting) ann.clear(); if (!following) turnedAt = SystemClock.elapsedRealtime() },
+            placed = { index -> marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index)) },
             overlay = marks,
         )
 
@@ -660,7 +759,7 @@ private fun Pages(
 
         AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             ReaderTopBar(
-                s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = onSettings,
+                s.book.title, marksHere.isNotEmpty(), onClose, onContents = { sheet = true }, onSettings = { onSettings(0) },
                 onSearch = { ann.searching = "" },
                 onStats = { stats = true },
                 autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
@@ -690,6 +789,7 @@ private fun Pages(
                 preview = { PagePreview(mu, it, theme, tone) },
                 thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
                 onGoTo = { goTo = true },
+                onReadAloud = { onChrome(false); readAloud(turner.page, 0) },
                 backTo = backTo, forwardTo = historyVersion.let { history.forwardTo }, onBack = { back() }, onForward = { forward() },
             )
         }
@@ -709,7 +809,20 @@ private fun Pages(
             )
         }
 
-        AnimatedVisibility(justJumped && !chrome, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
+        // reading aloud: its bar, while the controls are away
+        AnimatedVisibility(here != null && !chrome && !auto, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            val l = here ?: return@AnimatedVisibility
+            ListenBar(
+                l, listen.speed,
+                onToggle = { turnedAt = 0L; narrator.toggle() }, onSkip = { turnedAt = 0L; narrator.skip(it) },
+                onSpeed = { v -> scope.launch { graph.settings.updateListen { it.copy(speed = v) } } },
+                onSleep = { narrator.sleepAfter(it) }, onSleepChapter = { narrator.sleepAtChapterEnd() },
+                onVoice = { onSettings(2) }, onStop = { narrator.stop() },
+            )
+        }
+
+        AnimatedVisibility(justJumped && !chrome && here == null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
             BackChip(backTo ?: 0, onBack = { back() })
         }

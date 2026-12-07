@@ -109,6 +109,8 @@ internal class Annotator(
     /** The links on the pages around the one being read, and what to do when one is tapped. */
     var links: Map<Int, List<PageLink>> = emptyMap()
     var onLink: (PageLink) -> Unit = {}
+    /** Reads the book aloud from letter `char` of page `page`. */
+    var onReadAloud: (page: Int, char: Int) -> Unit = { _, _ -> }
     var lastColor = MarkColors[0]
 
     /** The end of the selection that stays put while the other is moved. */
@@ -272,6 +274,7 @@ internal class Annotator(
                 if (!Sharing.translate(context, text)) scope.launch { snackbar.showSnackbar("No translation app is installed") }
             }
             SelectionAction.SEARCH -> { searching = text; clear() }
+            SelectionAction.READ_ALOUD -> { selected?.let { onReadAloud(it.page, it.range.first) }; clear() }
         }
     }
 

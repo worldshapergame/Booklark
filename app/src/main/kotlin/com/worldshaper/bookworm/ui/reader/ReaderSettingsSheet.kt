@@ -103,10 +103,12 @@ fun ReaderSettingsSheet(
     fonts: FontChoices = FontChoices(),
     /** For a PDF: whether its text is shown reflowed (null for books that can't be). */
     reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
+    /** Reading aloud's settings, for the Voice tab. */
+    voice: VoiceChoices? = null, startTab: Int = 0,
 ) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), scrimColor = Color.Black.copy(alpha = 0.12f)) {
-        ReaderSettingsContent(prefs, reflowable, onChange, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft, fonts = fonts,
-            reflowText = reflowText, onReflowText = onReflowText)
+        ReaderSettingsContent(prefs, reflowable, onChange, startTab = startTab, rightToLeft = rightToLeft, onRightToLeft = onRightToLeft, fonts = fonts,
+            reflowText = reflowText, onReflowText = onReflowText, voice = voice)
     }
 }
 
@@ -123,15 +125,21 @@ internal fun ReaderSettingsContent(
     prefs: ReaderPrefs, reflowable: Boolean, onChange: (ReaderPrefs) -> Unit, startTab: Int = 0,
     rightToLeft: Boolean = false, onRightToLeft: (Boolean) -> Unit = {}, fonts: FontChoices = FontChoices(),
     reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
+    voice: VoiceChoices? = null,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
     Column(Modifier.navigationBarsPadding()) {
         PrimaryTabRow(tab) {
             Tab(tab == 0, { tab = 0 }, text = { Text("Look") })
             Tab(tab == 1, { tab = 1 }, text = { Text("Controls") })
+            if (voice != null) Tab(tab == 2, { tab = 2 }, text = { Text("Voice") })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-            if (tab == 0) LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft, fonts, reflowText, onReflowText) else ControlsTab(prefs, onChange)
+            when {
+                tab == 2 && voice != null -> VoiceTab(voice)
+                tab == 1 -> ControlsTab(prefs, onChange)
+                else -> LookTab(prefs, reflowable, onChange, rightToLeft, onRightToLeft, fonts, reflowText, onReflowText)
+            }
         }
     }
 }
@@ -249,12 +257,12 @@ private fun ControlsTab(prefs: ReaderPrefs, onChange: (ReaderPrefs) -> Unit) {
 }
 
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(text, Modifier.padding(top = 14.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
-private fun SwitchRow(title: String, detail: String?, checked: Boolean, onChecked: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, detail: String?, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChecked(!checked) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -266,13 +274,13 @@ private fun SwitchRow(title: String, detail: String?, checked: Boolean, onChecke
 
 /** A slider that moves freely under the finger and reports only where it is let go. */
 @Composable
-private fun SettledSlider(value: Float, range: ClosedFloatingPointRange<Float>, modifier: Modifier, steps: Int = 0, onSettled: (Float) -> Unit) {
+internal fun SettledSlider(value: Float, range: ClosedFloatingPointRange<Float>, modifier: Modifier, steps: Int = 0, onSettled: (Float) -> Unit) {
     var moving by remember(value) { mutableFloatStateOf(value) }
     Slider(moving, { moving = it }, modifier, valueRange = range, steps = steps, onValueChangeFinished = { onSettled(moving) })
 }
 
 @Composable
-private fun LabelledSlider(title: String, shown: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, onSettled: (Float) -> Unit) {
+internal fun LabelledSlider(title: String, shown: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, onSettled: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(shown, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
