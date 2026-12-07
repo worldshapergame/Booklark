@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.brainiac.booklark.vision.OcrPacks
 import com.brainiac.booklark.voices.ModelDownloader
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.Packs
@@ -30,7 +31,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The voice models that are downloaded when wanted (Supertonic 3, and each of Piper's voices in [piper]): where each is
+ * The models that are downloaded when wanted (Supertonic 3, each of Piper's voices in [piper], and text recognition's): where each is
  * kept, whether it is all there, its download (a [ModelWorker], which goes on with the app closed and picks up where it stopped), and how fast
  * it speaks on this phone. Models are kept out of backups: they are large, and can be downloaded again.
  */
@@ -41,7 +42,7 @@ class VoiceModels(
     val piper: PiperCatalog = PiperCatalog.BUILT_IN,
 ) {
     val downloader = ModelDownloader(http)
-    val packs: List<ModelPack> by lazy { listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) }
+    val packs: List<ModelPack> by lazy { listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) + OcrPacks.TEXT + OcrPacks.SCRIPTS.map { it.pack } }
     private val byId by lazy { packs.associateBy { it.id } }
 
     fun pack(id: String?): ModelPack? = id?.let(byId::get)
@@ -93,6 +94,9 @@ class VoiceModels(
             testing.value = testing.value - pack.id
         }
     }
+
+    /** Whether [pack] is a voice, which is timed on this phone once downloaded (text recognition's models aren't). */
+    fun speaks(pack: ModelPack) = !pack.id.startsWith(OCR_PREFIX)
 
     // ---- downloading ----
 
@@ -179,6 +183,7 @@ class VoiceModels(
 
     companion object {
         const val TAG = "voice-model"
+        private const val OCR_PREFIX = "ocr-"
         private const val PACK_TAG = "pack:"
         private const val SPEED = "speed.json"
         fun workName(pack: ModelPack) = "model:${pack.id}"

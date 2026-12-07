@@ -175,6 +175,8 @@ dependencies {
     implementation(project(":native"))
     implementation(project(":mods"))
     implementation(project(":voices"))
+    // text recognition, for reading aloud the pages that are pictures
+    implementation(project(":vision"))
     // on-device voices: Supertonic's models run on ONNX Runtime
     implementation(libs.onnxruntime.android)
 

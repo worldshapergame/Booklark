@@ -15,8 +15,10 @@ import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.CoverMode
 import com.brainiac.booklark.data.Storage
 import com.brainiac.booklark.speech.Narrator
+import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.Script
 import com.brainiac.booklark.speech.Voice
+import com.brainiac.booklark.speech.knownLanguageTag
 import com.brainiac.booklark.ui.library.coverImage
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -36,7 +38,7 @@ class AudiobookException(message: String, cause: Throwable? = null) : Exception(
  * The sound becomes AAC in an M4B audiobook with the book's chapters and cover, or, for a video, goes with a card for
  * each chapter in an MP4 that YouTube takes.
  */
-class AudiobookMaker(private val narrator: Narrator, private val storage: Storage) {
+class AudiobookMaker(private val narrator: Narrator, private val storage: Storage, private val recognition: Recognition) {
     suspend fun make(
         book: BookEntity, from: Int, until: Int, video: Boolean, part: String?, out: File,
         progress: suspend (MakingProgress) -> Unit,
@@ -59,6 +61,8 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
         val script = Script(
             src.mu, printed = !src.mu.reflowable, NarrationSettings(prefs.running, prefs.notes),
             Languages(language, narrator.languageGuesser), Heard(), Mark(from, 0),
+            // pages that are pictures, in the language the book is known to be in
+            recognition.pictures(book, src.mu, { knownLanguageTag(book.language) }),
         )
         val parts = AudiobookText.chapterParts(src.contents, from, until)
         val cover = Cards.cover(coverImage(book, book.coverMode ?: CoverMode.FIRST_PAGE)?.let(storage::cover), book.title, book.author)
@@ -116,7 +120,14 @@ class AudiobookMaker(private val narrator: Narrator, private val storage: Storag
 
                 var last: Part? = null
                 read@ while (true) {
-                    val batch = script.more() ?: break
+                    val batch = try {
+                        script.more()
+                    } catch (e: Recognition.Needed) {
+                        throw AudiobookException(
+                            "Its pages are pictures of text, which need recognising first: read it aloud in the reader, " +
+                                "which asks for what that needs", e,
+                        )
+                    } ?: break
                     for (u in batch) {
                         coroutineContext.ensureActive()
                         page = u.at?.page ?: page

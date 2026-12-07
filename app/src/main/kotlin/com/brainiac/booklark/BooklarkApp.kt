@@ -16,6 +16,7 @@ import com.brainiac.booklark.nativelib.EspeakData
 import com.brainiac.booklark.speech.EspeakPhonemizer
 import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.PiperVoices
+import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.voices.ModelPack
@@ -62,15 +63,19 @@ class AppGraph(app: Application) {
 
     /** Measures how fast [pack] speaks on this phone, once downloaded. */
     suspend fun time(pack: ModelPack) {
+        if (!models.speaks(pack)) return
         if (pack.id.startsWith(PiperCatalog.PACK_PREFIX)) piper.time(pack) else supertonic.time()
     }
 
+    /** The text of pages that are pictures, recognised to be read aloud. */
+    val recognition = Recognition(models, storage)
+
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
-    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper) }
+    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper, recognition) }
 
     /** Audiobooks made from books, and those being made. */
     val audiobooks = Audiobooks(app)
-    val audiobookMaker by lazy { AudiobookMaker(narrator, storage) }
+    val audiobookMaker by lazy { AudiobookMaker(narrator, storage, recognition) }
 }
 
 class BooklarkApp : Application() {

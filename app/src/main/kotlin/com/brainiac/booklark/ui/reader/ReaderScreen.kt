@@ -136,6 +136,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -529,6 +531,13 @@ private fun Pages(
     val reflowedNow = s.canReflow && mu.reflowable
     // (read from the same pages as these: a PDF's own, or its text reflowed)
     val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow }
+    val modelsWifiOnly by graph.settings.modelsWifiOnly.collectAsStateWithLifecycle(true)
+    // the download of text recognition reading waits for, as it goes
+    val fetchingPacks = here?.takeIf { it.fetching }?.needs?.missing.orEmpty()
+    val fetchNote by remember(fetchingPacks) {
+        if (fetchingPacks.isEmpty()) flowOf(null)
+        else combine(fetchingPacks.map { graph.models.state(it) }) { fetchingNote(it.toList(), fetchingPacks) }
+    }.collectAsStateWithLifecycle(null)
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var askedNotify by rememberSaveable { mutableStateOf(false) }
     fun readAloud(page: Int, char: Int) {
@@ -849,6 +858,16 @@ private fun Pages(
                 onSpeed = { v -> scope.launch { graph.settings.updateListen { it.copy(speed = v) } } },
                 onSleep = { narrator.sleepAfter(it) }, onSleepChapter = { narrator.sleepAtChapterEnd() },
                 onVoice = { onSettings(2) }, onStop = { narrator.stop() },
+                fetching = fetchNote,
+            )
+        }
+
+        // a page that is a picture of text: which language the book is in, and the download that recognises its text
+        val needs = here?.needs
+        if (needs != null && !here.fetching) {
+            RecognitionDialog(
+                needs.language, s.book.language, modelsWifiOnly, graph.recognition::missing,
+                onRead = { narrator.recognise(it, modelsWifiOnly) }, onNotNow = { narrator.notNow() },
             )
         }
 

@@ -60,6 +60,11 @@ class AboutTest {
         val piperVoices = info.credits.single { it.name.startsWith("Piper voices") }
         assertTrue(piperVoices.inline!!.contains("Paola, a Piper voice speaking Italian (Italy)"))
         assertTrue(piperVoices.inline!!.contains("hifi_tts_92"))
+        // the text recognition models and the code ours follows, both Apache-2.0
+        val ocr = info.credits.single { it.name.startsWith("PaddleOCR text recognition models") }
+        assertEquals("Apache-2.0", ocr.licence)
+        assertEquals("licenses/Apache-2.0.txt", ocr.text)
+        assertEquals("licenses/Apache-2.0.txt", info.credits.single { it.name == "PaddleOCR, by PaddlePaddle" }.text)
         // the source code of exactly this build
         assertTrue(info.commit, info.commit.length >= 7)
         assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)

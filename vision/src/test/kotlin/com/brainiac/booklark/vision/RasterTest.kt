@@ -1,6 +1,7 @@
 package com.brainiac.booklark.vision
 
 import org.junit.Test
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -43,5 +44,21 @@ class RasterTest {
     fun luminanceWeighsGreenMost() {
         val r = Raster(3, 1, intArrayOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt()))
         assertEquals(listOf(76, 150, 29), r.luminance().toList())
+    }
+
+    @Test
+    fun placesOnAPageStoodUpAreFoundInThePictureGiven() {
+        val w = 5
+        val h = 3
+        val picture = Raster(w, h, IntArray(w * h) { it })
+        for (q in 0 until 4) {
+            val turned = picture.turned(q)
+            val page = OcrPage(turned.width, turned.height, q, emptyList())
+            for (y in 0 until turned.height) for (x in 0 until turned.width) {
+                // the middle of each pixel of the page stood up is the middle of the same pixel in the picture
+                val p = page.inPicture(Point(x + 0.5f, y + 0.5f))
+                assertEquals(turned[x, y], picture[(p.x - 0.5f).roundToInt(), (p.y - 0.5f).roundToInt()], "turned $q at ($x, $y)")
+            }
+        }
     }
 }

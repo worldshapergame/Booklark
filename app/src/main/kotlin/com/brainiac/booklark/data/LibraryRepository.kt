@@ -8,6 +8,7 @@ import com.brainiac.booklark.core.library.MoveProblem
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.speech.Recognition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,7 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
 
     suspend fun setFavorite(ids: List<Long>, favorite: Boolean) = db.books().setFavorite(ids, favorite)
     suspend fun setStatus(ids: List<Long>, status: Int) = db.books().setStatus(ids, status)
+    suspend fun setLanguage(id: Long, language: String?) = db.books().setLanguage(id, language)
     suspend fun opened(id: Long) = db.books().opened(id)
     suspend fun savePosition(id: Long, position: String, progress: Float, pages: Int) = db.books().savePosition(id, position, progress, pages)
     suspend fun update(book: BookEntity) = db.books().update(book)
@@ -179,5 +181,6 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
         b.coverFile?.let { storage.cover(it).delete() }
         b.pageCoverFile?.let { storage.cover(it).delete() }
         Reflowed.forget(storage, b)
+        Recognition.forget(storage, b)
     }
 }

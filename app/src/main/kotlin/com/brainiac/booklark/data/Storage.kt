@@ -15,6 +15,9 @@ class Storage(context: Context) {
     /** PDFs reflowed into flowing text, one folder per book (made again when the system clears the cache). */
     val reflowed = File(context.cacheDir, "reflow")
 
+    /** The text recognised on books' pages that are pictures, a folder a book: kept out of backups, as it can be read again. */
+    val recognised = File(context.noBackupFilesDir, "recognised")
+
     fun book(name: String) = File(books, name)
     fun cover(name: String) = File(covers, name)
 

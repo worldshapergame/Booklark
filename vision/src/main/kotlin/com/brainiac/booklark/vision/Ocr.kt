@@ -10,6 +10,15 @@ import java.io.File
 data class OcrPage(val width: Int, val height: Int, val turned: Int, val lines: List<OcrLine>) {
     /** The page's text, a line of text per line read, in reading order. */
     val text: String get() = lines.joinToString("\n") { it.text }
+
+    /** Where [p], a place on the page stood upright, is in the picture as it was given (before [turned]). */
+    fun inPicture(p: Point): Point = when (Math.floorMod(turned, 4)) {
+        0 -> p
+        // turned a quarter clockwise, the picture's (x, y) went to (its height - y, x)
+        1 -> Point(p.y, width - p.x)
+        2 -> Point(width - p.x, height - p.y)
+        else -> Point(height - p.y, p.x)
+    }
 }
 
 /**

@@ -51,6 +51,9 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
   - Piper voices: 96 lighter voices in 40 languages (36 without counting regions), among them Afrikaans, Basque, Catalan, Gujarati, Kazakh, Kannada, Marathi, Nepali, Norwegian, Persian, Sinhala, Tamil and Telugu, which Supertonic doesn't speak. Each is downloaded on its own (20 to 137 MB) and timed on the phone the same way.
   - Only voices whose model card names a licence that allows a paid app (CC0, public domain, CC BY, CC BY-SA, Apache, MIT, GPL) are offered, and only when the voice they were finetuned from allows it too. The list is pinned to one revision of rhasspy/piper-voices and every file is checked against its SHA-256.
   - Their phonemes come from eSpeak NG, built into the app at the commit Piper 1.9 uses, so each voice hears what it was trained on. Each voice's licence and credit (its makers, its training data, the voice it was finetuned from) are a tap away, and all of them are in About.
+- **Scanned books:** pages that are pictures of text (a PDF of scanned pages, with no text of its own) are read too. The first time, reading stops at such a page and asks which language the book is in, then downloads text recognition once and goes on by itself.
+  - The text is recognised on the phone, a page or two ahead of the voice, with PaddleOCR's models (Apache-2.0): PP-OCRv6 for the Latin alphabet, Chinese and Japanese (37 MB), and a PP-OCRv5 recogniser for each other alphabet (7 to 13 MB: Russian, Ukrainian and Belarusian; other Cyrillic; Greek; Korean; Arabic; Devanagari; Thai; Tamil; Telugu). They are under **Voices and models** too.
+  - What was recognised is kept with the book, so it is read straight away next time. Nothing you read leaves the phone.
 
 **Audiobooks:** select a book and choose ⋮ > **Make an audiobook**. In the reader it is in the ⋮ menu too.
 - Make the whole book, or the chapters from one to another, read by the voice you listen with, at your speed.
@@ -70,7 +73,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Scan to PDF with OCR.
+1. Scan to PDF: the camera finds the page and flattens it, and the PDF carries the recognised text.
 2. Translation (live, on the page, read aloud).
 3. Faithful upscaling, per page or the whole book.
 4. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.

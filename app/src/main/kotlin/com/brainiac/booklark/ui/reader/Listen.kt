@@ -110,6 +110,8 @@ internal fun ListenBar(
     onToggle: () -> Unit, onSkip: (Int) -> Unit, onSpeed: (Float) -> Unit,
     onSleep: (Int?) -> Unit, onSleepChapter: () -> Unit, onVoice: () -> Unit, onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What the download of text recognition has got to, while reading waits for it. */
+    fetching: String? = null,
 ) {
     val now by produceState(SystemClock.elapsedRealtime(), listening.sleep) {
         while (listening.sleep is Sleep.After) { value = SystemClock.elapsedRealtime(); delay(1000) }
@@ -133,6 +135,9 @@ internal fun ListenBar(
             }
             val line = when {
                 listening.problem != null -> listening.problem
+                listening.fetching -> fetching ?: "Downloading text recognition: reading goes on once it is here"
+                listening.recognising != null && listening.utterance == null -> "Recognising the text of page ${listening.recognising + 1}…"
+                listening.needs != null -> "This page is a picture of text"
                 listening.ended -> "Read to the end of the book"
                 listening.waiting && listening.playing && listening.utterance == null -> "Getting the voice ready…"
                 else -> sleepText(listening.sleep, now)

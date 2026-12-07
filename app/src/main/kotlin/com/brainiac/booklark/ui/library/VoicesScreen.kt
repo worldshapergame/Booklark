@@ -80,6 +80,7 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
     val licence by produceState<String?>(null) {
         value = withContext(Dispatchers.IO) { runCatching { context.assets.open(SUPERTONIC_LICENCE).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() }
     }
+    fun asset(path: String) = runCatching { context.assets.open(path).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
     var agreeing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ModelPack?>(null) }
     var reading by remember { mutableStateOf<Pair<String, String?>?>(null) }
@@ -130,6 +131,19 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
                         onCredit = ::credit,
                     )
                 },
+                ocr = {
+                    OcrSection(
+                        state = { p -> remember(p.id) { models.state(p) }.collectAsStateWithLifecycle(null).value },
+                        onDownload = ::download,
+                        onStop = models::stop,
+                        onDelete = { deleting = it },
+                        onLicence = {
+                            scope.launch {
+                                reading = "Text recognition: Apache-2.0" to withContext(Dispatchers.IO) { asset(APACHE_LICENCE) }
+                            }
+                        },
+                    )
+                },
             )
         }
         if (agreeing) LicenceAgreement(pack, licence, onRead = { agreeing = false; reading = "${pack.name}: ${pack.licence}" to licence },
@@ -140,7 +154,14 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
                 confirmButton = { TextButton({ deleting = null; scope.launch { models.delete(p) } }) { Text("Delete") } },
                 dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
                 title = { Text("Delete ${p.name}?") },
-                text = { Text("${if (p == pack) "Its voices go" else "The voice goes"}, and ${size(p.size)} are freed. It can be downloaded again.") },
+                text = {
+                    val what = when {
+                        p == pack -> "Its voices go"
+                        !models.speaks(p) -> "Pages that are pictures can't be read aloud without it"
+                        else -> "The voice goes"
+                    }
+                    Text("$what, and ${size(p.size)} are freed. It can be downloaded again.")
+                },
             )
         }
     }
@@ -161,6 +182,7 @@ fun VoicesScreen(
     onWifiOnly: (Boolean) -> Unit = {},
     onLicence: () -> Unit = {},
     piper: @Composable () -> Unit = {},
+    ocr: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Voices and models") }, navigationIcon = { IconButton(onClose) { Icon(Icons.Default.Close, "Close") } }) },
@@ -195,6 +217,7 @@ fun VoicesScreen(
                 }
             }
             piper()
+            ocr()
             Text(
                 "A download goes on with Booklark closed, and picks up where it stopped. Once downloaded, a voice is tried " +
                     "on this phone: it is used only if it speaks faster than you listen.",

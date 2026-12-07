@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.speech.Listening
+import com.brainiac.booklark.speech.Narrator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,6 +92,61 @@ class NarratorTest {
             assertEquals("en", graph.narrator.state.value!!.language)
         } finally {
             Log.i(TAG, "stopping")
+            graph.narrator.stop()
+            withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
+            graph.library.deleteBooks(listOf(id))
+            graph.settings.updateListen { before }
+            mods.remove("hum")
+            dir.deleteRecursively()
+            shown.close()
+        }
+    }
+
+    /**
+     * A book whose pages are pictures of text (as the scans people read aloud are): reading stops at the first page
+     * and asks, rather than ending at once with nothing said; once the listener says which language it is in, the
+     * models are downloaded, the page is recognised on the phone and its text read.
+     */
+    @Test fun aBookOfPicturesOfTextIsRecognisedAndRead() = runBlocking<Unit> {
+        val mods = graph.mods
+        mods.ready()
+        mods.install(mods.open(ByteArrayInputStream(Fixtures.humMod(languages = listOf("en", "ru")))))
+        val before = graph.settings.listen.first()
+        graph.settings.updateListen { it.copy(voice = "hum:hum", detect = false) }
+        // from nothing, as on a phone that has never read such a book
+        val packs = graph.recognition.packsFor("ru")
+        for (p in packs) graph.models.delete(p)
+        val dir = File(app.cacheDir, "fixtures-scanned").apply { deleteRecursively(); mkdirs() }
+        val id = graph.importer.importFile(Fixtures.scannedRussianPdf(File(dir, "scanned.pdf")), "scanned.pdf", null)!!
+        val book = graph.library.book(id)!!
+        val shown = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0))
+            val asked = until("it asks how to read the pictures") { it.needs != null }
+            assertFalse("it hasn't given up", asked.ended)
+            assertEquals(0, asked.needs!!.page)
+            assertNull("the book doesn't say which language it is in", asked.needs!!.language)
+
+            // not now: it says why it stopped; play asks again
+            graph.narrator.notNow()
+            until("it says why it stopped") { it.problem == Narrator.PICTURES && !it.playing && it.needs == null }
+            graph.narrator.play()
+            until("asked again") { it.needs != null }
+
+            // Russian: the models come, the page is recognised, and its text is read
+            graph.narrator.recognise("ru", wifiOnly = false)
+            val words = Fixtures.SCANNED_RUSSIAN[0].lowercase().split(Regex("[^\\p{L}]+")).filter { it.length > 2 }.toSet()
+            val read = until("it reads the page's text", ms = 300_000) { l ->
+                val said = l.utterance?.text?.lowercase()?.split(Regex("[^\\p{L}]+")).orEmpty()
+                l.playing && l.page == 0 && said.count { it in words } >= 3
+            }
+            Log.i(TAG, "read: ${read.utterance?.text}")
+            assertEquals("ru", read.language)
+            assertEquals("ru", graph.library.book(id)!!.language)
+            assertTrue(packs.all(graph.models::installed))
+            // and on to the next picture
+            until("on to the second page", ms = 120_000) { it.playing && it.page == 1 }
+        } finally {
             graph.narrator.stop()
             withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
             graph.library.deleteBooks(listOf(id))

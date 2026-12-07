@@ -101,6 +101,15 @@ data class Listening(
     val held: Boolean = false,
     /** The book's language: what it says it is in, or what its first pages are in when it doesn't say. */
     val language: String? = null,
+    /**
+     * A page that is a picture of text was reached, and its text can't be recognised yet: the models for it aren't
+     * here, or the book's language isn't known. The listener is asked.
+     */
+    val needs: Recognition.Needed? = null,
+    /** The models [needs] are being downloaded; reading goes on once they are here. */
+    val fetching: Boolean = false,
+    /** The page (from 0) whose text is being recognised. */
+    val recognising: Int? = null,
 )
 
 /**
@@ -116,9 +125,10 @@ class Narrator(
     private val storage: Storage,
     settings: SettingsStore,
     private val mods: Mods,
-    models: VoiceModels,
+    private val models: VoiceModels,
     private val supertonic: SupertonicVoices,
     private val piper: PiperVoices,
+    private val recognition: Recognition,
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -152,6 +162,8 @@ class Narrator(
 
     /** The book being listened to, opened for the voice on its own (the reader has its own copy). */
     private class Open(val entity: BookEntity, val mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, var language: String) {
+        /** The language its pages that are pictures are recognised in: the book's, when it is known. */
+        var scanLanguage: String? = knownLanguageTag(entity.language)
         var toc: List<TocEntry> = emptyList()
         var pages = 1
         var ribbon: Int? = null
@@ -203,6 +215,7 @@ class Narrator(
                 backoff.forget(piper.id)
                 if (!supertonic.usable()) supertonic.close()
                 piper.changed(id)
+                readOnIfRecognisable()
             }
         }
     }
@@ -233,6 +246,13 @@ class Narrator(
     fun play() {
         val s = _state.value ?: return
         if (s.playing) return
+        // stopped at a page whose text couldn't be recognised: try it again (which asks again, if it still can't be)
+        stuckAt?.let { at ->
+            stuckAt = null
+            _state.value = s.copy(playing = true, needs = null, fetching = false, problem = null)
+            scope.launch { lock.withLock { open?.let { begin(it, at) } } }
+            return
+        }
         // read to the end: again from the beginning
         if (s.ended) { _state.value = s.copy(ended = false, playing = true); scope.launch { lock.withLock { open?.let { begin(it, Mark(0, 0)) } } }; return }
         if (!focus()) { _state.value = s.copy(problem = NO_SPEAKER); return }
@@ -275,6 +295,7 @@ class Narrator(
                 open?.mu?.close()
                 open = null
                 script = null
+                stuckAt = null
                 _state.value = null
                 awake(false)
                 unfocus()
@@ -484,7 +505,11 @@ class Narrator(
         if (playing && !focus()) {
             _state.value = _state.value?.copy(playing = false, problem = NO_SPEAKER)
         }
-        _state.value = _state.value?.copy(waiting = true, ended = false, problem = _state.value?.problem?.takeIf { it == NO_SPEAKER })
+        stuckAt = null
+        _state.value = _state.value?.copy(
+            waiting = true, ended = false, problem = _state.value?.problem?.takeIf { it == NO_SPEAKER },
+            needs = null, fetching = false, recognising = null,
+        )
         val made = Channel<Spoken>(AHEAD)
         run = scope.launch {
             launch { make(o, from, made) }
@@ -503,21 +528,92 @@ class Narrator(
         val settings = NarrationSettings(prefs.running, prefs.notes)
         // other languages told apart only when asked to; other alphabets always
         val languages = Languages(o.language, if (prefs.detect) guesser else null)
-        val script = Script(o.mu, o.printed, settings, languages, heard, from).also { this.script = it }
+        val pictures = recognition.pictures(o.entity, o.mu, { o.scanLanguage }) { page ->
+            _state.value = _state.value?.copy(recognising = page)
+        }
+        val script = Script(o.mu, o.printed, settings, languages, heard, from, pictures).also { this.script = it }
         var last: Part? = null
+        var said = 0
         try {
             while (true) {
-                val batch = script.more() ?: break
+                val batch = try {
+                    script.more()
+                } catch (e: Recognition.Needed) {
+                    // what was made before it is still heard; then the listener is asked
+                    stuckAt = Mark(e.page, 0)
+                    _state.value = _state.value?.copy(needs = e, fetching = false, recognising = null)
+                    return
+                } ?: break
                 for (u in batch) {
                     coroutineContext.ensureActive()
                     val sound = speak(u, o) ?: continue
                     out.send(Spoken(u, sound, chime = u.part == Part.NOTE && last != Part.NOTE))
                     last = u.part
+                    said++
                 }
             }
+            if (said == 0) problem(NOTHING_TO_READ)
         } finally {
             out.close()
         }
+    }
+
+    /** Where reading stopped at a page whose text couldn't be recognised, to go on from. */
+    @Volatile private var stuckAt: Mark? = null
+
+    /**
+     * The listener has said which [language] the book is in (or kept the one it was thought to be in), and that the
+     * models to recognise its text are to be downloaded ([wifiOnly]: over Wi-Fi only) when they aren't here; once
+     * they are, reading goes on where it stopped. A book that didn't say which language it is in is known to be in
+     * [language] from now on.
+     */
+    fun recognise(language: String, wifiOnly: Boolean) {
+        scope.launch {
+            lock.withLock {
+                val o = open ?: return@withLock
+                o.scanLanguage = language
+                if (knownLanguageTag(o.entity.language) == null) {
+                    o.language = language
+                    runCatching { library.setLanguage(o.entity.id, language) }
+                }
+                val missing = recognition.missing(language)
+                if (missing.isEmpty()) {
+                    readOnNow(o)
+                } else {
+                    for (p in missing) models.download(p, wifiOnly)
+                    val page = stuckAt?.page ?: _state.value?.needs?.page ?: 0
+                    _state.value = _state.value?.copy(
+                        needs = Recognition.Needed(page, language, missing), fetching = true, playing = false, problem = null, language = o.language,
+                    )
+                }
+            }
+        }
+    }
+
+    /** The listener would rather not have the text recognised now: reading stops there, until play is pressed again. */
+    fun notNow() {
+        val s = _state.value ?: return
+        _state.value = s.copy(needs = null, fetching = false, playing = false, waiting = false, problem = PICTURES)
+    }
+
+    /** Models came: when they were what the page that stopped reading needed, reading goes on there. */
+    private fun readOnIfRecognisable() {
+        val s = _state.value ?: return
+        if (s.needs == null || !s.fetching) return
+        scope.launch {
+            lock.withLock {
+                val o = open ?: return@withLock
+                val language = o.scanLanguage ?: return@withLock
+                if (recognition.missing(language).isEmpty() && _state.value?.fetching == true) readOnNow(o)
+            }
+        }
+    }
+
+    private suspend fun readOnNow(o: Open) {
+        val at = stuckAt ?: Mark(_state.value?.needs?.page ?: 0, 0)
+        stuckAt = null
+        _state.value = _state.value?.copy(needs = null, fetching = false, playing = true, problem = null, language = o.language)
+        begin(o, at)
     }
 
     /** [u] as speech: the chosen voice, or its twin in [u]'s language, or another that speaks it, or the book's language's. */
@@ -646,7 +742,9 @@ class Narrator(
             }
             val ended = output.finished && synchronized(placed) { placed.isEmpty() || head >= placed.last().end }
             if (ended) {
-                _state.value = _state.value?.copy(playing = false, ended = true, waiting = false)
+                // stopped at a page that is a picture, rather than at the end
+                val asking = stuckAt != null
+                _state.value = _state.value?.copy(playing = false, ended = !asking, waiting = false)
                 awake(false)
                 return
             }
@@ -878,6 +976,9 @@ class Narrator(
     }
 
     companion object {
+        const val NOTHING_TO_READ = "There's no text to read from here to the end of the book"
+        const val PICTURES = "Its pages are pictures: their text needs recognising to be read aloud"
+
         /** Utterances made ahead of the one being heard. */
         const val AHEAD = 6
         const val OFFLINE = "Online voices out of reach: reading with the phone's own"

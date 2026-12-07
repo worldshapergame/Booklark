@@ -36,6 +36,7 @@ interface BookDao {
     @Query("UPDATE books SET folderId = :folder WHERE id IN (:ids)") suspend fun move(ids: List<Long>, folder: Long?)
     @Query("UPDATE books SET favorite = :fav WHERE id IN (:ids)") suspend fun setFavorite(ids: List<Long>, fav: Boolean)
     @Query("UPDATE books SET status = :status WHERE id IN (:ids)") suspend fun setStatus(ids: List<Long>, status: Int)
+    @Query("UPDATE books SET language = :language WHERE id = :id") suspend fun setLanguage(id: Long, language: String?)
     @Query("UPDATE books SET lastOpened = :time, status = CASE WHEN status = 0 THEN 1 ELSE status END WHERE id = :id")
     suspend fun opened(id: Long, time: Long = System.currentTimeMillis())
     @Query("UPDATE books SET position = :position, progress = :progress, pageCount = CASE WHEN :pages > 0 THEN :pages ELSE pageCount END, status = CASE WHEN :progress >= 0.995 THEN 2 ELSE status END WHERE id = :id")

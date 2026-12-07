@@ -49,6 +49,45 @@ object Fixtures {
         return b
     }
 
+    /** The text on the pages of [scannedRussianPdf], page by page. */
+    val SCANNED_RUSSIAN = listOf(
+        "Глава первая. Этнолингвистика изучает язык в его связи с культурой народа, с его обычаями, обрядами и " +
+            "верованиями. Слово живёт в песне, в загадке и в поговорке, и каждая малая форма хранит память о том, " +
+            "как люди видели мир вокруг себя.",
+        "Пословица говорит коротко, но точно. Загадка прячет простую вещь за необычным образом, а заговор обращается " +
+            "к силам природы. Все эти тексты передавались из уст в уста, от старших к младшим, много веков подряд.",
+    )
+
+    /**
+     * A book of pictures of text, as a scanner makes: each page a JPEG of Russian text in a serif type at 150 dots an
+     * inch, with no text over it.
+     */
+    fun scannedRussianPdf(f: File): File {
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f; typeface = android.graphics.Typeface.SERIF; color = Color.rgb(20, 20, 20) }
+        f.outputStream().use { out ->
+            com.brainiac.booklark.core.scan.ScannedPdf(out).use { pdf ->
+                for (text in SCANNED_RUSSIAN) {
+                    // A5 at 150 dots an inch
+                    val b = Bitmap.createBitmap(874, 1240, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(b)
+                    c.drawColor(Color.rgb(246, 243, 236))
+                    var line = ""
+                    var y = 150f
+                    fun put() { c.drawText(line, 90f, y, ink); y += 52f; line = "" }
+                    for (w in text.split(" ")) {
+                        val next = if (line.isEmpty()) w else "$line $w"
+                        if (line.isNotEmpty() && ink.measureText(next) > 694f) { put(); line = w } else line = next
+                    }
+                    if (line.isNotEmpty()) put()
+                    val jpeg = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+                    b.recycle()
+                    pdf.add(com.brainiac.booklark.core.scan.ScannedPage(jpeg, 419.5f, 595.3f, emptyList()))
+                }
+            }
+        }
+        return f
+    }
+
     /** Page [n] of the comic fixtures as a PNG. */
     fun png(n: Int): ByteArray = ByteArrayOutputStream().also { page(n).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
@@ -254,13 +293,15 @@ object Fixtures {
      * A mod with a voice that needs nothing ("hum:hum", English): it hums each thing it is given, [msPerLetter]
      * milliseconds a letter, as 16-bit PCM at 16 kHz.
      */
-    fun humMod(msPerLetter: Int = 40): ByteArray = ByteArrayOutputStream().also { out ->
+    fun humMod(msPerLetter: Int = 40, languages: List<String> = listOf("en")): ByteArray = ByteArrayOutputStream().also { out ->
+        // the first voice is "hum"; one for each other language is "hum-<language>"
+        val list = languages.mapIndexed { i, l -> "{id = '${if (i == 0) "hum" else "hum-$l"}', name = 'Hum', language = '$l'}" }.joinToString(", ")
         java.util.zip.ZipOutputStream(out).use { z ->
             fun add(name: String, bytes: ByteArray) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(bytes); z.closeEntry() }
             add("mod.json", """{"id": "hum", "name": "Hum", "version": "1", "api": 1}""".toByteArray())
             add("main.lua", """
                 voices.add{
-                  list = function() return {{id = 'hum', name = 'Hum', language = 'en'}} end,
+                  list = function() return {$list} end,
                   speak = function(req)
                     return {audio = string.rep(string.char(0, 16, 0, 240), #req.text * ${msPerLetter * 8}), format = 'pcm16', rate = 16000}
                   end,

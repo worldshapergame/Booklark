@@ -149,6 +149,19 @@ object OcrPacks {
      * The recogniser to read [language] (an ISO 639 code, a region after it ignored) with besides [TEXT], or null
      * when [TEXT] reads it itself.
      */
+    /**
+     * The languages [TEXT] reads by itself (ISO 639): those written in the Latin alphabet (Vietnamese not among them:
+     * no recogniser here has its tone marks), Chinese and Japanese.
+     */
+    val MAIN_LANGUAGES: Set<String> = setOf(
+        "en", "fr", "de", "it", "es", "pt", "nl", "pl", "cs", "sk", "sl", "hr", "bs", "ro", "hu", "sv", "da", "no", "fi",
+        "et", "lv", "lt", "tr", "id", "ms", "ca", "eu", "gl", "ga", "cy", "sq", "af", "sw", "la", "is", "mt", "az", "uz",
+        "tl", "eo", "lb", "fo", "zh", "ja",
+    )
+
+    /** Every language whose text can be recognised with these packs. */
+    val LANGUAGES: Set<String> get() = MAIN_LANGUAGES + SCRIPTS.flatMap { it.languages }
+
     fun scriptFor(language: String?): ModelPack? {
         val code = language?.substringBefore('-')?.substringBefore('_')?.lowercase() ?: return null
         return SCRIPTS.firstOrNull { code in it.languages }?.pack

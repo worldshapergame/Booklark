@@ -55,6 +55,7 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             return if (!e.lasting && runAttemptCount < TRIES) Result.retry() else Result.failure(workDataOf(MESSAGE to e.message))
         }
         models.changed(pack)
+        if (!models.speaks(pack)) return Result.success()
         // how fast it is here, so it is used only where it keeps up with the listener
         setProgress(workDataOf(PHASE to TIMING))
         if (inForeground) foreground(info(pack, pack.size, pack.size, timing = true))
@@ -86,7 +87,7 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     private fun info(pack: ModelPack?, done: Long, total: Long, timing: Boolean = false): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Voice downloads", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Voice and model downloads", NotificationManager.IMPORTANCE_LOW))
         }
         val name = pack?.name ?: "Voices"
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
