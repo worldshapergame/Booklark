@@ -58,6 +58,35 @@ class MarkingTest {
         }
     }
 
+    @Test fun readingIsAddedUpDayByDay() = runBlocking {
+        val dir = File(app.cacheDir, "fixtures-days").apply { deleteRecursively(); mkdirs() }
+        val id = graph.importer.importFile(Fixtures.all(dir).getValue("pdf"), "days.pdf", null)!!
+        graph.library.addReading(id, 20_000, 60_000, 2)
+        graph.library.addReading(id, 20_000, 30_000, 1)
+        graph.library.addReading(id, 20_001, 10_000, 0)
+        val days = graph.library.readingDays(id).first()
+        assertEquals(listOf(20_000L to 90_000L, 20_001L to 10_000L), days.map { it.day to it.millis })
+        assertEquals(3, days.sumOf { it.pages })
+        graph.library.deleteBooks(listOf(id))
+        assertTrue("reading goes with its book", graph.library.readingDays(id).first().isEmpty())
+    }
+
+    @Test fun linksOnAPageLeadSomewhere() = runBlocking {
+        val dir = File(app.cacheDir, "fixtures-links").apply { deleteRecursively(); mkdirs() }
+        val files = Fixtures.all(dir)
+        MuBook.open(files.getValue("pdf"), "application/pdf").use { mu -> assertTrue(mu.links(0).isEmpty()) }
+        MuBook.open(files.getValue("epub"), "application/epub+zip").use { mu ->
+            mu.layout(360f, 560f, 11f)
+            // chapter one starts with a link to chapter two, which begins some pages on
+            val link = mu.links(0).singleOrNull()
+            assertNotNull("links on the first page: ${mu.links(0)}", link)
+            assertTrue("goes to page ${link!!.page}", (link.page ?: 0) > 0)
+            assertEquals(null, link.uri)
+            val chapterTwo = mu.outline().first { it.title == "Two" }.page
+            assertEquals(chapterTwo, link.page)
+        }
+    }
+
     @Test fun marksAndNotesAreKeptWithTheirBook() = runBlocking {
         val dir = File(app.cacheDir, "fixtures-notes").apply { deleteRecursively(); mkdirs() }
         val id = graph.importer.importFile(Fixtures.all(dir).getValue("pdf"), "notes.pdf", null)!!

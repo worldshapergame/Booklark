@@ -107,11 +107,11 @@ object Fixtures {
 <spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>""".toByteArray(),
         "OEBPS/nav.xhtml" to """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">One</a></li><li><a href="c2.xhtml">Two</a></li></ol></nav></body></html>""".toByteArray(),
         "OEBPS/cover.png" to png(1),
-        "OEBPS/c1.xhtml" to chapter("One").toByteArray(),
+        "OEBPS/c1.xhtml" to chapter("One", """<p><a href="c2.xhtml">On to chapter two</a></p>""").toByteArray(),
         "OEBPS/c2.xhtml" to chapter("Two").toByteArray(),
     ), stored = setOf("mimetype"))
 
-    private fun chapter(t: String) = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$t</title></head><body><h1>Chapter $t</h1>${"<p>$TEXT</p>".repeat(30)}</body></html>"""
+    private fun chapter(t: String, top: String = "") = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$t</title></head><body><h1>Chapter $t</h1>$top${"<p>$TEXT</p>".repeat(30)}</body></html>"""
 
     private fun docx(f: File): File = zip(f, linkedMapOf(
         "[Content_Types].xml" to """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""".toByteArray(),
