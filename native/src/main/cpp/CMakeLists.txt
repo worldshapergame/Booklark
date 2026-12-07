@@ -21,8 +21,9 @@ target_include_directories(cld2 PUBLIC ${CLD2} ${THIRD_PARTY}/cld2/public)
 # old code: its tables narrow ints to chars, which clang treats as an error in C++11 and later
 target_compile_options(cld2 PRIVATE -w -Wno-c++11-narrowing -ffunction-sections -fdata-sections)
 
-# libarchive (BSD-2): built without any optional library; only its RAR readers end up in the app
-foreach(opt MBEDTLS NETTLE OPENSSL LIBB2 LZ4 LZO LZMA ZSTD ZLIB BZip2 LIBXML2 EXPAT WIN32_XMLLITE PCREPOSIX PCRE2POSIX
+# libarchive (BSD-2): built without any optional library; only its RAR readers end up in the app. Its warnings are
+# its own business: it makes them errors in debug builds, and some of its code is unused without the optional libraries
+foreach(opt WERROR MBEDTLS NETTLE OPENSSL LIBB2 LZ4 LZO LZMA ZSTD ZLIB BZip2 LIBXML2 EXPAT WIN32_XMLLITE PCREPOSIX PCRE2POSIX
             LIBGCC CNG TAR TAR_SHARED CPIO CPIO_SHARED CAT CAT_SHARED UNZIP UNZIP_SHARED XATTR ACL ICONV TEST COVERAGE
             INSTALL CLANG_TIDY)
   set(ENABLE_${opt} OFF CACHE BOOL "" FORCE)
