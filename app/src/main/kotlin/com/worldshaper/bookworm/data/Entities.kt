@@ -30,7 +30,8 @@ object BookStatus {
 
 /** What a book shows as its cover in the library. */
 enum class CoverMode {
-    /** The book's first page (for EPUBs, the cover image the book declares, which is its first page). */
+    /** The book's own cover: the image an EPUB declares, or the first picture among its opening pages, past blank
+     *  leaves. A book that opens with text alone has none and shows a generated cover. (The name is kept: it is stored.) */
     FIRST_PAGE,
     /** A page picked by the reader ([BookEntity.coverPage]). */
     CHOSEN_PAGE,
@@ -64,7 +65,7 @@ data class BookEntity(
     /** SHA-256 of the file: the same book imported twice is recognised. */
     val contentHash: String,
     val pageCount: Int = 0,
-    /** Image of the first page under files/covers, or null when there is none (a generated cover is shown). */
+    /** The book's own cover image under files/covers, or null when it has none (a generated cover is shown). */
     val coverFile: String? = null,
     /** How the cover is chosen; null follows the library-wide default. */
     val coverMode: CoverMode? = null,

@@ -348,7 +348,7 @@ private fun LibraryBar(
                         HorizontalDivider()
                         Text("Covers", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                         for ((label, v) in listOf("Small" to 80, "Medium" to 100, "Large" to 130)) DropdownMenuItem({ Text(label) }, { onCoverScale(v); more = false })
-                        for ((label, m) in listOf("Show the first page" to CoverMode.FIRST_PAGE, "Show a title cover" to CoverMode.TITLE))
+                        for ((label, m) in listOf("Show the book's cover" to CoverMode.FIRST_PAGE, "Show a title cover" to CoverMode.TITLE))
                             DropdownMenuItem({ Text((if (m == defaultCover) "✓ " else "    ") + label) }, { onDefaultCover(m); more = false })
                         HorizontalDivider()
                         Text("Theme", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)

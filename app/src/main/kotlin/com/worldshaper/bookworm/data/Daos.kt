@@ -30,6 +30,7 @@ interface BookDao {
     @Insert suspend fun insert(book: BookEntity): Long
     @Update suspend fun update(book: BookEntity)
     @Query("UPDATE books SET coverMode = :mode WHERE id IN (:ids)") suspend fun setCoverMode(ids: List<Long>, mode: String?)
+    @Query("UPDATE books SET coverFile = :file WHERE id = :id") suspend fun setCoverFile(id: Long, file: String?)
     @Query("UPDATE books SET coverMode = 'CHOSEN_PAGE', coverPage = :page, pageCoverFile = :file WHERE id = :id")
     suspend fun setPageCover(id: Long, page: Int, file: String)
     @Query("UPDATE books SET folderId = :folder WHERE id IN (:ids)") suspend fun move(ids: List<Long>, folder: Long?)

@@ -61,7 +61,7 @@ import com.worldshaper.bookworm.doc.MuBook
 import kotlinx.coroutines.launch
 
 /**
- * Chooses what [books] show as their cover: the first page, a page picked from the book (one book only), or a
+ * Chooses what [books] show as their cover: their own cover, a page picked from the book (one book only), or a
  * generated title cover. [onMode] applies a mode to all of them; [onPage] uses a page of the single book.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,7 +88,7 @@ fun CoverDialog(
                     },
                 )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CoverChoice("First page", current == CoverMode.FIRST_PAGE, Modifier.weight(1f), { onMode(CoverMode.FIRST_PAGE) }) {
+                    CoverChoice("Book's cover", current == CoverMode.FIRST_PAGE, Modifier.weight(1f), { onMode(CoverMode.FIRST_PAGE) }) {
                         BookCover(book, storage.covers, Modifier.fillMaxWidth(), badges = false, mode = CoverMode.FIRST_PAGE)
                     }
                     if (single) CoverChoice("A page you choose", current == CoverMode.CHOSEN_PAGE || picking, Modifier.weight(1f), { picking = true }) {
@@ -104,7 +104,7 @@ fun CoverDialog(
                 }
                 if (books.any { it.coverMode != null }) {
                     TextButton({ onMode(null) }, Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Use the library setting (${if (defaultCover == CoverMode.TITLE) "title cover" else "first page"})")
+                        Text("Use the library setting (${if (defaultCover == CoverMode.TITLE) "title cover" else "book's cover"})")
                     }
                 }
                 if (single && picking) {

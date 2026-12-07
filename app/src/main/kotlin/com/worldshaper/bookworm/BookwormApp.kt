@@ -28,6 +28,15 @@ class AppGraph(app: Application) {
     val fonts = Fonts(storage.fonts).also { f -> scope.launch { f.refresh() } }
     val backups = Backups(db, storage, settings, File(app.filesDir, "waiting-notes.json"), fonts)
     val importer = Importer(app, db, storage, library, scope, backups::claim)
+    init {
+        // books imported by older versions may show a blank leaf or a title page as their cover: look again, once
+        scope.launch {
+            if (!settings.coversFound()) {
+                library.findCoversAgain()
+                settings.setCoversFound()
+            }
+        }
+    }
     /** The app's connections to the internet, shared. */
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

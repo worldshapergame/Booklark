@@ -1,5 +1,6 @@
 package com.worldshaper.bookworm.data
 
+import android.util.Log
 import androidx.room.withTransaction
 import com.worldshaper.bookworm.core.library.FolderNode
 import com.worldshaper.bookworm.core.library.FolderTree
@@ -127,10 +128,6 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
     suspend fun setCoverMode(ids: List<Long>, mode: CoverMode?) = db.books().setCoverMode(ids, mode?.name)
 
     /**
-     * Makes a page the book's cover: page [page] in the thumbnail layout, or for a reflowable book read at another
-     * size, the page holding [bookmark].
-     */
-    /**
      * Makes page [page] of the book (as laid out for thumbnails) its cover; or, given the [at] position of a page
      * in the reader, whichever thumbnail page that text begins on.
      */
@@ -141,11 +138,39 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
             mu.layoutForThumbnails()
             if (at != null) page = runCatching { mu.pageOf(at) }.getOrDefault(page)
             page = page.coerceIn(0, (mu.pageCount() - 1).coerceAtLeast(0))
-            mu.render(page, Importer.COVER_WIDTH)
+            mu.render(page, BookCovers.WIDTH)
         }
         val name = storage.saveCover(image, "${book.contentHash.take(20)}-p$page.webp")
         db.books().setPageCover(id, page, name)
         book.pageCoverFile?.takeIf { it != name }?.let { storage.cover(it).delete() }
+    }
+
+    /**
+     * Looks again for the cover of every book in the library, for books imported before blank leaves and pages of
+     * text were passed over: their first page may be a blank or a title page. Run once, after the update.
+     */
+    suspend fun findCoversAgain() = withContext(Dispatchers.IO) {
+        for (b in db.books().allNow()) {
+            runCatching { findCoverAgain(b) }.onFailure { Log.w("Library", "cover of ${b.title}", it) }
+        }
+    }
+
+    private suspend fun findCoverAgain(b: BookEntity) {
+        val file = storage.book(b.openName)
+        if (!file.isFile) return
+        val meta = if (file.extension.equals("epub", true)) BookCovers.epubMeta(file) else null
+        // an EPUB's own cover image stays, unless it is blank
+        meta?.let { BookCovers.declared(file, it) }?.let { it.recycle(); return }
+        val namesCover = meta?.coverPath != null
+        val found = MuBook.open(storage, b).use { mu -> mu.layoutForThumbnails(); BookCovers.find(mu, mu.pageCount()) }
+        if (found != null && found.page == 0 && b.coverFile != null && !namesCover) {
+            found.image.recycle() // the first page, as before
+            return
+        }
+        val name = found?.let { storage.saveCover(it.image, "${b.contentHash.take(20)}-c${it.page}.webp") }
+        db.books().setCoverFile(b.id, name)
+        if (db.books().get(b.id) == null) name?.let { storage.cover(it).delete() } // deleted meanwhile
+        b.coverFile?.takeIf { it != name }?.let { storage.cover(it).delete() }
     }
 
     private fun deleteFiles(b: BookEntity) {

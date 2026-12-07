@@ -126,6 +126,8 @@ class SettingsStore(private val context: Context) {
         val wood = stringPreferencesKey("shelf_wood")
         val coverScale = intPreferencesKey("cover_scale")
         val defaultCover = stringPreferencesKey("default_cover")
+        /** Set once the covers of books imported by older versions were looked for again. */
+        val coversFound = booleanPreferencesKey("covers_found_v1")
     }
 
     private object R {
@@ -286,6 +288,10 @@ class SettingsStore(private val context: Context) {
     suspend fun setWood(v: ShelfWood) = context.dataStore.edit { it[K.wood] = v.name }
     suspend fun setCoverScale(v: Int) = context.dataStore.edit { it[K.coverScale] = v.coerceIn(80, 160) }
     suspend fun setDefaultCover(v: CoverMode) = context.dataStore.edit { it[K.defaultCover] = v.name }
+
+    /** Whether the library's covers were already looked for again after the update that skips blank pages. */
+    suspend fun coversFound(): Boolean = context.dataStore.data.first()[K.coversFound] == true
+    suspend fun setCoversFound() = context.dataStore.edit { it[K.coversFound] = true }
 
     /** Every setting, for a backup. Keys starting with "secret_" never leave the phone. */
     suspend fun snapshot(): List<SettingValue> = context.dataStore.data.first().asMap().mapNotNull { (k, v) ->

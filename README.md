@@ -10,7 +10,8 @@ An Android book reader: a visual library with folders and subfolders, a reader i
 - Bookshelf, grid and list views, with a "Continue reading" row.
 - Folders inside folders, drawn as folders holding their books. Breadcrumbs for going up; long-press to select; move, rename, delete, favourites, finished/unread.
 - Sorting by title, author, recent, added, progress or size. Search.
-- **Covers:** each book (or a whole selection) can show its first page (the default), any page you pick from a thumbnail grid, or a generated title cover:
+- **Covers:** each book (or a whole selection) can show its own cover (the default), any page you pick from a thumbnail grid, or a generated title cover:
+  - The book's own cover is the image an EPUB names, or else the first picture among its first six pages. Blank leaves are skipped. A book that opens with text alone (a title page, a notice, chapter one) has no cover of its own and gets a generated one. Books imported by older versions are looked at again once.
   - cloth, leather or linen with a gilt title;
   - or the green marbled paper as a quarter-bound book with a paper label.
   - The library default is set in the ⋮ menu, and the reader can also make the current page the cover.

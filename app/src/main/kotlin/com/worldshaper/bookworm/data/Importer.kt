@@ -2,7 +2,6 @@ package com.worldshaper.bookworm.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -10,7 +9,6 @@ import androidx.documentfile.provider.DocumentFile
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.library.FolderImportPlan
 import com.worldshaper.bookworm.core.meta.BookMeta
-import com.worldshaper.bookworm.core.meta.EpubMeta
 import com.worldshaper.bookworm.core.meta.TitleGuess
 import com.worldshaper.bookworm.doc.Conversions
 import com.worldshaper.bookworm.doc.MuBook
@@ -191,11 +189,8 @@ class Importer(
         var meta = BookMeta()
         var coverBitmap: Bitmap? = null
         if (file.extension.equals("epub", true)) {
-            val container = Conversions.zipEntry(file, "META-INF/container.xml")?.toString(Charsets.UTF_8)
-            val opfPath = container?.let(EpubMeta::opfPath)
-            val opf = opfPath?.let { Conversions.zipEntry(file, it)?.toString(Charsets.UTF_8) }
-            if (opf != null) meta = EpubMeta.parse(opf, opfPath)
-            meta.coverPath?.let { Conversions.zipEntry(file, it) }?.let { bytes -> coverBitmap = decodeScaled(bytes, COVER_WIDTH) }
+            BookCovers.epubMeta(file)?.let { meta = it }
+            coverBitmap = BookCovers.declared(file, meta)
         }
         var pages = 0
         runCatching {
@@ -206,7 +201,8 @@ class Importer(
                     title = meta.title ?: book.meta(MuBook.META_TITLE),
                     author = meta.author ?: book.meta(MuBook.META_AUTHOR),
                 )
-                if (coverBitmap == null && pages > 0) coverBitmap = book.render(0, COVER_WIDTH)
+                // no cover image of its own: the first picture among the opening pages, past any blank leaves
+                if (coverBitmap == null) coverBitmap = BookCovers.find(book, pages)?.image
             }
         }.onFailure { if (format.opener != BookFormat.Opener.MUPDF || pages == 0) throw it }
         val cover = coverBitmap?.let { storage.saveCover(it, "$key.webp") }
@@ -220,16 +216,6 @@ class Importer(
         buf.copyOf(got)
     }
 
-    private fun decodeScaled(bytes: ByteArray, width: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= width) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-    }
-
-    companion object { const val COVER_WIDTH = 420 }
 }
 
 /** Conversions that need native code (DjVu, AZW3). Filled in by the native module. */
