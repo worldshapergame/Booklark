@@ -37,6 +37,7 @@ import com.worldshaper.bookworm.data.BookEntity
 import com.worldshaper.bookworm.data.LibraryRepository
 import com.worldshaper.bookworm.data.MarkKind
 import com.worldshaper.bookworm.doc.MuBook
+import com.worldshaper.bookworm.doc.PageLink
 import com.worldshaper.bookworm.doc.TocEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +104,9 @@ internal class Annotator(
     var note by mutableStateOf<NoteTarget?>(null)
     var open by mutableStateOf<AnnotationEntity?>(null)
     var onPages by mutableStateOf<Map<Int, List<MarkOnPage>>>(emptyMap())
+    /** The links on the pages around the one being read, and what to do when one is tapped. */
+    var links: Map<Int, List<PageLink>> = emptyMap()
+    var onLink: (PageLink) -> Unit = {}
     var lastColor = MarkColors[0]
 
     /** The end of the selection that stays put while the other is moved. */
@@ -188,7 +192,7 @@ internal class Annotator(
         return dx <= h * 4 && dy <= h * 1.5f
     }
 
-    /** A tap at [local] on the surface. True when it was used up: it put a selection away or opened a mark. */
+    /** A tap at [local] on the surface. True when it was used up: it put a selection away, followed a link or opened a mark. */
     fun tap(local: Offset): Boolean {
         if (selected != null) { clear(); return true }
         found = null // a search's words stay on the page until it's touched
@@ -196,6 +200,8 @@ internal class Annotator(
         val index = pageAt(w) ?: return false
         val p = spots.toPage(index, w) ?: return false
         val slack = slackPx / spots.pixelsPerPoint(index)
+        // a link first (a footnote's mark may sit inside a marked passage), then a mark
+        links[index]?.firstOrNull { it.covers(p.x, p.y, slack) }?.let { onLink(it); return true }
         val hit = onPages[index]?.lastOrNull { it.covers(p.x, p.y, slack) } ?: return false
         open = hit.mark
         return true

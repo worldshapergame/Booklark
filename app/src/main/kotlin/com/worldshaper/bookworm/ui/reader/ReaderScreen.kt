@@ -1,6 +1,9 @@
 package com.worldshaper.bookworm.ui.reader
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import com.worldshaper.bookworm.core.reading.History
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -88,6 +92,7 @@ import com.worldshaper.bookworm.ui.common.Art
 import com.worldshaper.bookworm.ui.common.rememberArt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -289,6 +294,11 @@ private fun Pages(
     LaunchedEffect(notes, notePages) {
         snapshotFlow { turner.page }.collectLatest { ann.onPages = ann.places.around(it, notes, notePages) }
     }
+    LaunchedEffect(ann) {
+        snapshotFlow { turner.page }.collectLatest { p ->
+            ann.links = ((p - 1)..(p + 1)).filter { it in 0 until laid.pages }.associateWith { runCatching { mu.links(it) }.getOrDefault(emptyList()) }
+        }
+    }
     // a selection belongs to its page: turning or scrolling away puts it down
     LaunchedEffect(ann) { snapshotFlow { turner.page }.collect { if (ann.selected?.page != it) ann.clear() } }
     BackHandler(ann.selected != null || ann.found != null) { ann.clear(); ann.found = null }
@@ -326,13 +336,45 @@ private fun Pages(
         snapshotFlow { turner.page }.collect { cur -> if (cur != zoom.page) zoom.show(cur, fromBehind = cur < prev); prev = cur }
     }
 
-    fun go(page: Int) = turner.jump(page)
+    // jumps (not page turns) are remembered, to go back to where the reader was, like a browser
+    val history = remember { History() }
+    var historyVersion by remember { mutableIntStateOf(0) }
+    var landed by remember { mutableStateOf<Int?>(null) }
+    var goTo by remember { mutableStateOf(false) }
+    fun go(page: Int) {
+        val from = turner.page
+        if (page != from) {
+            history.jumped(from, page)
+            landed = page
+            historyVersion++
+        }
+        turner.jump(page)
+    }
+    fun back() {
+        val to = history.back(turner.page) ?: return
+        landed = null
+        historyVersion++
+        turner.jump(to)
+    }
+    fun forward() {
+        val to = history.forward(turner.page) ?: return
+        landed = to
+        historyVersion++
+        turner.jump(to)
+    }
+    ann.onLink = { link ->
+        val to = link.page
+        if (to != null) go(to)
+        else if (link.uri != null) runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { scope.launch { snackbar.showSnackbar("No app can open ${link.uri}") } }
+    }
     fun turn(by: Int) {
         val z = zoom
         if (z != null && prefs.turn.paged && z.canStep(by)) z.step(by) else turner.go(by)
     }
 
-    PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
+    PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy && !goTo, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
     // remember where we are, and carry the ribbon along while reading on from it
     LaunchedEffect(turner) {
@@ -355,6 +397,10 @@ private fun Pages(
 
     val current = turner.page
     val chapter = laid.toc.lastOrNull { it.page in 0..current }?.title
+    // just after a jump, a way straight back (the system's back button too), until reading carries on from there
+    val backTo = historyVersion.let { history.backTo } // read through the version, so a jump redraws this
+    val justJumped = landed != null && backTo != null && abs(current - landed!!) <= 2
+    BackHandler(justJumped && ann.selected == null && ann.found == null) { back() }
     val marksHere = bookmarks.filter { markPages[it.id] == current }
     val paper = if (!theme.textured) null else rememberArt("paper" to theme to frame) {
         Art.paper(with(density) { (frame.width + frame.left * 2).dp.roundToPx() }, with(density) { (frame.height + frame.top + 40).dp.roundToPx() }, theme.paper)
@@ -441,7 +487,14 @@ private fun Pages(
                 onFollows = { f -> follows = f; scope.launch { graph.library.setRibbonFollows(id, f) } },
                 preview = { PagePreview(mu, it, theme, tone) },
                 thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
+                onGoTo = { goTo = true },
+                backTo = backTo, forwardTo = historyVersion.let { history.forwardTo }, onBack = { back() }, onForward = { forward() },
             )
+        }
+
+        AnimatedVisibility(justJumped && !chrome, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
+            enter = fadeIn(), exit = fadeOut()) {
+            BackChip(backTo ?: 0, onBack = { back() })
         }
 
         // reading on somewhere ahead of the ribbon: offer to bring it along
@@ -464,6 +517,7 @@ private fun Pages(
         onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
     AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (goTo) GoToDialog(laid.pages, current, onDismiss = { goTo = false }) { p -> goTo = false; onChrome(false); go(p) }
 
     when (val d = markDialog) {
         is MarkDialog.New -> BookmarkDialog(null, d.suggested, d.page, { markDialog = null }, {}) { name ->

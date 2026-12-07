@@ -37,6 +37,7 @@ import com.worldshaper.bookworm.data.ReaderPrefs
 import com.worldshaper.bookworm.data.Storage
 import com.worldshaper.bookworm.core.reading.ReaderTheme
 import com.worldshaper.bookworm.ui.library.CoverDialog
+import com.worldshaper.bookworm.ui.reader.BackChip
 import com.worldshaper.bookworm.ui.reader.BookmarkOnPage
 import com.worldshaper.bookworm.ui.reader.ContentsSheet
 import com.worldshaper.bookworm.ui.reader.MoveRibbonOffer
@@ -85,7 +86,7 @@ class ComponentShots {
     }
 
     @Composable
-    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false) {
+    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false, backTo: Int? = null) {
         BookwormTheme {
             Box(Modifier.fillMaxSize().background(Color(0xFF2A2420))) {
                 FakePage()
@@ -104,8 +105,12 @@ class ComponentShots {
                                     }
                                 }
                             }),
+                            backTo = backTo,
                         )
                     }
+                }
+                if (!chrome && backTo != null) Box(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp)) {
+                    BackChip(backTo) {}
                 }
                 if (offer && ribbon != null) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
                     MoveRibbonOffer(ribbon, {}, {})
@@ -139,6 +144,16 @@ class ComponentShots {
     @Test fun readerPdfWithThumbnails() {
         compose.setContent { Reader(ribbon = 98, current = 133, chrome = true, thumbs = true) }
         compose.onRoot().captureRoboImage("build/shots/reader_thumbnails.png")
+    }
+
+    @Test fun readerAfterFollowingALink() {
+        compose.setContent { Reader(ribbon = 98, current = 301, chrome = false, backTo = 41) }
+        compose.onRoot().captureRoboImage("build/shots/reader_back_chip.png")
+    }
+
+    @Test fun readerBarWithHistory() {
+        compose.setContent { Reader(ribbon = 98, current = 301, chrome = true, backTo = 41) }
+        compose.onRoot().captureRoboImage("build/shots/reader_history.png")
     }
 
     @Test fun readerSettingsControls() {

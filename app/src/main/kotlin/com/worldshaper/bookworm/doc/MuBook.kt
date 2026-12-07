@@ -46,6 +46,7 @@ class MuBook private constructor(
      */
     suspend fun layout(width: Float, height: Float, em: Float, css: String? = null, publisherCss: Boolean = true) = run {
         texts.clear()
+        links.clear()
         if (reflowable) {
             if (css != null) it.style(publisherCss, css)
             it.layout(width, height, em)
@@ -149,6 +150,25 @@ class MuBook private constructor(
 
     private val trimmed = java.util.concurrent.ConcurrentHashMap<Int, PageBox>()
     private val texts = java.util.concurrent.ConcurrentHashMap<Int, PageText>()
+    private val links = java.util.concurrent.ConcurrentHashMap<Int, List<PageLink>>()
+
+    /** The links on page [index] (the current layout's, for reflowable books): footnote marks, contents entries, web addresses. */
+    suspend fun links(index: Int): List<PageLink> {
+        links[index]?.let { return it }
+        val found = run { d ->
+            val page = d.loadPage(index)
+            try {
+                page.links.orEmpty().map { k ->
+                    val b = k.bounds
+                    val to = if (k.isExternal) null else runCatching { d.pageNumberFromLocation(d.resolveLink(k)) }.getOrNull()?.takeIf { it >= 0 }
+                    PageLink(PageBox(b.x0, b.y0, b.x1, b.y1), to, if (k.isExternal) k.uri else null)
+                }
+            } finally { page.destroy() }
+        }
+        if (links.size > 24) links.clear()
+        links[index] = found
+        return found
+    }
 
     /**
      * Page [index]'s text and where every letter is on it, in points (the current layout's, for reflowable books).
@@ -279,6 +299,11 @@ class MuBook private constructor(
 }
 
 data class TocEntry(val title: String, val page: Int, val depth: Int)
+
+/** A link on a page: where it is, in points, and where it goes: a [page] of the book or a web address ([uri]). */
+data class PageLink(val box: PageBox, val page: Int?, val uri: String?) {
+    fun covers(x: Float, y: Float, slack: Float) = x >= box.x0 - slack && x <= box.x1 + slack && y >= box.y0 - slack && y <= box.y1 + slack
+}
 
 /** A rectangle of a page, in points. */
 data class PageBox(val x0: Float, val y0: Float, val x1: Float, val y1: Float) {

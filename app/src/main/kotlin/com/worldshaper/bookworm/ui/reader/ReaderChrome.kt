@@ -1,6 +1,18 @@
 package com.worldshaper.bookworm.ui.reader
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import com.worldshaper.bookworm.core.reading.GoTo
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -106,15 +118,31 @@ internal fun ReaderBottomBar(
     onSeek: (Int) -> Unit, onMoveRibbon: (Int) -> Unit, onPlaceRibbon: () -> Unit, onRemoveRibbon: () -> Unit,
     onFollows: (Boolean) -> Unit, preview: @Composable (Int) -> Unit,
     thumbs: (@Composable () -> Unit)? = null,
+    onGoTo: () -> Unit = {},
+    backTo: Int? = null, forwardTo: Int? = null, onBack: () -> Unit = {}, onForward: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().background(Chrome).navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
         thumbs?.invoke()
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${current + 1} / $pages", color = ChromeInk, style = MaterialTheme.typography.labelLarge)
-            if (chapter != null) Text(
-                chapter, Modifier.weight(1f).padding(start = 12.dp), color = ChromeInk.copy(alpha = 0.7f),
+        Row(Modifier.padding(horizontal = 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            // where you are; tapped, it asks for a page or a percentage to go to
+            Text(
+                "${current + 1} / $pages", Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onGoTo)
+                    .border(1.dp, ChromeInk.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                color = ChromeInk, style = MaterialTheme.typography.labelLarge,
+            )
+            Text(
+                chapter.orEmpty(), Modifier.weight(1f).padding(start = 12.dp), color = ChromeInk.copy(alpha = 0.7f),
                 style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            // back and forward through the jumps made, like a browser
+            if (backTo != null || forwardTo != null) {
+                IconButton(onBack, enabled = backTo != null) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, if (backTo != null) "Back to page ${backTo + 1}" else "Back", tint = ChromeInk.copy(alpha = if (backTo != null) 1f else 0.3f))
+                }
+                IconButton(onForward, enabled = forwardTo != null) {
+                    Icon(Icons.AutoMirrored.Filled.Redo, if (forwardTo != null) "Forward to page ${forwardTo + 1}" else "Forward", tint = ChromeInk.copy(alpha = if (forwardTo != null) 1f else 0.3f))
+                }
+            }
         }
         BookScrubber(pages, current, ribbon, marks, ChromeInk, ChromeAccent, onSeek = onSeek, onMoveRibbon = onMoveRibbon, preview = preview)
         RibbonBar(ribbon, current, follows, onPlace = onPlaceRibbon, onGo = onSeek, onRemove = onRemoveRibbon, onFollows = onFollows)
@@ -141,6 +169,50 @@ internal fun ThumbStrip(pages: Int, current: Int, reverse: Boolean, onGo: (Int) 
             }
         }
     }
+}
+
+/** "Back to page N", for a moment after following a link or jumping somewhere. */
+@Composable
+internal fun BackChip(page: Int, onBack: () -> Unit) {
+    Surface(onClick = onBack, shape = RoundedCornerShape(20.dp), color = Chrome, contentColor = ChromeInk, shadowElevation = 6.dp) {
+        Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp))
+            Text("Back to page ${page + 1}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Asks where to go: a page, or how far through the book. */
+@Composable
+internal fun GoToDialog(pages: Int, current: Int, onDismiss: () -> Unit, onGo: (Int) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val target = GoTo.parse(text, pages)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Go to") },
+        text = {
+            OutlinedTextField(
+                text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                placeholder = { Text("${current + 1}") },
+                supportingText = {
+                    Text(
+                        when {
+                            text.isBlank() -> "A page from 1 to $pages, or how far in, like 45%"
+                            target == null -> "There is no such page"
+                            else -> "Page ${target + 1} of $pages"
+                        },
+                    )
+                },
+                isError = text.isNotBlank() && target == null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { target?.let(onGo) }),
+            )
+        },
+        confirmButton = { TextButton({ target?.let(onGo) }, enabled = target != null) { Text("Go") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** "Ribbon is on page N — Move it here", shown while reading on ahead of the ribbon. */
