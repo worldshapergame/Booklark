@@ -270,6 +270,25 @@ object Fixtures {
     }
 
     /**
+     * An EPUB whose notes are at its end, reached from their marks by links (blue numbers): chapter one cites note 1,
+     * chapter two note 2, and the notes link back.
+     */
+    fun notesEpub(f: File): File {
+        fun page(title: String, body: String) = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$title</title></head><body>$body</body></html>"""
+        return zip(f, linkedMapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""".toByteArray(),
+            "content.opf" to """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:1213</dc:identifier><dc:title>The Mill</dc:title><dc:language>en</dc:language></metadata>
+<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/><item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="notes"/></spine></package>""".toByteArray(),
+            "c1.xhtml" to page("One", """<h1>Chapter One</h1><p>It was by the river that the old mill stood,<sup><a id="r1" href="notes.xhtml#n1">1</a></sup> and the miller lived there with his wife and his two sons for many years.</p>""").toByteArray(),
+            "c2.xhtml" to page("Two", """<h1>Chapter Two</h1><p>Years later the mill was gone, and the sons had gone too.<sup><a id="r2" href="notes.xhtml#n2">2</a></sup></p><p>Only the stones were left by the water.</p>""").toByteArray(),
+            "notes.xhtml" to page("Notes", """<h1>Notes</h1><p id="n1"><a href="c1.xhtml#r1">1.</a> The mill burned down in the winter of 1902.</p><p id="n2"><a href="c2.xhtml#r2">2.</a> Both of them went to sea.</p>""").toByteArray(),
+        ), stored = setOf("mimetype"))
+    }
+
+    /**
      * A short EPUB in three chapters, with its contents and a cover: a book to make an audiobook of. Each chapter has a
      * few paragraphs, so a fast voice reads it in seconds.
      */

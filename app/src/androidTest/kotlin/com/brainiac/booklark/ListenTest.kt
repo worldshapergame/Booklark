@@ -62,6 +62,28 @@ class ListenTest {
         graph.library.deleteBooks(listOf(id))
     }
 
+    @Test fun notesReachedByLinksAreReadWhereTheyAreCited() = runBlocking<Unit> {
+        val dir = File(app.cacheDir, "fixtures-notes").apply { deleteRecursively(); mkdirs() }
+        val id = graph.importer.importFile(Fixtures.notesEpub(File(dir, "notes.epub")), "notes.epub", null)!!
+        val book = graph.library.book(id)!!
+        MuBook.open(graph.storage, book).use { mu ->
+            val script = Script(mu, printed = false, NarrationSettings(), Languages("en"), Heard(), Mark(0, 0))
+            val said = ArrayList<Utterance>()
+            while (true) said += script.more() ?: break
+            val lines = said.map { "${it.part.name.first()}: ${it.text}" }
+            Log.i("ListenTest", lines.joinToString("\n"))
+            // each note after the word citing it, without its number
+            val one = lines.indexOf("N: The mill burned down in the winter of 1902.")
+            assertTrue(lines.toString(), one > 0 && lines[one - 1].endsWith("the old mill stood,"))
+            assertTrue(lines.toString(), "N: Both of them went to sea." in lines)
+            // and not again with the notes at the end
+            assertEquals(lines.toString(), 1, lines.count { "burned down" in it })
+            assertEquals(lines.toString(), 1, lines.count { "went to sea" in it })
+            assertTrue(lines.toString(), "T: Only the stones were left by the water." in lines)
+        }
+        graph.library.deleteBooks(listOf(id))
+    }
+
     @Test fun thePhonesOwnVoiceSpeaks() = runBlocking<Unit> {
         val engine = SystemVoices(app)
         val voices = withTimeoutOrNull(20_000) { engine.voices() }.orEmpty()

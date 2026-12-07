@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.speech.Listening
 import com.brainiac.booklark.speech.Narrator
+import com.brainiac.booklark.doc.MuBook
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -146,6 +147,19 @@ class NarratorTest {
             assertTrue(packs.all(graph.models::installed))
             // and on to the next picture
             until("on to the second page", ms = 120_000) { it.playing && it.page == 1 }
+            // the recognised page can now be selected, marked and searched: its text is the recognised text
+            val kept = graph.recognition.keptText(graph.library.book(id)!!, 0, "ru")
+            assertNotNull("the page's text is kept", kept)
+            MuBook.open(graph.storage, graph.library.book(id)!!).use { mu ->
+                assertTrue("the page has no text of its own", mu.text(0, keep = false).text.none { it.isLetter() })
+                mu.pictureText = { i -> graph.recognition.keptText(book, i, "ru") }
+                val t = mu.text(0)
+                val found = t.text.lowercase().split(Regex("[^\\p{L}]+")).count { it in words }
+                assertTrue("recognised words to select: ${t.text.take(200)}", found >= 5)
+                // each letter has its place on the page, to press and hold
+                val i = t.text.indexOfFirst { it.isLetter() }
+                assertTrue(t.placed(i) && t.right(i) > t.left(i))
+            }
         } finally {
             graph.narrator.stop()
             withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }

@@ -756,7 +756,10 @@ class Narrator(
         val u = p.u
         val sentence = u.spots()
         val word = if (w != null && prefs.words) u.spots(w.start, w.end) else emptyList()
-        val page = (word.firstOrNull() ?: sentence.firstOrNull())?.page
+        val spot = (word.firstOrNull() ?: sentence.firstOrNull())?.page
+        val before = _state.value?.page
+        // a note at the end of the chapter or the book, read where a link cites it: the voice stays on the citing page
+        val page = if (u.part == Part.NOTE && spot != null && before != null && abs(spot - before) > 1) before else spot
         _state.value = _state.value?.copy(
             utterance = u, waiting = false,
             sentence = rects(o, sentence), word = rects(o, word), page = page ?: _state.value?.page,
@@ -802,6 +805,8 @@ class Narrator(
                 }
             }
             is Sleep.ChapterEnd -> {
+                // a note read from the end of the book hasn't got there
+                if (u?.part == Part.NOTE) return
                 val page = u?.at?.page ?: return
                 if (page >= sleep.page) { pause(); _state.value = _state.value?.copy(sleep = null) }
             }

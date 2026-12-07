@@ -146,6 +146,8 @@ internal fun ReaderBottomBar(
     onGoTo: () -> Unit = {},
     backTo: Int? = null, forwardTo: Int? = null, onBack: () -> Unit = {}, onForward: () -> Unit = {},
     onReadAloud: (() -> Unit)? = null,
+    /** The book is being read aloud: the button stops it. */
+    readingAloud: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth().background(Chrome).navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
         thumbs?.invoke()
@@ -169,7 +171,7 @@ internal fun ReaderBottomBar(
                     Icon(Icons.AutoMirrored.Filled.Redo, if (forwardTo != null) "Forward to page ${forwardTo + 1}" else "Forward", tint = ChromeInk.copy(alpha = if (forwardTo != null) 1f else 0.3f))
                 }
             }
-            onReadAloud?.let { ReadAloudButton(it) }
+            onReadAloud?.let { ReadAloudButton(it, readingAloud) }
         }
         BookScrubber(pages, current, ribbon, marks, ChromeInk, ChromeAccent, onSeek = onSeek, onMoveRibbon = onMoveRibbon, preview = preview)
         RibbonBar(ribbon, current, follows, onPlace = onPlaceRibbon, onGo = onSeek, onRemove = onRemoveRibbon, onFollows = onFollows)

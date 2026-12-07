@@ -39,6 +39,10 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - The notification, the lock screen and headsets have buttons for the page before, pause and carry on, the next page, and stop.
 - Another app's notification sound only lowers the voice while it plays. A call holds it, and it carries on afterwards.
 - Page numbers are never read and running heads only once. Footnotes are read right after the word that cites them, with a soft chime.
+  - So are notes reached by a link from their number (a blue number going to the foot of the page, or to the notes at the end of the chapter or the book). They aren't read again where they stand, unless you start listening among them.
+  - Tapping such a number in the reader shows its note there, with a button to go to it.
+- The bar of controls for listening hides by itself while the voice reads, and its ⌄ button puts it away without stopping. A tap on the page brings it back. Stop is the round button in the reader's controls, or in the notification.
+- Pages that are pictures of text (scans) can have their text selected, marked and searched once recognised: press and hold a word, and Booklark offers to recognise the page.
 - **One voice reads every book.** Where it can't speak a book's language, the same voice in that language reads it (a Supertonic voice speaks all 31 of its languages), or else the best voice there is. Left on Automatic, each book gets the best voice for its language.
 - **Languages:** a book that doesn't say which language it is in is read in the language of its first pages. Passages in another alphabet (Greek, Japanese) are always read by a voice that knows it. **Recognise other languages** (off unless you turn it on) also reads a passage in another language within the same alphabet, like a French quote in an English book, in that language.
 - **Voices**, tried in this order: voices from mods (the online ones first, when allowed), Supertonic's voices on the phone once downloaded, Piper's voices downloaded, then the phone's own. The voice you choose is used first, whatever its kind.

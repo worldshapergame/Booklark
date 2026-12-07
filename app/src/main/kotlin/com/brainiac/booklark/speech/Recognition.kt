@@ -1,6 +1,7 @@
 package com.brainiac.booklark.speech
 
 import com.brainiac.booklark.core.scan.Recognised
+import com.brainiac.booklark.core.text.PageText
 import com.brainiac.booklark.core.scan.RecognisedLine
 import com.brainiac.booklark.core.scan.ScannedWord
 import com.brainiac.booklark.core.scan.Spot
@@ -194,11 +195,28 @@ class Recognition(private val models: VoiceModels, storage: Storage) {
         if (!f.isFile) return null
         val k = json.decodeFromString(Kept.serializer(), f.readText())
         if (k.version != VERSION) return null
-        val lines = k.lines.map { words ->
-            RecognisedLine(words.map { w -> ScannedWord(w.t, Spot(w.q[0], w.q[1]), Spot(w.q[2], w.q[3]), Spot(w.q[4], w.q[5]), Spot(w.q[6], w.q[7])) })
-        }
-        Recognised.flowPage(page.index, page.width, page.height, lines)
+        Recognised.flowPage(page.index, page.width, page.height, lines(k))
     }.getOrNull()
+
+    /**
+     * The text recognised on page [index] of [book] before, with where each letter is (in the page's points): read
+     * as [language] when it was, else as any. Null when the page hasn't been recognised.
+     */
+    fun keptText(book: BookEntity, index: Int, language: String? = null): PageText? = runCatching {
+        val keys = listOfNotNull(language?.let(::keyFor)) + (dir(book).list()?.sorted().orEmpty())
+        for (key in keys.distinct()) {
+            val f = file(book, index, key)
+            if (!f.isFile) continue
+            val k = json.decodeFromString(Kept.serializer(), f.readText())
+            if (k.version != VERSION) continue
+            return@runCatching Recognised.flowPage(index, k.width, k.height, lines(k)).text
+        }
+        null
+    }.getOrNull()
+
+    private fun lines(k: Kept) = k.lines.map { words ->
+        RecognisedLine(words.map { w -> ScannedWord(w.t, Spot(w.q[0], w.q[1]), Spot(w.q[2], w.q[3]), Spot(w.q[4], w.q[5]), Spot(w.q[6], w.q[7])) })
+    }
 
     /** [page] as it was read in any language before, or null. */
     private fun kept(book: BookEntity, page: FlowPage): FlowPage? =

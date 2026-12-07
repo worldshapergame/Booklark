@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.SettingsVoice
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -108,7 +110,9 @@ internal fun sleepText(sleep: Sleep?, now: Long): String? = when (sleep) {
 internal fun ListenBar(
     listening: Listening, speed: Float,
     onToggle: () -> Unit, onSkip: (Int) -> Unit, onSpeed: (Float) -> Unit,
-    onSleep: (Int?) -> Unit, onSleepChapter: () -> Unit, onVoice: () -> Unit, onStop: () -> Unit,
+    onSleep: (Int?) -> Unit, onSleepChapter: () -> Unit, onVoice: () -> Unit,
+    /** Puts the bar away: reading goes on (stopping is in the reader's controls and the notification). */
+    onHide: () -> Unit,
     modifier: Modifier = Modifier,
     /** What the download of text recognition has got to, while reading waits for it. */
     fetching: String? = null,
@@ -131,7 +135,7 @@ internal fun ListenBar(
                 SpeedButton(speed, onSpeed)
                 SleepButton(listening.sleep != null, onSleep, onSleepChapter)
                 IconButton(onVoice, Modifier.size(44.dp)) { Icon(Icons.Outlined.RecordVoiceOver, "Voices and reading aloud") }
-                IconButton(onStop, Modifier.size(44.dp)) { Icon(Icons.Default.Close, "Stop reading aloud") }
+                IconButton(onHide, Modifier.size(44.dp)) { Icon(Icons.Default.KeyboardArrowDown, "Hide these controls") }
             }
             val line = when {
                 listening.problem != null -> listening.problem
@@ -303,7 +307,8 @@ internal fun VoiceTab(v: VoiceChoices) {
 
     Heading("Footnotes")
     Text(
-        "Read with a soft chime and a slightly different tone, then the text goes on. The note's number isn't read.",
+        "Read with a soft chime and a slightly different tone, then the text goes on. The note's number isn't read. " +
+            "Notes reached by a link from their number, at the end of the chapter or the book, are read there too, and not again where they stand.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     ChipRow(NoteTime.entries, prefs.notes, { it.label }) { v.onChange(prefs.copy(notes = it)) }
@@ -389,6 +394,9 @@ private fun VoiceChoice(name: String, detail: String, selected: Boolean, onClick
 
 /** A button for the reader's bottom bar: reads aloud from the page on show. */
 @Composable
-internal fun ReadAloudButton(onClick: () -> Unit) {
-    IconButton(onClick) { Icon(Icons.Outlined.SettingsVoice, "Read aloud from this page", tint = ChromeInk) }
+internal fun ReadAloudButton(onClick: () -> Unit, reading: Boolean = false) {
+    IconButton(onClick) {
+        if (reading) Icon(Icons.Outlined.StopCircle, "Stop reading aloud", tint = ChromeInk)
+        else Icon(Icons.Outlined.SettingsVoice, "Read aloud from this page", tint = ChromeInk)
+    }
 }

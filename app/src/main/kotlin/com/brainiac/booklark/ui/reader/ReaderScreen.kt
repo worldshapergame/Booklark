@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -119,11 +120,21 @@ import com.brainiac.booklark.doc.PageBox
 import com.brainiac.booklark.doc.TocEntry
 import com.brainiac.booklark.ui.common.Art
 import com.brainiac.booklark.ui.common.rememberArt
+import com.brainiac.booklark.core.speech.LinkTo
+import com.brainiac.booklark.core.speech.NoteLinks
+import com.brainiac.booklark.doc.PageLink
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.brainiac.booklark.core.speech.Mark
+import com.brainiac.booklark.core.speech.Part
 import com.brainiac.booklark.data.ListenPrefs
 import com.brainiac.booklark.speech.Layout
 import com.brainiac.booklark.speech.Voice
 import com.brainiac.booklark.speech.languageTag
+import androidx.compose.material3.SnackbarDuration
+import com.brainiac.booklark.core.text.PageText
+import com.brainiac.booklark.doc.flowPage
+import com.brainiac.booklark.speech.knownLanguageTag
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -144,6 +155,8 @@ import kotlin.math.roundToInt
 
 /** How long after a page is turned by hand the voice leaves the pages alone. */
 private const val FOLLOW_AFTER_TURN_MS = 8_000L
+/** How long reading aloud's bar stays out after it was last touched, while all goes well. */
+private const val LISTEN_BAR_MS = 5_000L
 /** How long pages turned by hand must stay put before the voice goes to them (several turned at once: the last). */
 private const val TURN_SETTLE_MS = 450L
 
@@ -538,6 +551,50 @@ private fun Pages(
         if (fetchingPacks.isEmpty()) flowOf(null)
         else combine(fetchingPacks.map { graph.models.state(it) }) { fetchingNote(it.toList(), fetchingPacks) }
     }.collectAsStateWithLifecycle(null)
+    // pages that are pictures of text (scans): selected, marked and searched by the text recognised on them, which
+    // is recognised when a word on one is pressed, asking first for the book's language and the models if need be
+    var scanLanguage by remember { mutableStateOf(knownLanguageTag(s.book.language)) }
+    var askRecognise by remember { mutableStateOf<Int?>(null) }
+    DisposableEffect(mu) {
+        mu.pictureText = { i -> graph.recognition.keptText(s.book, i, scanLanguage) }
+        onDispose { mu.pictureText = null }
+    }
+    suspend fun recogniseNow(index: Int, language: String): PageText? {
+        val page = runCatching { mu.flowPage(index) }.getOrNull() ?: return null
+        val telling = scope.launch { snackbar.showSnackbar("Recognising the text of this page…", duration = SnackbarDuration.Indefinite) }
+        return try {
+            runCatching { graph.recognition.recognised(s.book, mu, page, language) }.getOrNull() ?: return null
+            mu.forgetText(index)
+            runCatching { mu.text(index) }.getOrNull()
+        } finally {
+            telling.cancel()
+        }
+    }
+    ann.recognise = recognise@{ index ->
+        val page = runCatching { mu.flowPage(index) }.getOrNull()
+        if (page == null || !graph.recognition.scanned(page)) {
+            snackbar.showSnackbar("There is no text to select on this page")
+            return@recognise null
+        }
+        val language = scanLanguage
+        if (language == null || graph.recognition.missing(language).isNotEmpty()) {
+            askRecognise = index
+            return@recognise null
+        }
+        recogniseNow(index, language)
+    }
+    fun recogniseAsked(index: Int, language: String) = scope.launch {
+        scanLanguage = language
+        if (knownLanguageTag(s.book.language) == null) runCatching { graph.library.setLanguage(id, language) }
+        val missing = graph.recognition.missing(language)
+        if (missing.isNotEmpty()) {
+            for (p in missing) graph.models.download(p, modelsWifiOnly)
+            launch { snackbar.showSnackbar("Downloading text recognition: this page's text is recognised once it is here") }
+            graph.models.installedIds().first { graph.recognition.missing(language).isEmpty() }
+        }
+        if (recogniseNow(index, language) != null) snackbar.showSnackbar("Its text is recognised: press and hold a word to select it")
+        else snackbar.showSnackbar("Its text couldn't be recognised")
+    }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var askedNotify by rememberSaveable { mutableStateOf(false) }
     fun readAloud(page: Int, char: Int) {
@@ -620,12 +677,23 @@ private fun Pages(
         historyVersion++
         turner.jump(to)
     }
-    ann.onLink = { link ->
+    // a footnote's mark linking to its note (a blue number): the note is shown here, rather than going to it
+    var linkedNote by remember { mutableStateOf<ShownNote?>(null) }
+    ann.onLink = { index, link ->
         val to = link.page
-        if (to != null) go(to)
+        if (to != null) scope.launch { linkedNote = noteLinkedFrom(mu, index, link, to) ?: run { go(to); null } }
         else if (link.uri != null) runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { scope.launch { snackbar.showSnackbar("No app can open ${link.uri}") } }
+    }
+    linkedNote?.let { n ->
+        AlertDialog(
+            onDismissRequest = { linkedNote = null },
+            confirmButton = { TextButton({ linkedNote = null }) { Text("Close") } },
+            dismissButton = { TextButton({ linkedNote = null; go(n.page) }) { Text("Go to the note") } },
+            title = { Text("Note ${n.mark}") },
+            text = { Text(n.text, Modifier.verticalScroll(rememberScrollState())) },
+        )
     }
     fun turn(by: Int) {
         val z = zoom
@@ -698,6 +766,8 @@ private fun Pages(
         val p = l.page ?: return@LaunchedEffect
         if (!listen.follow || !l.playing || ann.selected != null || chrome) return@LaunchedEffect
         if (SystemClock.elapsedRealtime() - turnedAt < FOLLOW_AFTER_TURN_MS) return@LaunchedEffect
+        // a note that a mark links to, at the end of the chapter or the book: heard where it is cited, without going there
+        if (l.utterance?.part == Part.NOTE && abs(p - turner.page) > 1) return@LaunchedEffect
         following = true
         try {
             val list = turner.list
@@ -729,15 +799,30 @@ private fun Pages(
     }.value
     val currentChrome by rememberUpdatedState(chrome)
 
+    // reading aloud's bar: put away by its button, and by itself a while after it was last touched while all goes
+    // well; back when reading starts or stops, when there is something to say, or on a tap of the page
+    var listenShown by remember { mutableStateOf(true) }
+    var listenTouched by remember { mutableLongStateOf(0L) }
+    fun showListen() { listenShown = true; listenTouched = SystemClock.uptimeMillis() }
+    val readingHere = here != null
+    LaunchedEffect(readingHere, here?.playing) { if (readingHere) showListen() }
+    val speaks = here != null && here.playing && here.problem == null && here.needs == null && !here.fetching &&
+        here.recognising == null && here.utterance != null
+    LaunchedEffect(listenShown, listenTouched, speaks) {
+        if (listenShown && speaks) { delay(LISTEN_BAR_MS); listenShown = false }
+    }
+    LaunchedEffect(here?.problem, here?.needs) { if (here?.problem != null || here?.needs != null) showListen() }
+
     val tapLayout by rememberUpdatedState(prefs.tapLayout)
     val onTap: (Offset, IntSize) -> Unit = { o, sz ->
-        if (currentChrome) onChrome(false)
+        if (currentChrome) { onChrome(false); if (here != null) showListen() }
         else if (ann.tap(o)) Unit
         else if (auto) autoPaused = !autoPaused // a tap pauses turning by itself, another carries on
         else when (tapLayout.action(o.x, o.y, sz.width.toFloat(), sz.height.toFloat())) {
             TapAction.BACK -> turn(-1)
             TapAction.FORWARD -> turn(1)
-            TapAction.MENU -> onChrome(true)
+            // while reading aloud with its bar put away, the first tap brings the bar back, the next the controls
+            TapAction.MENU -> if (here != null && !listenShown) showListen() else onChrome(true)
         }
     }
     val drawPaper = Modifier.drawBehind {
@@ -828,7 +913,8 @@ private fun Pages(
                 preview = { PagePreview(mu, it, theme, tone) },
                 thumbs = if (!fixed) null else ({ ThumbStrip(laid.pages, current, rtl, onGo = { go(it) }) { PagePreview(mu, it, theme, tone) } }),
                 onGoTo = { goTo = true },
-                onReadAloud = { onChrome(false); readAloud(turner.page, 0) },
+                onReadAloud = { onChrome(false); if (here != null) narrator.stop() else readAloud(turner.page, 0) },
+                readingAloud = here != null,
                 backTo = backTo, forwardTo = historyVersion.let { history.forwardTo }, onBack = { back() }, onForward = { forward() },
             )
         }
@@ -849,16 +935,30 @@ private fun Pages(
         }
 
         // reading aloud: its bar, while the controls are away
-        AnimatedVisibility(here != null && !chrome && !auto, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp),
+        AnimatedVisibility(here != null && listenShown && !chrome && !auto,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp),
             enter = fadeIn(), exit = fadeOut()) {
             val l = here ?: return@AnimatedVisibility
+            fun touched() { listenTouched = SystemClock.uptimeMillis() }
             ListenBar(
                 l, listen.speed,
-                onToggle = { turnedAt = 0L; narrator.toggle() }, onSkip = { turnedAt = 0L; narrator.skip(it) },
-                onSpeed = { v -> scope.launch { graph.settings.updateListen { it.copy(speed = v) } } },
-                onSleep = { narrator.sleepAfter(it) }, onSleepChapter = { narrator.sleepAtChapterEnd() },
-                onVoice = { onSettings(2) }, onStop = { narrator.stop() },
+                onToggle = { touched(); turnedAt = 0L; narrator.toggle() }, onSkip = { touched(); turnedAt = 0L; narrator.skip(it) },
+                onSpeed = { v -> touched(); scope.launch { graph.settings.updateListen { it.copy(speed = v) } } },
+                onSleep = { touched(); narrator.sleepAfter(it) }, onSleepChapter = { touched(); narrator.sleepAtChapterEnd() },
+                onVoice = { onSettings(2) }, onHide = { listenShown = false },
+                // any touch on the bar (a menu opening too) keeps it out a while longer
+                modifier = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched() } }
+                },
                 fetching = fetchNote,
+            )
+        }
+
+        // a picture of text pressed to select a word on it: the same questions
+        askRecognise?.let { index ->
+            RecognitionDialog(
+                scanLanguage, s.book.language, modelsWifiOnly, graph.recognition::missing,
+                onRead = { askRecognise = null; recogniseAsked(index, it) }, onNotNow = { askRecognise = null },
             )
         }
 
@@ -1078,4 +1178,19 @@ internal fun ReflowingCard(progress: Float, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** A note shown where its mark is: its [mark], its [text], and the [page] it stands on. */
+private class ShownNote(val mark: String, val text: String, val page: Int)
+
+/** The note that [link] on page [index] is the mark of, when it is one: a mark's few letters going to a note. */
+private suspend fun noteLinkedFrom(mu: MuBook, index: Int, link: PageLink, to: Int): ShownNote? = try {
+    val l = LinkTo(link.box.x0, link.box.y0, link.box.x1, link.box.y1, to, link.y)
+    val m = NoteLinks.marks(mu.flowPage(index), listOf(l)).firstOrNull()
+    val n = m?.let { NoteLinks.note(it.mark, mu.flowPage(to), link.y, printed = !mu.reflowable) }
+    n?.let { ShownNote(m.mark, it.paragraphs.joinToString("\n\n") { p -> p.text.filter { c -> c !in "↩↑⤴" }.trim() }, to) }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    null
 }

@@ -31,6 +31,10 @@ class Heard {
     internal val headings = ArrayList<String>()
     /** Notes by page and mark, with where the sentence citing them ends. */
     internal val notes = HashMap<String, Mark>()
+    /** Where the paragraphs of notes said where a link cites them begin, with where that was: not said where they stand. */
+    internal val linked = HashMap<Mark, Mark>()
+    /** Notes reached by links are being said where they stand, as listening began among them. */
+    internal var amongNotes = false
     /** The last page whose running heads have been dealt with. */
     internal var runningUpTo = -1
 
@@ -38,6 +42,8 @@ class Heard {
     fun rewind(to: Mark) {
         running.values.removeAll { it >= to.page }
         notes.values.removeAll { it >= to }
+        linked.values.removeAll { it >= to }
+        amongNotes = false
         runningUpTo = minOf(runningUpTo, to.page - 1)
     }
 }
@@ -54,6 +60,8 @@ class Narrated(val utterances: List<Utterance>, val next: Mark?)
  * - a footnote mark (a small raised number or sign, ¹²³, [12], * † ‡) counts only when the page has a note that
  *   begins with it, which tells it from an exponent; the mark isn't read, and the note is read right after the word
  *   it follows (or after the sentence or paragraph), once; notes are not read again where they stand on the page;
+ * - so are notes that a mark links to ([LinkedNotes]: a blue number going to the end of the chapter or the book), and
+ *   those aren't read again where they stand either, unless listening begins among them;
  * - every sentence is said in its own language ([Languages]), and spelt out the way it should be said ([Speakable]).
  */
 object Narration {
@@ -67,21 +75,29 @@ object Narration {
      * What to say for [pages] (a stretch of the book, in order), from [from] on. Unless [toEnd] (the stretch ends where the
      * book does), a paragraph that reaches the stretch's last page is left for the next stretch, as it may go on after it.
      * [printed]: pages of a printed book (a PDF), with running heads and footnotes; not those of a book laid out on the fly.
+     * [linked]: the notes that marks on the pages link to.
      */
     fun narrate(
         pages: List<FlowPage>, from: Mark, toEnd: Boolean, printed: Boolean,
-        settings: NarrationSettings, heard: Heard, languages: Languages,
+        settings: NarrationSettings, heard: Heard, languages: Languages, linked: LinkedNotes = LinkedNotes.NONE,
     ): Narrated {
         val last = pages.lastOrNull()?.index ?: return Narrated(emptyList(), if (toEnd) null else from)
         val reflow = Reflow(pages, printed)
         val items = reflow.flow { _, _ -> false }
         val notes = Notes(items)
-        val out = Speaker(languages, settings, heard, notes)
+        val out = Speaker(languages, settings, heard, notes, linked)
         for (item in items) {
             if (item !is FlowParagraph || item.note) continue
             val start = first(item) ?: continue
             val end = last(item) ?: continue
             if (end < from) continue
+            if (start in heard.linked) {
+                // a note said already where a link cites it: not again here, unless listening began in it (or among them)
+                if (!heard.amongNotes && start > from) continue
+                heard.amongNotes = true
+            } else {
+                heard.amongNotes = false
+            }
             if (!toEnd && item.lastPage >= last && out.said.isNotEmpty()) return Narrated(out.said, start)
             // the running heads of the pages reached, before the paragraph rather than in the middle of a sentence
             for (page in pages) {
@@ -94,10 +110,10 @@ object Narration {
         return Narrated(out.said, if (toEnd) null else Mark(last + 1, 0))
     }
 
-    private fun first(p: FlowParagraph): Mark? {
-        for (r in p.runs) for (i in 0 until r.length) if (r.source(i) >= 0) return Mark(r.page, r.source(i))
-        return null
-    }
+    private fun first(p: FlowParagraph): Mark? = NoteLinks.first(p)
+
+    /** The mark a note's paragraph begins with ("1 ", "12. ", "[3] ", "¹", "* "), and how many of its letters the mark takes. */
+    internal fun leadingMark(p: FlowParagraph): Pair<String, Int>? = Notes.markOf(p)
 
     private fun last(p: FlowParagraph): Mark? {
         for (r in p.runs.asReversed()) for (i in r.length - 1 downTo 0) if (r.source(i) >= 0) return Mark(r.page, r.source(i))
@@ -107,10 +123,11 @@ object Narration {
     /** A note cited at letter [at] of a paragraph's text. */
     private class Citation(val at: Int, val note: Note)
 
-    /** A footnote: its paragraphs (the first begins with [mark]; a note can go on over the page). */
-    private class Note(val page: Int, val mark: String, val paragraphs: MutableList<FlowParagraph>) {
-        val key get() = "$page:$mark"
-    }
+    /**
+     * A footnote: its paragraphs (the first begins with [mark], or may for a [linked] note; a note can go on over the
+     * page), known by its [key].
+     */
+    private class Note(val key: String, val mark: String, val paragraphs: MutableList<FlowParagraph>, val linked: Boolean = false)
 
     /** The stretch's footnotes, by page and mark. */
     private class Notes(items: List<FlowItem>) {
@@ -123,7 +140,7 @@ object Narration {
                 val m = markOf(item)
                 val o = open
                 if (m != null) {
-                    open = Note(item.page, m.first, mutableListOf(item)).also { notes.putIfAbsent(it.key, it) }
+                    open = Note("${item.page}:${m.first}", m.first, mutableListOf(item)).also { notes.putIfAbsent(it.key, it) }
                 } else if (o != null && item.page - o.paragraphs.last().lastPage in 0..1) {
                     // a note that goes on: a second paragraph, or the rest of it at the foot of the next page
                     o.paragraphs += item
@@ -134,8 +151,8 @@ object Narration {
         fun find(page: Int, mark: String): Note? = notes["$page:$mark"]
 
         companion object {
-            // "1 ", "12. ", "* ", "a) "; a letter only with a stop or bracket after it, or any note beginning "a" would be one
-            private val LEADING = Regex("^\\s*(?:(\\d{1,3}|[*†‡§¶]{1,3})(?:[.)]\\s*|\\s+)|([a-z])[.)]\\s*)")
+            // "1 ", "12. ", "* ", "a) ", "[3] "; a letter only with a stop or bracket after it, or any note beginning "a" would be one
+            private val LEADING = Regex("^\\s*(?:(\\d{1,3}|[*†‡§¶]{1,3})(?:[.)]\\s*|\\s+)|([a-z])[.)]\\s*|\\[(\\d{1,3}|[*†‡§¶]{1,3}|[a-z])]\\s*)")
 
             /** The mark a note begins with, and how many letters of its text the mark takes. */
             fun markOf(p: FlowParagraph): Pair<String, Int>? {
@@ -150,14 +167,19 @@ object Narration {
                     return t.take(n).map { SUPERSCRIPTS.getValue(it) }.joinToString("") to n
                 }
                 val m = LEADING.find(t) ?: return null
-                return m.groupValues[1].ifEmpty { m.groupValues[2] } to m.value.length
+                return m.groupValues[1].ifEmpty { m.groupValues[2] }.ifEmpty { m.groupValues[3] } to m.value.length
             }
         }
     }
 
     /** Puts what is said together, utterance by utterance. */
-    private class Speaker(val languages: Languages, val settings: NarrationSettings, val heard: Heard, val notes: Notes) {
+    private class Speaker(
+        val languages: Languages, val settings: NarrationSettings, val heard: Heard, val notes: Notes, val linked: LinkedNotes,
+    ) {
         val said = ArrayList<Utterance>()
+        private val linkedNotes = HashMap<String, Note>()
+
+        private fun noteOf(l: LinkedNote) = linkedNotes.getOrPut(l.key) { Note(l.key, l.mark, l.paragraphs.toMutableList(), linked = true) }
 
         fun running(page: Int, lines: List<FlowLine>) {
             if (settings.running == RunningText.NEVER) return
@@ -238,14 +260,18 @@ object Narration {
         private fun note(n: Note) {
             if (n.key in heard.notes) return
             heard.notes[n.key] = citedAt
+            if (n.linked) for (p in n.paragraphs) first(p)?.let { heard.linked[it] = citedAt }
             val t = Traced()
             for ((i, p) in n.paragraphs.withIndex()) {
-                var skip = if (i == 0) Notes.markOf(p)?.second ?: 0 else 0
+                // the mark beginning the note isn't said; a linked note may begin with something else
+                var skip = if (i == 0) Notes.markOf(p)?.takeIf { !n.linked || it.first == n.mark }?.second ?: 0 else 0
                 if (t.length > 0) t.add(" ")
                 for (r in p.runs) {
                     if (r.br) { t.add(" "); continue }
                     for (k in 0 until r.length) {
                         if (skip > 0) { skip--; continue }
+                        // the way back to where the note is cited
+                        if (r.text[k] in BACK) continue
                         t.add(r.text[k], r.page, r.source(k))
                     }
                 }
@@ -273,23 +299,47 @@ object Narration {
                 val before = t.lastOrNull()
                 return before != null && !before.isDigit() && !before.isWhitespace() && (m.all { it.isDigit() } || m.all { it in "*†‡§¶" })
             }
+            fun link(l: LinkedNote) { if (cite) citations += Citation(t.length, noteOf(l)) }
             for (r in p.runs) {
                 if (r.br) { t.add("\n"); continue }
                 if (r.sup) {
                     val m = r.text.trim().toString()
-                    if (MARK.matches(m) && mark(m, r.page)) continue
+                    // a mark linking to its note is cited as it is met, below
+                    if (MARK.matches(m) && (notes.find(r.page, m) != null || linkAt(r, 0) == null) && mark(m, r.page)) continue
                 }
-                plain(r, t, ::mark)
+                plain(r, t, ::mark, ::link)
             }
             return t to citations
         }
 
-        /** Letters of [r] added to [t]; marks in the text itself (¹²³, [12], * after a word) go to [mark] instead. */
-        private fun plain(r: FlowRun, t: Traced, mark: (String, Int) -> Boolean) {
+        /** The note the letters of [r] from [i] on are a mark linking to (but not one of the page's own notes). */
+        private fun linkAt(r: FlowRun, i: Int): LinkedNote? {
+            for (k in i until r.length) {
+                if (r.text[k].isWhitespace()) continue
+                val src = r.source(k)
+                val l = if (src >= 0) linked.at(r.page, src) else null
+                return l?.takeIf { notes.find(r.page, it.mark) == null }
+            }
+            return null
+        }
+
+        /**
+         * Letters of [r] added to [t]; marks in the text itself (¹²³, [12], * after a word) go to [mark] instead, and
+         * those linking to their note to [link].
+         */
+        private fun plain(r: FlowRun, t: Traced, mark: (String, Int) -> Boolean, link: (LinkedNote) -> Unit) {
             val s = r.text
             var i = 0
             while (i < s.length) {
                 val c = s[i]
+                val l = if (c.isWhitespace()) null else linkAt(r, i)
+                if (l != null) {
+                    var n = 1
+                    while (i + n < s.length && r.source(i + n).let { it >= 0 && linked.at(r.page, it) === l }) n++
+                    link(l)
+                    i += n
+                    continue
+                }
                 if (c in SUPERSCRIPTS) {
                     val n = s.drop(i).takeWhile { it in SUPERSCRIPTS }.length
                     val m = s.subSequence(i, i + n).map { SUPERSCRIPTS.getValue(it) }.joinToString("")
@@ -337,6 +387,8 @@ object Narration {
     }
 
     private val MARK = Regex("\\d{1,3}|[*†‡§¶]{1,3}|[a-z]")
+    /** Signs at a note that go back to where it is cited, not said. */
+    private const val BACK = "↩↑⤴"
     private val BRACKETED = Regex("\\[(\\d{1,3})]")
     private val SUPERSCRIPTS = mapOf('⁰' to '0', '¹' to '1', '²' to '2', '³' to '3', '⁴' to '4', '⁵' to '5', '⁶' to '6', '⁷' to '7', '⁸' to '8', '⁹' to '9')
 }

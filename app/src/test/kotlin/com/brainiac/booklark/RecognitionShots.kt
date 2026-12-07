@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -30,7 +31,9 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,5 +166,21 @@ class RecognitionShots {
         } finally {
             Locale.setDefault(was)
         }
+    }
+
+    @Test fun theBarIsPutAwayAndReadingGoesOn() {
+        var hidden = false
+        var toggled = false
+        compose.setContent {
+            BooklarkTheme {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
+                    ListenBar(listening().copy(waiting = false), 1f, { toggled = true }, {}, {}, {}, {}, {}, { hidden = true })
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Stop reading aloud").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hide these controls").performClick()
+        assertTrue(hidden)
+        assertFalse("hiding the bar doesn't pause or stop reading", toggled)
     }
 }

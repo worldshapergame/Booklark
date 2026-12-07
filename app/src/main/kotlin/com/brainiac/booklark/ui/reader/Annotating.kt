@@ -108,7 +108,13 @@ internal class Annotator(
     var onPages by mutableStateOf<Map<Int, List<MarkOnPage>>>(emptyMap())
     /** The links on the pages around the one being read, and what to do when one is tapped. */
     var links: Map<Int, List<PageLink>> = emptyMap()
-    var onLink: (PageLink) -> Unit = {}
+    /** A link on page [index] tapped. */
+    var onLink: (index: Int, link: PageLink) -> Unit = { _, _ -> }
+    /**
+     * Page `index` has no text of its own: its text recognised, when the page is a picture of text and that can be
+     * done now, else null (having said why, or asked for what recognising it needs).
+     */
+    var recognise: suspend (index: Int) -> PageText? = { snackbar.showSnackbar(NO_TEXT); null }
     /** Reads the book aloud from letter `char` of page `page`. */
     var onReadAloud: (page: Int, char: Int) -> Unit = { _, _ -> }
     var lastColor = MarkColors[0]
@@ -142,13 +148,12 @@ internal class Annotator(
         val index = pageAt(w) ?: return
         selecting = true
         scope.launch {
-            val text = runCatching { mu.text(index) }.getOrNull()
+            var text = runCatching { mu.text(index) }.getOrNull()
             val p = spots.toPage(index, w)
-            if (text == null || p == null || text.text.isBlank()) {
-                selecting = false
-                snackbar.showSnackbar("There is no text to select on this page")
-                return@launch
-            }
+            if (text == null || p == null) { selecting = false; snackbar.showSnackbar(NO_TEXT); return@launch }
+            // a page that is a picture of text, as in a scan: its text recognised first
+            if (text.text.isBlank()) text = recognise(index)
+            if (text == null || text.text.isBlank()) { selecting = false; return@launch }
             val i = text.indexAt(p.x, p.y)
             if (i == null || !near(text, i, p)) { selecting = false; return@launch }
             val word = Quotes.wordAt(text.text, i, Locale.forLanguageTag(language))
@@ -210,7 +215,7 @@ internal class Annotator(
         val p = spots.toPage(index, w) ?: return false
         val slack = slackPx / spots.pixelsPerPoint(index)
         // a link first (a footnote's mark may sit inside a marked passage), then a mark
-        links[index]?.firstOrNull { it.covers(p.x, p.y, slack) }?.let { onLink(it); return true }
+        links[index]?.firstOrNull { it.covers(p.x, p.y, slack) }?.let { onLink(index, it); return true }
         val hit = onPages[index]?.lastOrNull { it.covers(p.x, p.y, slack) } ?: return false
         open = hit.mark
         return true
@@ -410,3 +415,5 @@ internal fun AnnotationSheets(a: Annotator, mu: MuBook, pages: Int, onGo: (Int) 
         )
     }
 }
+
+private const val NO_TEXT = "There is no text to select on this page"

@@ -204,8 +204,13 @@ class MuBook private constructor(
             try {
                 page.links.orEmpty().map { k ->
                     val b = k.bounds
-                    val to = if (k.isExternal) null else runCatching { d.pageNumberFromLocation(d.resolveLink(k)) }.getOrNull()?.takeIf { it >= 0 }
-                    PageLink(PageBox(b.x0, b.y0, b.x1, b.y1), to, if (k.isExternal) k.uri else null)
+                    val dest = if (k.isExternal) null else runCatching { d.resolveLinkDestination(k) }.getOrNull()
+                    val to = if (k.isExternal) null else {
+                        (dest?.let { runCatching { d.pageNumberFromLocation(it) }.getOrNull() }
+                            ?: runCatching { d.pageNumberFromLocation(d.resolveLink(k)) }.getOrNull())?.takeIf { it >= 0 }
+                    }
+                    val y = if (to != null && dest != null && dest.hasY()) dest.y else Float.NaN
+                    PageLink(PageBox(b.x0, b.y0, b.x1, b.y1), to, if (k.isExternal) k.uri else null, y)
                 }
             } finally { page.destroy() }
         }
@@ -243,12 +248,25 @@ class MuBook private constructor(
                 } finally { st.destroy() }
             } finally { page.destroy() }
         }
-        if (keep) {
+        // a page that is a picture of text: what was recognised on it, when it has been
+        val had = if (t.text.any { it.isLetterOrDigit() }) t else pictureText?.invoke(index) ?: t
+        // a page still without text isn't remembered while its text may yet be recognised
+        if (keep && (had.text.isNotBlank() || pictureText == null)) {
             if (texts.size > 24) texts.clear()
-            texts[index] = t
+            texts[index] = had
         }
-        return t
+        return had
     }
+
+    /**
+     * The text recognised on a page that is a picture of text (a scan), when it has been: used for such pages by
+     * [text], so they can be selected, marked and searched. Pages without text aren't remembered while this is set,
+     * so that one recognised later is found.
+     */
+    @Volatile var pictureText: (suspend (Int) -> PageText?)? = null
+
+    /** Forgets page [index]'s text, which has just been recognised. */
+    fun forgetText(index: Int) { texts.remove(index) }
 
     /**
      * Page [index] without its blank margins: what is printed on it, with a little room left around. Found by drawing
@@ -372,8 +390,11 @@ class MuBook private constructor(
 
 data class TocEntry(val title: String, val page: Int, val depth: Int)
 
-/** A link on a page: where it is, in points, and where it goes: a [page] of the book or a web address ([uri]). */
-data class PageLink(val box: PageBox, val page: Int?, val uri: String?) {
+/**
+ * A link on a page: where it is, in points, and where it goes: a [page] of the book (at height [y] on it, when the link
+ * says) or a web address ([uri]).
+ */
+data class PageLink(val box: PageBox, val page: Int?, val uri: String?, val y: Float = Float.NaN) {
     fun covers(x: Float, y: Float, slack: Float) = x >= box.x0 - slack && x <= box.x1 + slack && y >= box.y0 - slack && y <= box.y1 + slack
 }
 

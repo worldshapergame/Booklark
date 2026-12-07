@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.font.FontFamily
@@ -114,7 +115,10 @@ class ComponentShots {
     }
 
     @Composable
-    private fun Reader(ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false, backTo: Int? = null, auto: Boolean = false) {
+    private fun Reader(
+        ribbon: Int?, current: Int, chrome: Boolean, offer: Boolean = false, thumbs: Boolean = false, backTo: Int? = null, auto: Boolean = false,
+        readingAloud: Boolean = false,
+    ) {
         BooklarkTheme {
             Box(Modifier.fillMaxSize().background(Color(0xFF2A2420))) {
                 FakePage()
@@ -133,7 +137,7 @@ class ComponentShots {
                                     }
                                 }
                             }),
-                            backTo = backTo,
+                            backTo = backTo, onReadAloud = {}, readingAloud = readingAloud,
                         )
                     }
                 }
@@ -242,6 +246,13 @@ class ComponentShots {
     @Test fun readerBarWithHistory() {
         compose.setContent { Reader(ribbon = 98, current = 301, chrome = true, backTo = 41) }
         compose.onRoot().captureRoboImage("build/shots/reader_history.png")
+    }
+
+    @Test fun readerBarWhileReadingAloud() {
+        compose.setContent { Reader(ribbon = 98, current = 301, chrome = true, readingAloud = true) }
+        // stopping is here, now that the listening bar's button only puts it away
+        compose.onNodeWithContentDescription("Stop reading aloud").assertExists()
+        compose.onRoot().captureRoboImage("build/shots/reader_reading_aloud.png")
     }
 
     @Test fun readingStatistics() {
