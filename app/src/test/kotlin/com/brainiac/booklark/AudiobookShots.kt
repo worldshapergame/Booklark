@@ -159,13 +159,11 @@ class AudiobookShots {
         )
         val lineH = 44f
         for (k in 0 until 20) c.drawText(lines[k % lines.size], 40f, 90f + k * lineH, ink)
-        // the second sentence: the end of the third line, and the three after it
-        val marks = listOf(
-            android.graphics.RectF(470f, 90f + 2 * lineH - 24f, 580f, 90f + 2 * lineH + 8f),
-            android.graphics.RectF(40f, 90f + 3 * lineH - 24f, 580f, 90f + 3 * lineH + 8f),
-            android.graphics.RectF(40f, 90f + 4 * lineH - 24f, 570f, 90f + 4 * lineH + 8f),
-            android.graphics.RectF(40f, 90f + 5 * lineH - 24f, 340f, 90f + 5 * lineH + 8f),
+        // the second sentence: the end of the third line, and the three after it, as the letters' boxes give it
+        fun line(k: Int, from: String = "", to: String = lines[k]) = android.graphics.RectF(
+            40f + ink.measureText(from), 90f + k * lineH - 24f, 40f + ink.measureText(to), 90f + k * lineH + 8f,
         )
+        val marks = listOf(line(2, from = "after the last log has burned down. "), line(3), line(4), line(5, to = "planted with her father."))
         val frame = Cards.page(
             page, marks, "The Orchard Book", "Chapter Two: The Long Field",
             "Maren walked between the rows with her hands in her coat, counting the trees she had planted with her father.",
@@ -180,8 +178,8 @@ class AudiobookShots {
         val top = (Cards.HEIGHT - h * fit) / 2
         fun at(x: Float, y: Float) = frame.getPixel((56 + x * fit).toInt(), (top + y * fit).toInt())
         // the paper under the marked sentence goes yellow; the paper around it stays white
-        // (past the end of a line's words, below its letters)
-        val marked = at(555f, 90f + 4 * lineH + 2f)
+        // (below the letters at the end of a marked line, and past the words of one not marked)
+        val marked = at(marks[2].right - 2f, 90f + 4 * lineH + 6f)
         assertTrue(Integer.toHexString(marked), Color.red(marked) > 230 && Color.blue(marked) < 160)
         val plain = at(600f, 90f + 7 * lineH + 2f)
         assertTrue(Integer.toHexString(plain), Color.blue(plain) > 240)
