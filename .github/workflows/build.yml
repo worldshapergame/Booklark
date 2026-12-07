@@ -93,6 +93,8 @@ jobs:
   device:
     name: On-device tests (emulator)
     runs-on: ubuntu-24.04
+    # a whole run takes about a quarter of an hour; an emulator that goes away must not hold the job for hours
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -131,13 +133,14 @@ jobs:
           disk-size: 3000M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
-          # artifacts can't always be fetched, so failures are also printed to the log
-          script: gradle --no-daemon :app:connectedDebugAndroidTest || { find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; ; adb logcat -d -b crash ; adb logcat -d | grep -E " [EF] |AndroidRuntime|DEBUG|System.out|booklark" | tail -n 300 ; exit 1; }
+          script: bash .github/scripts/device-tests.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: device-test-reports
-          path: app/build/reports/androidTests/
+          path: |
+            app/build/reports/androidTests/
+            app/build/device-logs/
 
   apk:
     name: APK

@@ -38,7 +38,7 @@ class AudiobookTest {
     private lateinit var book: BookEntity
     private lateinit var before: ListenPrefs
 
-    @Before fun setUp() = runBlocking {
+    @Before fun setUp() = runBlocking<Unit> {
         graph.mods.ready()
         graph.mods.install(graph.mods.open(ByteArrayInputStream(Fixtures.humMod(msPerLetter = 6))))
         before = graph.settings.listen.first()
@@ -49,7 +49,7 @@ class AudiobookTest {
         book = graph.library.book(id)!!
     }
 
-    @After fun tearDown() = runBlocking {
+    @After fun tearDown() = runBlocking<Unit> {
         graph.library.deleteBooks(listOf(book.id))
         graph.settings.updateListen { before }
         graph.mods.remove("hum")
