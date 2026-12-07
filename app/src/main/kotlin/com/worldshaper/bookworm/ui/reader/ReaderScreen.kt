@@ -607,7 +607,7 @@ private fun Pages(
                 onCover = {
                     scope.launch {
                         val page = turner.page
-                        val ok = runCatching { graph.library.usePageAsCover(id, page, mu.positionOf(page).mark) }.isSuccess
+                        val ok = runCatching { graph.library.usePageAsCover(id, page, mu.positionOf(page)) }.isSuccess
                         snackbar.showSnackbar(if (ok) "This page is now the cover" else "Couldn't make a cover from this page")
                     }
                 },

@@ -1,6 +1,7 @@
 package com.worldshaper.bookworm.core
 
 import com.worldshaper.bookworm.core.reading.ReadingPosition
+import com.worldshaper.bookworm.core.reading.Relocate
 import com.worldshaper.bookworm.core.reading.Ribbon
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,12 +11,44 @@ import kotlin.test.assertTrue
 
 class ReadingTest {
     @Test fun positionsRoundTrip() {
-        for (p in listOf(ReadingPosition(0), ReadingPosition(41), ReadingPosition(12, 9_876_543_210L), ReadingPosition(3, -5)))
-            assertEquals(p, ReadingPosition.parse(p.format()))
+        val cases = listOf(
+            ReadingPosition(0), ReadingPosition(41), ReadingPosition(12, chapter = 3, along = 0.25f),
+            ReadingPosition(5, chapter = 0, along = 0.5f, quote = "It was; a quiet: morning — 100% “sure” & ünïcode"),
+        )
+        for (p in cases) assertEquals(p, ReadingPosition.parse(p.format()))
         assertNull(ReadingPosition.parse(null))
         assertNull(ReadingPosition.parse("mark:4"))
         assertNull(ReadingPosition.parse("page:-1"))
         assertEquals(ReadingPosition(7), ReadingPosition.parse("page:7;mark:oops"))
+        // the MuPDF bookmarks older versions saved only meant something while the book was open
+        assertEquals(ReadingPosition(12), ReadingPosition.parse("page:12;mark:9876543210"))
+        assertEquals(ReadingPosition(2, chapter = 1, along = 1f), ReadingPosition.parse("page:2;ch:1;at:7.5;q:"))
+    }
+
+    @Test fun aReflowedPageIsFoundByItsFirstWords() {
+        val quote = Relocate.quoteOf("  The rows of trees\nstood still and the grass was wet. Birds sang")!!
+        assertEquals("The rows of trees stood still and the gr", quote)
+        val pages = listOf(
+            "It was a quiet morning. The rows of trees stood still and the grass was wet.",
+            "Birds sang in the hedges.",
+            "Later. The rows of trees stood still and the grass was wet again.",
+        )
+        // the same words twice in the book: the place nearest the guess
+        assertEquals(0, Relocate.find(quote, Relocate.order(1, 0, 2)) { pages[it] })
+        assertEquals(2, Relocate.find(quote, Relocate.order(2, 0, 2)) { pages[it] })
+        // the words begin at the end of a page and go on over the page
+        val split = listOf("Last words of a page. The rows of trees stood", "still and the grass was wet.")
+        assertEquals(0, Relocate.find(quote, Relocate.order(1, 0, 1)) { split[it] })
+        // a page holding all of them beats a nearer one merely ending with their first few words
+        val echo = listOf("Down by the river. The rows of trees", "The rows of trees stood still and the grass was wet.")
+        assertEquals(1, Relocate.find(quote, Relocate.order(0, 0, 1)) { echo[it] })
+        assertNull(Relocate.find("Words that are not in the book", listOf(0, 1, 2)) { pages[it] })
+        assertNull(Relocate.find(quote, listOf(0)) { null })
+
+        assertEquals(listOf(5, 4, 6, 3, 7, 8), Relocate.order(5, 3, 8, reach = 3))
+        assertEquals(10 + 25, Relocate.guess(Relocate.along(25, 100), 10, 100))
+        assertEquals(10 + 99, Relocate.guess(1f, 10, 100))
+        assertEquals(0, Relocate.guess(0.7f, 0, 0))
     }
 
     @Test fun opensAtRibbonElseLastPage() {

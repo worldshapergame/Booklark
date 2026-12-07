@@ -23,6 +23,39 @@ class MarkingTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookwormApp
     private val graph get() = app.graph
 
+    /**
+     * A reflowable book opened again (as after the app restarts) opens on the same page at the same size, and on the
+     * page holding the same words at any other size. MuPDF's own bookmarks are lost when the book closes.
+     */
+    @Test fun aReflowableBookReopensAtTheSameWords() = runBlocking<Unit> {
+        val dir = File(app.cacheDir, "fixtures-reopen").apply { deleteRecursively(); mkdirs() }
+        val book = Fixtures.distinctEpub(File(dir, "numbered.epub"))
+        val sizes = listOf(Triple(300f, 450f, 12f), Triple(420f, 640f, 16f), Triple(260f, 380f, 9f))
+        val saved = HashMap<Int, ReadingPosition>()
+        MuBook.open(book, null).use { mu ->
+            mu.layout(300f, 450f, 12f)
+            val pages = mu.pageCount()
+            assertTrue("pages: $pages", pages > 12)
+            for (page in listOf(0, 3, pages / 2, pages / 2 + 1, pages - 2)) {
+                saved[page] = ReadingPosition.parse(mu.positionOf(page).format())!!
+                assertEquals(page, mu.pageOf(saved.getValue(page)))
+            }
+        }
+        MuBook.open(book, null).use { mu ->
+            for ((w, h, em) in sizes) {
+                mu.layout(w, h, em)
+                for ((page, pos) in saved) {
+                    val p = mu.pageOf(pos)
+                    if (w == 300f) assertEquals("same size, page $page", page, p)
+                    val words = pos.quote!!
+                    val on = Quotes.find(com.worldshaper.bookworm.core.text.TextQuote(words, "", ""), mu.text(p).text)
+                    assertNotNull("at ${w}x$h the words of page $page ($words) are on page $p", on)
+                    assertTrue(on!!.part != com.worldshaper.bookworm.core.text.QuotePart.ENDING)
+                }
+            }
+        }
+    }
+
     @Test fun pageTextHasTheLettersWhereTheyAreDrawn() = runBlocking {
         val dir = File(app.cacheDir, "fixtures-text").apply { deleteRecursively(); mkdirs() }
         MuBook.open(Fixtures.all(dir).getValue("pdf"), "application/pdf").use { mu ->

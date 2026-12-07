@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.worldshaper.bookworm.core.library.FolderNode
 import com.worldshaper.bookworm.core.library.FolderTree
 import com.worldshaper.bookworm.core.library.MoveProblem
+import com.worldshaper.bookworm.core.reading.ReadingPosition
 import com.worldshaper.bookworm.doc.MuBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -127,12 +128,16 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
      * Makes a page the book's cover: page [page] in the thumbnail layout, or for a reflowable book read at another
      * size, the page holding [bookmark].
      */
-    suspend fun usePageAsCover(id: Long, page: Int, bookmark: Long? = null) = withContext(Dispatchers.IO) {
+    /**
+     * Makes page [page] of the book (as laid out for thumbnails) its cover; or, given the [at] position of a page
+     * in the reader, whichever thumbnail page that text begins on.
+     */
+    suspend fun usePageAsCover(id: Long, page: Int, at: ReadingPosition? = null) = withContext(Dispatchers.IO) {
         val book = db.books().get(id) ?: return@withContext
         var page = page
         val image = MuBook.open(storage, book).use { mu ->
             mu.layoutForThumbnails()
-            if (bookmark != null && mu.reflowable) page = runCatching { mu.pageOf(bookmark) }.getOrDefault(page)
+            if (at != null) page = runCatching { mu.pageOf(at) }.getOrDefault(page)
             page = page.coerceIn(0, (mu.pageCount() - 1).coerceAtLeast(0))
             mu.render(page, Importer.COVER_WIDTH)
         }

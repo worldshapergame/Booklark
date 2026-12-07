@@ -5,6 +5,7 @@ import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.FileStream
 import com.artifex.mupdf.fitz.Font
 import com.artifex.mupdf.fitz.Image
+import com.artifex.mupdf.fitz.Location
 import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Outline
 import com.artifex.mupdf.fitz.Point
@@ -16,6 +17,7 @@ import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.worldshaper.bookworm.core.format.BookFormat
 import com.worldshaper.bookworm.core.reading.PageTrim
 import com.worldshaper.bookworm.core.reading.ReadingPosition
+import com.worldshaper.bookworm.core.reading.Relocate
 import com.worldshaper.bookworm.core.text.PageText
 import com.worldshaper.bookworm.core.text.PageTextBuilder
 import com.worldshaper.bookworm.data.BookEntity
@@ -228,21 +230,40 @@ class MuBook private constructor(
         return box
     }
 
-    /** A mark for page [page] that still finds the same text after the book is laid out again. */
-    suspend fun bookmark(page: Int): Long = run { it.makeBookmark(it.locationFromPageNumber(page)) }
+    /**
+     * [page] as a position that outlasts this layout and closing the book. MuPDF's own bookmarks for reflowable books
+     * point into the laid-out text in memory, so they are lost when the book is closed or restyled; this keeps the
+     * chapter, how far through it the page begins and the page's first words instead.
+     */
+    suspend fun positionOf(page: Int): ReadingPosition {
+        if (!reflowable) return ReadingPosition(page)
+        val (chapter, inChapter, count) = run { d ->
+            val loc = d.locationFromPageNumber(page)
+            Triple(loc.chapter.coerceAtLeast(0), loc.page.coerceAtLeast(0), d.countPages(loc.chapter.coerceAtLeast(0)))
+        }
+        val quote = runCatching { Relocate.quoteOf(text(page).text) }.getOrNull()
+        return ReadingPosition(page, chapter, Relocate.along(inChapter, count), quote)
+    }
 
-    /** The page that holds [bookmark] in the current layout. */
-    suspend fun pageOf(bookmark: Long): Int = run { it.pageNumberFromLocation(it.findBookmark(bookmark)) }
-
-    /** [page] as a position that survives relayouts. */
-    suspend fun positionOf(page: Int): ReadingPosition =
-        ReadingPosition(page, if (reflowable) runCatching { bookmark(page) }.getOrNull() else null)
-
-    /** The page [position] is on in the current layout. */
+    /**
+     * The page [position] is on in the current layout: for reflowable books the page where its first words now are,
+     * looked for around where it would be from how far through its chapter it was.
+     */
     suspend fun pageOf(position: ReadingPosition): Int {
-        val mark = position.mark
-        val page = if (mark != null && reflowable) runCatching { pageOf(mark) }.getOrNull() ?: position.page else position.page
-        return page.coerceAtLeast(0)
+        val last = (pageCount() - 1).coerceAtLeast(0)
+        val chapter = position.chapter
+        val along = position.along
+        if (!reflowable || chapter == null || along == null) return position.page.coerceIn(0, last)
+        val (start, count) = run { d ->
+            val c = chapter.coerceIn(0, (d.countChapters() - 1).coerceAtLeast(0))
+            d.pageNumberFromLocation(Location(c, 0)) to d.countPages(c)
+        }
+        if (start < 0 || count <= 0) return position.page.coerceIn(0, last)
+        val guess = Relocate.guess(along, start, count)
+        val quote = position.quote ?: return guess
+        return Relocate.find(quote, Relocate.order(guess, start, start + count - 1)) { p ->
+            runCatching { text(p, keep = false).text }.getOrNull()
+        } ?: guess
     }
 
     /** The page's size in points. */

@@ -111,6 +111,25 @@ object Fixtures {
         "OEBPS/c2.xhtml" to chapter("Two").toByteArray(),
     ), stored = setOf("mimetype"))
 
+    /**
+     * A longer EPUB whose paragraphs all differ (each is numbered), in three chapters, for finding a page again by
+     * its words.
+     */
+    fun distinctEpub(f: File): File {
+        val words = listOf("orchard", "river", "lantern", "meadow", "harbour", "chimney", "willow", "pebble", "thistle", "copper")
+        fun para(c: Int, n: Int) = "Paragraph $n of chapter $c tells of the ${words[n % 10]} and the ${words[(n * 7 + c) % 10]}, " +
+            "which nobody in the village had seen since spring number ${c * 100 + n}."
+        fun ch(c: Int) = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$c</title></head><body><h1>Chapter $c</h1>${(1..60).joinToString("") { "<p>${para(c, it)}</p>" }}</body></html>"""
+        return zip(f, linkedMapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""".toByteArray(),
+            "content.opf" to """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:678</dc:identifier><dc:title>Numbered</dc:title><dc:language>en</dc:language></metadata>
+<manifest>${(1..3).joinToString("") { """<item id="c$it" href="c$it.xhtml" media-type="application/xhtml+xml"/>""" }}</manifest>
+<spine>${(1..3).joinToString("") { """<itemref idref="c$it"/>""" }}</spine></package>""".toByteArray(),
+        ) + (1..3).associate { "c$it.xhtml" to ch(it).toByteArray() }, stored = setOf("mimetype"))
+    }
+
     private fun chapter(t: String, top: String = "") = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$t</title></head><body><h1>Chapter $t</h1>$top${"<p>$TEXT</p>".repeat(30)}</body></html>"""
 
     private fun docx(f: File): File = zip(f, linkedMapOf(
