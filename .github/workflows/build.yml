@@ -278,8 +278,10 @@ jobs:
           path: ~/.cache/booklark/onnxruntime/x86_64
           key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
           fail-on-cache-miss: true
+      - name: Booklark's ONNX Runtime, for every Gradle run below (the tests' too)
+        run: echo "ORG_GRADLE_PROJECT_booklarkOnnxRuntime=$HOME/.cache/booklark/onnxruntime" >> "$GITHUB_ENV"
       - name: Build the app and its tests
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -PbooklarkOnnxRuntime="$HOME/.cache/booklark/onnxruntime"
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run them on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
