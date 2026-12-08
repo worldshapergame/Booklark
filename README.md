@@ -4,7 +4,7 @@ An Android book reader: a visual library with folders and subfolders, a reader i
 
 Published by **Brainiac**. App id `com.brainiac.booklark`.
 
-**Get the app:** every push to `main` builds `booklark.apk` and attaches it to the **Latest build** pre-release on the Releases page. Each build is signed with the same key, so it installs over the previous one.
+**Get the app:** Booklark isn't published anywhere yet. Every push to `main` builds and tests it, but no APK is put up for download; you can build one yourself (see Building).
 
 **Renamed from Bookworm.** The app used to be called Bookworm, with the id `com.worldshaper.bookworm`. A new id means Booklark installs as a separate app beside it instead of updating it. To move your library: in Bookworm, ⋮ menu > **Back up everything** > **Everything, with the books**; in Booklark, ⋮ menu > **Bring back a backup** and pick that file. Your folders, books, places, notes, bookmarks, reading time and settings come across. Then you can uninstall Bookworm. Booklark also opens Bookworm's `.bwmod` mod files.
 

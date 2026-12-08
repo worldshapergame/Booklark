@@ -4,11 +4,12 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
+  # No pull_request builds: the repository is public for now, and a pull request from a fork would run the fork's
+  # own workflow with access to the build caches (one of them holds the signing key).
   workflow_dispatch:
 
 permissions:
-  contents: write  # publishing the APK as a release
+  contents: read  # builds and tests only; nothing is published while the repository is public
 
 concurrency:
   group: build-${{ github.ref }}
@@ -252,41 +253,4 @@ jobs:
           BOOKWORM_KEY_PASSWORD: ${{ secrets.BOOKWORM_KEY_PASSWORD }}
         run: |
           gradle --no-daemon :app:assembleRelease -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
-          cp app/build/outputs/apk/release/app-release.apk booklark.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: booklark-apk
-          path: booklark.apk
-
-  publish:
-    name: Publish
-    if: github.event_name == 'push'
-    needs: [test, apk]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: booklark-apk
-          path: dist
-      # every push to main refreshes the "Latest build" pre-release; a v* tag makes a proper release
-      - name: Move the latest tag
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git tag -f latest "$GITHUB_SHA"
-          git push -f origin refs/tags/latest
-      - name: Latest build
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Latest build
-          prerelease: true
-          make_latest: false
-          body: Built automatically from the newest commit on main (${{ github.sha }}). Install booklark.apk on your phone.
-          files: dist/booklark.apk
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/booklark.apk
+      # no APK is uploaded or published while the repository is public: APKs are handed out privately
