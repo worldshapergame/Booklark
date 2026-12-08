@@ -70,6 +70,8 @@ internal fun openOutside(context: Context, url: String, onFallback: (String) -> 
     } else {
         Intent(Intent.ACTION_VIEW, Uri.parse(url))
     }
+    // a link for an app names what to open by its address: one with none only names a screen (perhaps Booklark's own)
+    if (intent.data == null || intent.`package` == context.packageName) return false
     intent.addCategory(Intent.CATEGORY_BROWSABLE)
     intent.component = null
     intent.selector = null

@@ -126,25 +126,33 @@ internal class PdfCopy(private val work: File) : Closeable {
     private class Walker(private val placing: CopyPlan.Placing, private val drawn: MutableList<Drawn>) : PDFProcessor() {
         private val resources = ArrayList<PDFObject>()
 
-        override fun pushResources(res: PDFObject) { resources.add(res) }
+        override fun pushResources(res: PDFObject?) { if (res != null) resources.add(res) }
         override fun popResources() { if (resources.isNotEmpty()) resources.removeAt(resources.size - 1) }
         override fun op_q() = placing.save()
         override fun op_Q() = placing.restore()
         override fun op_cm(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = placing.transform(Matrix(a, b, c, d, e, f))
 
-        override fun op_Do_image(name: String, image: Image) {
+        // MuPDF decodes no image for a processor that doesn't ask (image is null): its size is read from its object
+        override fun op_Do_image(name: String?, image: Image?) {
+            if (name == null) return
             val ref = resources.lastOrNull()?.get("XObject")?.get(name) ?: return
-            if (ref.isNull || !ref.isIndirect || image.imageMask) return
-            drawn += Drawn(name, ref, ref.asIndirect(), image.width, image.height, placing.placed())
+            if (ref.isNull || !ref.isIndirect) return
+            val obj = ref.resolve()
+            if (image?.imageMask ?: (obj.get("ImageMask")?.asBoolean() == true)) return
+            val width = image?.width ?: obj.get("Width").asInteger()
+            val height = image?.height ?: obj.get("Height").asInteger()
+            if (width <= 0 || height <= 0) return
+            drawn += Drawn(name, ref, ref.asIndirect(), width, height, placing.placed())
         }
 
-        override fun op_gs(name: String, extGState: PDFObject) = Unit
+        // the rest move nothing; every object they are given may be null (MuPDF loads only what is asked for)
+        override fun op_gs(name: String?, extGState: PDFObject?) = Unit
         override fun op_w(lineWidth: Float) = Unit
         override fun op_j(lineJoin: Float) = Unit
         override fun op_J(lineCap: Float) = Unit
         override fun op_M(miterLimit: Float) = Unit
-        override fun op_d(array: FloatArray, phase: Float) = Unit
-        override fun op_ri(intent: String) = Unit
+        override fun op_d(array: FloatArray?, phase: Float) = Unit
+        override fun op_ri(intent: String?) = Unit
         override fun op_i(flatness: Float) = Unit
         override fun op_m(x: Float, y: Float) = Unit
         override fun op_l(x: Float, y: Float) = Unit
@@ -171,43 +179,43 @@ internal class PdfCopy(private val work: File) : Closeable {
         override fun op_Tw(wordSpace: Float) = Unit
         override fun op_Tz(scale: Float) = Unit
         override fun op_TL(leading: Float) = Unit
-        override fun op_Tf(name: String, size: Float) = Unit
+        override fun op_Tf(name: String?, size: Float) = Unit
         override fun op_Tr(render: Float) = Unit
         override fun op_Ts(rise: Float) = Unit
         override fun op_Td(tx: Float, ty: Float) = Unit
         override fun op_TD(tx: Float, ty: Float) = Unit
         override fun op_Tm(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = Unit
         override fun op_Tstar() = Unit
-        override fun op_TJ(array: Array<Any>) = Unit
-        override fun op_Tj(str: String) = Unit
-        override fun op_Tj(str: ByteArray) = Unit
-        override fun op_squote(str: String) = Unit
-        override fun op_squote(str: ByteArray) = Unit
-        override fun op_dquote(aw: Float, ac: Float, str: String) = Unit
-        override fun op_dquote(aw: Float, ac: Float, str: ByteArray) = Unit
+        override fun op_TJ(array: Array<Any>?) = Unit
+        override fun op_Tj(str: String?) = Unit
+        override fun op_Tj(str: ByteArray?) = Unit
+        override fun op_squote(str: String?) = Unit
+        override fun op_squote(str: ByteArray?) = Unit
+        override fun op_dquote(aw: Float, ac: Float, str: String?) = Unit
+        override fun op_dquote(aw: Float, ac: Float, str: ByteArray?) = Unit
         override fun op_d0(wx: Float, wy: Float) = Unit
         override fun op_d1(wx: Float, wy: Float, llx: Float, lly: Float, urx: Float, ury: Float) = Unit
-        override fun op_CS(name: String, cs: ColorSpace) = Unit
-        override fun op_cs(name: String, cs: ColorSpace) = Unit
-        override fun op_SC_color(color: FloatArray) = Unit
-        override fun op_sc_color(color: FloatArray) = Unit
-        override fun op_SC_pattern(name: String, idx: Int, color: FloatArray) = Unit
-        override fun op_sc_pattern(name: String, idx: Int, color: FloatArray) = Unit
-        override fun op_SC_shade(name: String) = Unit
-        override fun op_sc_shade(name: String) = Unit
+        override fun op_CS(name: String?, cs: ColorSpace?) = Unit
+        override fun op_cs(name: String?, cs: ColorSpace?) = Unit
+        override fun op_SC_color(color: FloatArray?) = Unit
+        override fun op_sc_color(color: FloatArray?) = Unit
+        override fun op_SC_pattern(name: String?, idx: Int, color: FloatArray?) = Unit
+        override fun op_sc_pattern(name: String?, idx: Int, color: FloatArray?) = Unit
+        override fun op_SC_shade(name: String?) = Unit
+        override fun op_sc_shade(name: String?) = Unit
         override fun op_G(gray: Float) = Unit
         override fun op_g(gray: Float) = Unit
         override fun op_RG(r: Float, g: Float, b: Float) = Unit
         override fun op_rg(r: Float, g: Float, b: Float) = Unit
         override fun op_K(c: Float, m: Float, y: Float, k: Float) = Unit
         override fun op_k(c: Float, m: Float, y: Float, k: Float) = Unit
-        override fun op_BI(image: Image) = Unit
-        override fun op_sh(name: String, shade: Shade) = Unit
-        override fun op_Do_form(name: String, form: PDFObject, pageResources: PDFObject) = Unit
-        override fun op_MP(tag: String) = Unit
-        override fun op_DP(tag: String, raw: PDFObject) = Unit
-        override fun op_BMC(tag: String) = Unit
-        override fun op_BDC(tag: String, raw: PDFObject) = Unit
+        override fun op_BI(image: Image?) = Unit
+        override fun op_sh(name: String?, shade: Shade?) = Unit
+        override fun op_Do_form(name: String?, form: PDFObject?, pageResources: PDFObject?) = Unit
+        override fun op_MP(tag: String?) = Unit
+        override fun op_DP(tag: String?, raw: PDFObject?) = Unit
+        override fun op_BMC(tag: String?) = Unit
+        override fun op_BDC(tag: String?, raw: PDFObject?) = Unit
         override fun op_EMC() = Unit
         override fun op_BX() = Unit
         override fun op_EX() = Unit
