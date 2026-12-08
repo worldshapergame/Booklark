@@ -1,0 +1,255 @@
+package com.brainiac.booklark.ui.reader
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.artifex.mupdf.fitz.Matrix
+import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.doc.PagePicture
+import com.brainiac.booklark.enhance.BookPictures
+import com.brainiac.booklark.ui.library.size
+import com.brainiac.booklark.vision.Upscaler
+import kotlin.math.roundToInt
+
+/** What the Enhance pictures dialog shows. */
+internal data class EnhanceState(
+    /** The model the book's pictures are enhanced with as it is read, or null: they aren't. */
+    val chosen: Upscaler.Kind?,
+    /** What they are made on: the graphics chip's name, "" for the processor, null while that is found out. */
+    val runsOn: String?,
+    /** The library couldn't be loaded: nothing is enhanced on this phone. */
+    val unavailable: Boolean = false,
+    /** This page has pictures made larger, to be compared with how they were. */
+    val canCompare: Boolean = false,
+    /** The room this book's enhanced pictures take. */
+    val stored: Long = 0,
+)
+
+/**
+ * Reader ⋮ → Enhance pictures: which model makes the book's pictures larger and sharper as it is read (or none),
+ * what it runs on, comparing this page's pictures with how they were, and forgetting what was made.
+ */
+@Composable
+internal fun EnhanceDialog(
+    state: EnhanceState,
+    onChoose: (Upscaler.Kind?) -> Unit,
+    onCompare: () -> Unit,
+    onForget: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onDismiss) { Text("Close") } },
+        icon = { Icon(Icons.Outlined.AutoFixHigh, null) },
+        title = { Text("Enhance pictures") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Makes small or blurry pictures larger and sharper as you read, a few pages ahead: scanned pages, " +
+                        "comics, drawings. It's done on this phone; nothing is sent anywhere.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    when {
+                        state.unavailable -> "Pictures can't be enhanced on this phone."
+                        state.runsOn == null -> "Looking for the phone's graphics chip…"
+                        state.runsOn.isEmpty() -> "On this phone's processor (it has no graphics chip to use): a page can take a minute."
+                        else -> "On this phone's graphics chip, ${state.runsOn}."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (state.unavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider()
+                val can = !state.unavailable
+                Choice("Off", "The pictures as they are", state.chosen == null, true) { onChoose(null) }
+                Choice(
+                    "Faithful", "Type, drawings and scans stay true to the original, only sharper. Photographs are left as they are.",
+                    state.chosen == Upscaler.Kind.FAITHFUL, can,
+                ) { onChoose(Upscaler.Kind.FAITHFUL) }
+                Choice(
+                    "Sharp", "Sharper still, and photographs too, though fine detail may be made up.",
+                    state.chosen == Upscaler.Kind.SHARP, can,
+                ) { onChoose(Upscaler.Kind.SHARP) }
+                if (state.canCompare || state.stored > 0) HorizontalDivider()
+                if (state.canCompare) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("This page's pictures, before and after", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onCompare) { Text("Compare") }
+                }
+                if (state.stored > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Enhanced pictures kept", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${size(state.stored)} for this book; made again when needed",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onForget) { Text("Forget") }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun Choice(label: String, detail: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, null, enabled = enabled)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Over the page while its pictures are being enhanced: how far it has got. A tap opens the dialog. */
+@Composable
+internal fun EnhancingChip(done: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(16.dp), color = Chrome, contentColor = ChromeInk) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (done > 0f) CircularProgressIndicator({ done }, Modifier.size(14.dp), color = ChromeInk, strokeWidth = 2.dp)
+            else CircularProgressIndicator(Modifier.size(14.dp), color = ChromeInk, strokeWidth = 2.dp)
+            Icon(Icons.Outlined.AutoFixHigh, null, Modifier.padding(start = 8.dp).size(16.dp))
+            Text(
+                "Enhancing this page's pictures" + if (done > 0f) " · ${(done * 100).roundToInt()}%" else "…",
+                Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * A page's picture before and after, filling the screen: what is left of the divider as it was, what is right of it
+ * enhanced. The divider follows the finger. [load] draws both for a view of the size given, in pixels.
+ */
+@Composable
+internal fun CompareDialog(load: suspend (width: Int, height: Int) -> Pair<ImageBitmap, ImageBitmap>?, onDismiss: () -> Unit) {
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val density = LocalDensity.current
+            val w = with(density) { maxWidth.roundToPx() }
+            val h = with(density) { maxHeight.roundToPx() }
+            val shots by produceState<Result<Pair<ImageBitmap, ImageBitmap>?>?>(null, w, h) { value = runCatching { load(w, h) } }
+            var split by remember { mutableFloatStateOf(0.5f) }
+            val pair = shots?.getOrNull()
+            when {
+                shots == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                pair == null -> Text(
+                    "This page has no enhanced pictures yet", Modifier.align(Alignment.Center).padding(32.dp),
+                    color = Color.White, style = MaterialTheme.typography.bodyLarge,
+                )
+                else -> {
+                    val (before, after) = pair
+                    Canvas(
+                        Modifier.fillMaxSize().semantics { contentDescription = "Before and after, split at ${(split * 100).roundToInt()}%" }
+                            .pointerInput(Unit) {
+                                detectDragGestures(onDragStart = { split = (it.x / size.width).coerceIn(0f, 1f) }) { change, _ ->
+                                    split = (change.position.x / size.width).coerceIn(0f, 1f)
+                                }
+                            },
+                    ) {
+                        val at = IntOffset(((size.width - after.width) / 2).roundToInt(), ((size.height - after.height) / 2).roundToInt())
+                        val sz = IntSize(after.width, after.height)
+                        drawImage(after, dstOffset = at, dstSize = sz)
+                        val x = size.width * split
+                        clipRect(right = x) { drawImage(before, dstOffset = at, dstSize = sz) }
+                        // the divider, with a knob to take hold of
+                        drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+                        drawCircle(Color.White, 14.dp.toPx(), Offset(x, size.height / 2))
+                        drawCircle(Color.Black.copy(alpha = 0.5f), 10.dp.toPx(), Offset(x, size.height / 2))
+                    }
+                    Label("Before", Modifier.align(Alignment.BottomStart))
+                    Label("Enhanced", Modifier.align(Alignment.BottomEnd))
+                }
+            }
+            IconButton(onDismiss, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)) {
+                Icon(Icons.Default.Close, "Close", tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Label(text: String, modifier: Modifier) {
+    Text(
+        text, modifier.navigationBarsPadding().padding(16.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        color = Color.White, style = MaterialTheme.typography.labelLarge,
+    )
+}
+
+/**
+ * The largest enhanced picture on page [index], drawn [width]×[height] pixels about its middle as it was and as it
+ * is now, at two screen pixels to each of the original's pixels so the difference shows; null if the page has none.
+ */
+internal suspend fun comparePictures(mu: MuBook, pictures: BookPictures, index: Int, width: Int, height: Int): Pair<ImageBitmap, ImageBitmap>? {
+    val done = pictures.on(index)?.pictures.orEmpty().map { p ->
+        PagePicture(p.w, p.h, Matrix(p.at[0], p.at[1], p.at[2], p.at[3], p.at[4], p.at[5]))
+    }
+    val p = done.maxByOrNull { it.widthPt * it.heightPt } ?: return null
+    val page = mu.bounds(index)
+    val fit = minOf(width / page.width, height / page.height)
+    val scale = maxOf(fit, 2f * p.width / p.widthPt.coerceAtLeast(1f))
+    val box = p.box
+    val x = (((box.x0 + box.x1) / 2 - page.x0) * scale - width / 2f).roundToInt()
+    val y = (((box.y0 + box.y1) / 2 - page.y0) * scale - height / 2f).roundToInt()
+    val before = mu.renderArea(index, page, scale, x, y, width, height, swapped = false).bitmap
+    val after = mu.renderArea(index, page, scale, x, y, width, height, swapped = true).bitmap
+    return before.asImageBitmap() to after.asImageBitmap()
+}

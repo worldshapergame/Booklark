@@ -13,6 +13,7 @@ import com.brainiac.booklark.core.meta.TitleGuess
 import com.brainiac.booklark.doc.Conversions
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.enhance.Enhancement
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.CoroutineScope
@@ -143,6 +144,7 @@ class Importer(
             Reflowed.forget(storage, book)
             Recognition.forget(storage, book)
             Translations.forget(storage, book)
+            Enhancement.forget(storage, book)
             true
         }
     }

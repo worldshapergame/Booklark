@@ -15,6 +15,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -219,7 +220,9 @@ internal fun FixedPage(
     val box by produceState<PageBox?>(null, index, trim) {
         value = runCatching { if (trim) mu.trimmedBox(index) else mu.bounds(index) }.getOrNull()
     }
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box) {
+    // drawn again when the page looks different (its pictures enhanced)
+    val looks by mu.looks.collectAsState()
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box, looks.of(index)) {
         val b = box ?: return@produceState
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, b) }.getOrNull()
     }

@@ -8,6 +8,7 @@ import com.brainiac.booklark.core.library.MoveProblem
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.enhance.Enhancement
 import com.brainiac.booklark.scan.ScanStore
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.translation.Translations
@@ -185,6 +186,7 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
         Reflowed.forget(storage, b)
         Recognition.forget(storage, b)
         Translations.forget(storage, b)
+        Enhancement.forget(storage, b)
         ScanStore(storage.scans).forget(b.id)
     }
 }

@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Image
@@ -106,6 +107,8 @@ internal fun ReaderTopBar(
     onAudiobook: () -> Unit = {},
     /** Translating the book, for books that can be (null for the rest). */
     onTranslate: (() -> Unit)? = null,
+    /** Enhancing the book's pictures, for books shown as pages (null for the rest). */
+    onEnhance: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -131,6 +134,9 @@ internal fun ReaderTopBar(
                     )
                     if (onTranslate != null) DropdownMenuItem(
                         { Text("Translate…") }, { menu = false; onTranslate() }, leadingIcon = { Icon(Icons.Outlined.Translate, null) },
+                    )
+                    if (onEnhance != null) DropdownMenuItem(
+                        { Text("Enhance pictures…") }, { menu = false; onEnhance() }, leadingIcon = { Icon(Icons.Outlined.AutoFixHigh, null) },
                     )
                     DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
                     DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })

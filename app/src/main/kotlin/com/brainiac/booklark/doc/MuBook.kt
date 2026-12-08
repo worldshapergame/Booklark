@@ -22,9 +22,14 @@ import com.brainiac.booklark.core.text.PageText
 import com.brainiac.booklark.core.text.PageTextBuilder
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.Storage
+import com.brainiac.booklark.vision.Raster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
@@ -84,6 +89,36 @@ class MuBook private constructor(
     suspend fun <T> run(block: (Document) -> T): T = withContext(thread) { block(doc) }
 
     /**
+     * Pictures drawn in place of the pages' own (their enhanced copies), asked for on the book's thread as each page is
+     * drawn; null: the pages are drawn as they are.
+     */
+    @Volatile var swaps: PictureSwaps? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            _looks.update { Looks(it.all + 1, emptyMap()) }
+        }
+
+    private val _looks = MutableStateFlow(Looks(0, emptyMap()))
+
+    /** Changes when what pages look like changes (their pictures enhanced, or no longer), so they are drawn again. */
+    val looks: StateFlow<Looks> = _looks.asStateFlow()
+
+    /** Page [index] looks different now: it is drawn again. */
+    fun redraw(index: Int) = _looks.update { Looks(it.all, it.pages + (index to (it.pages[index] ?: 0) + 1)) }
+
+    /** The pictures page [index] draws, where they are (stencils, which only lend their shape to a colour, left out). */
+    suspend fun pictures(index: Int): List<PagePicture> = run { d ->
+        val page = d.loadPage(index)
+        try {
+            PictureCollector().also { page.run(it, Matrix.Identity(), null) }.found
+        } finally { page.destroy() }
+    }
+
+    /** [picture]'s pixels, as found on its page (null when MuPDF can't give them as colours). */
+    suspend fun pixels(picture: PagePicture): Raster? = run { picture.image?.let(::rasterOf) }
+
+    /**
      * Lays a reflowable book out for a page of [width]×[height] points with [em]-point type, styled with [css]
      * on top of the book's own styles (or instead of them when [publisherCss] is false).
      */
@@ -140,24 +175,32 @@ class MuBook private constructor(
      * Draws page [index] (or just its [box], in points) as large as fits in [maxWidth]×[maxHeight] pixels, on white,
      * with where its pictures are so a theme can recolour the page around them.
      */
-    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int, box: PageBox? = null): RenderedPage {
+    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int, box: PageBox? = null, swapped: Boolean = true): RenderedPage {
         val b = box ?: bounds(index)
         val scale = minOf(maxWidth / b.width, maxHeight / b.height)
-        return renderArea(index, b, scale, 0, 0, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1))
+        return renderArea(index, b, scale, 0, 0, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), swapped)
     }
 
     /**
      * Draws part of page [index]: the page's [box] scaled by [scale] makes a picture whose top-left is (0, 0), and
      * the [width]×[height] pixels from ([x], [y]) of it are drawn (white where the page doesn't reach). For sharp
-     * close-ups when zoomed in. Pictures come back in the drawn bitmap's pixels.
+     * close-ups when zoomed in. Pictures come back in the drawn bitmap's pixels. Pictures with enhanced copies (see
+     * [swaps]) are drawn as those, unless [swapped] is false.
      */
-    suspend fun renderArea(index: Int, box: PageBox, scale: Float, x: Int, y: Int, width: Int, height: Int): RenderedPage = run { d ->
+    suspend fun renderArea(
+        index: Int, box: PageBox, scale: Float, x: Int, y: Int, width: Int, height: Int, swapped: Boolean = true,
+    ): RenderedPage = run { d ->
         val page = d.loadPage(index)
         try {
             val m = Matrix(scale, 0f, 0f, scale, -box.x0 * scale, -box.y0 * scale)
             val bmp = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            // the enhanced copies of its pictures, if any (a page is drawn as it is when they can't be had)
+            val swaps = if (!swapped) emptyList() else swaps?.let { runCatching { it.forPage(index) }.getOrNull() }.orEmpty()
             val dev = AndroidDrawDevice(bmp, x, y, true)
-            try { page.run(dev, m, null); dev.close() } finally { dev.destroy() }
+            try {
+                page.run(if (swaps.isEmpty()) dev else SwapDevice(dev, swaps, scale, m.e, m.f), m, null)
+                dev.close()
+            } finally { dev.destroy() }
             RenderedPage(bmp, pictures(page, m, x, y))
         } finally { page.destroy() }
     }

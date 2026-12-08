@@ -59,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import com.brainiac.booklark.speech.VoiceModels
@@ -117,6 +118,7 @@ import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.BookmarkEntity
 import com.brainiac.booklark.data.ReaderPrefs
 import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.vision.Upscaler
 import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.data.Storage
 import kotlinx.coroutines.CancellationException
@@ -157,6 +159,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
 import kotlin.math.abs
@@ -203,6 +206,13 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
 
     /** The book shown translated, as this says (null: as it is). */
     var translation by mutableStateOf(translation)
+
+    /** The book's own pages (a PDF, scan or comic shown as pages): the ones whose pictures are enhanced. */
+    val original: MuBook get() = pdf
+    /** The model the book's pictures are enhanced with as it is read, or null: they aren't. */
+    var enhance by mutableStateOf<Upscaler.Kind?>(null)
+    /** Counts the times what was enhanced was forgotten: it is made again. */
+    var enhanceEpoch by mutableIntStateOf(0)
     /** The translated books opened, and how each is translated; those no longer shown are closed once nothing draws them. */
     private val views = HashMap<MuBook, Translations.Choice>()
     private var shownView: MuBook? = null
@@ -342,7 +352,7 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
                 // notification, say): then as it is, this time, so the voice goes on
                 val listening = graph.narrator.state.value?.book == bookId
                 val translated = translations.choice(bookId)?.takeIf { translations.canTranslate(book) && !listening }
-                Session(book, m, translated).also { made = it }
+                Session(book, m, translated).also { it.enhance = graph.enhancement.choice(bookId); made = it }
             }
             awaitDispose { made?.close() ?: mu?.close() }
         }
@@ -924,6 +934,33 @@ private fun Pages(
         if (hit != null) original = hit.translation to hit.block.text
         hit != null
     })
+    // the book's pictures enhanced as it is read (its own pages only), drawn in place of the originals
+    val enhancer = remember(s.enhance, s.enhanceEpoch, mu) {
+        s.enhance?.takeIf { !mu.reflowable && mu === s.original }?.let { graph.enhancement.open(s.book, mu, it) }
+    }
+    DisposableEffect(enhancer) {
+        if (enhancer != null) mu.swaps = enhancer
+        val job = enhancer?.start(scope)
+        onDispose {
+            job?.cancel()
+            if (enhancer != null) {
+                if (mu.swaps === enhancer) mu.swaps = null
+                graph.scope.launch { runCatching { enhancer.close() } }
+            }
+        }
+    }
+    LaunchedEffect(enhancer) {
+        val e = enhancer ?: return@LaunchedEffect
+        snapshotFlow { turner.shown to turner.page }.collect { (shown, page) -> e.follow(shown, page, laid.pages) }
+    }
+    LaunchedEffect(enhancer) {
+        val e = enhancer ?: return@LaunchedEffect
+        e.problem.filterNotNull().collect { snackbar.showSnackbar(it); e.told() }
+    }
+    val enhancing by remember(enhancer) { enhancer?.working ?: flowOf(null) }.collectAsState(null)
+    var enhanceAsked by remember { mutableStateOf(false) }
+    var compareAsked by remember { mutableStateOf<Int?>(null) }
+
     // what the page on show is waiting for, said over it: the models downloading, or its text to be recognised
     val overHere = if (overChoice == null) null else overPages[turner.page]
     val overPacks = when (overHere) {
@@ -1189,6 +1226,7 @@ private fun Pages(
                 autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
                 reflowText = if (s.canReflow && !translatedNow) s.reflow else null,
                 onTranslate = if (canTranslate) ({ onChrome(false); translateAsked = true }) else null,
+                onEnhance = if (!mu.reflowable && mu === s.original) ({ onChrome(false); enhanceAsked = true }) else null,
                 onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(id, on) } },
                 onAuto = { auto = true; autoPaused = false; onChrome(false) },
                 onBookmark = {
@@ -1293,6 +1331,13 @@ private fun Pages(
             }
         }
 
+        val enhancingHere = enhancing?.takeIf { it.page in turner.shown }
+        if (enhancingHere != null && !chrome) EnhancingChip(
+            enhancingHere.done, onClick = { enhanceAsked = true },
+            Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(top = if (working != null || overChoice != null) 46.dp else 6.dp, start = 16.dp, end = 16.dp),
+        )
+
         AnimatedVisibility(justJumped && !chrome && here == null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
             BackChip(backTo ?: 0, onBack = { back() })
@@ -1318,6 +1363,28 @@ private fun Pages(
         onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
     AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (enhanceAsked) {
+        var runsOn by remember { mutableStateOf<String?>(null) }
+        var unavailable by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { val r = graph.enhancement.runsOn(); if (r == null) unavailable = true else runsOn = r }
+        var forgotten by remember { mutableIntStateOf(0) }
+        val stored by produceState(0L, forgotten, enhancing) { value = graph.enhancement.size(s.book) }
+        val pageLooks by mu.looks.collectAsState()
+        val canCompare by produceState(false, enhancer, turner.page, pageLooks.of(turner.page)) {
+            value = enhancer?.on(turner.page)?.pictures?.isNotEmpty() == true
+        }
+        EnhanceDialog(
+            EnhanceState(s.enhance, runsOn, unavailable, canCompare, stored),
+            onChoose = { k -> s.enhance = k; graph.enhancement.choose(id, k) },
+            onCompare = { enhanceAsked = false; compareAsked = turner.page },
+            onForget = { scope.launch { graph.enhancement.forget(s.book); forgotten++; s.enhanceEpoch++ } },
+            onDismiss = { enhanceAsked = false },
+        )
+    }
+    compareAsked?.let { index ->
+        val e = enhancer
+        CompareDialog(load = { w, h -> if (e == null) null else comparePictures(mu, e, index, w, h) }, onDismiss = { compareAsked = null })
+    }
     if (translateAsked) {
         val target = translateTo ?: s.translation?.target ?: translations.suggestedTarget(s.book)
         val from = knownLanguageTag(s.book.language)
@@ -1418,7 +1485,8 @@ private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, 
     val density = LocalDensity.current
     val wPx = with(density) { frame.width.dp.roundToPx() }
     val hPx = with(density) { frame.height.dp.roundToPx() }
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone) {
+    val looks by mu.looks.collectAsState()
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, looks.of(index)) {
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
     }
     val bounds by produceState<PageBox?>(null, index) { value = runCatching { mu.bounds(index) }.getOrNull() }
@@ -1507,7 +1575,8 @@ private fun ScrollPage(
     val density = LocalDensity.current
     val wPx = with(density) { width.dp.roundToPx() }
     val hPx = with(density) { height.dp.roundToPx() }
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box) {
+    val looks by mu.looks.collectAsState()
+    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box, looks.of(index)) {
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, box) }.getOrNull()
     }
     val bounds by produceState(box, index, box) { if (box == null) value = runCatching { mu.bounds(index) }.getOrNull() }

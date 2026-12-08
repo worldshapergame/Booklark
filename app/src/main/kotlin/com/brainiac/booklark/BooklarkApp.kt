@@ -11,6 +11,7 @@ import com.brainiac.booklark.data.Importer
 import com.brainiac.booklark.data.LibraryRepository
 import com.brainiac.booklark.data.SettingsStore
 import com.brainiac.booklark.data.Storage
+import com.brainiac.booklark.enhance.Enhancement
 import com.brainiac.booklark.mods.Mods
 import com.brainiac.booklark.nativelib.EspeakData
 import com.brainiac.booklark.scan.ScanMaker
@@ -92,6 +93,9 @@ class AppGraph(app: Application) {
     val gemini by lazy { GeminiSettings(app, http) }
     /** Fixed pages translated where they stand. */
     val pageTranslations by lazy { PageTranslations(translations, recognition) }
+
+    /** Books' pictures made larger and sharper as they are read. */
+    val enhancement by lazy { Enhancement(app, storage) }
 }
 
 class BooklarkApp : Application() {
