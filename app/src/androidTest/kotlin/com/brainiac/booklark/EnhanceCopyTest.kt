@@ -205,7 +205,8 @@ class EnhanceCopyTest {
     private fun images(d: PDFDocument): Set<Pair<Int, Int>> {
         val found = HashSet<Pair<Int, Int>>()
         for (n in 1 until d.countObjects()) {
-            val o: PDFObject = runCatching { d.newIndirect(n, 0).resolve() }.getOrNull() ?: continue
+            // a stream is known by its reference only
+            val o: PDFObject = runCatching { d.newIndirect(n, 0) }.getOrNull() ?: continue
             if (o.isStream && o.get("Subtype")?.asName() == "Image") found += o.get("Width").asInteger() to o.get("Height").asInteger()
         }
         return found

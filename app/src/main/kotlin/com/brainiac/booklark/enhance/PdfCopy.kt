@@ -116,8 +116,9 @@ internal class PdfCopy(private val work: File) : Closeable {
 
     /** Puts [file]'s picture in the place of the image object [ref]: false when it is one left alone. */
     private fun replace(ref: PDFObject, file: File): Boolean {
+        // MuPDF says what is a stream only of a reference to it (an object looked up has no number to ask by)
+        if (!ref.isStream) return false
         val old = ref.resolve()
-        if (!old.isStream) return false
         // stencils, and pictures made see-through by colour (whose colours the enhanced copy doesn't keep exactly)
         if (old.get("ImageMask")?.asBoolean() == true || old.get("Mask")?.isArray == true || (old.get("SMaskInData")?.asInteger() ?: 0) != 0) return false
         val image = Image(file.path)
