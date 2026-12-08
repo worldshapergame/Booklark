@@ -1,0 +1,293 @@
+package com.brainiac.booklark.sources
+
+import com.brainiac.booklark.core.format.BookFormat
+import com.brainiac.booklark.core.sources.CatalogException
+import com.brainiac.booklark.translation.GeminiSettings
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.random.Random
+
+/** Asking catalogues for pages, downloading books, and keeping added catalogues, against a local server. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SourcesClientTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var server: MockWebServer
+    private val seen = CopyOnWriteArrayList<Pair<Long, RecordedRequest>>()
+    private val routes = HashMap<String, (RecordedRequest) -> MockResponse>()
+
+    @Before fun up() {
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                seen += System.nanoTime() / 1_000_000 to request
+                val path = request.url.encodedPath
+                return routes[path]?.invoke(request) ?: MockResponse.Builder().code(404).body("no").build()
+            }
+        }
+        server.start()
+    }
+
+    @After fun down() { server.close() }
+
+    private fun ok(body: String, type: String = "application/atom+xml") = MockResponse.Builder().addHeader("Content-Type", type).body(body).build()
+
+    /** Every address, whatever its site, answered by the local server (as the sites the catalogues name would). */
+    private val toServer = OkHttpClient.Builder().addInterceptor { chain ->
+        val r = chain.request()
+        val to = server.url(r.url.encodedPath).newBuilder().encodedQuery(r.url.encodedQuery).build()
+        // answered as if by the site itself: links in the page are relative to its own address
+        chain.proceed(r.newBuilder().url(to).header("X-Site", r.url.host).build()).newBuilder().request(r).build()
+    }.build()
+
+    private fun client(gap: Long = 0) = CatalogClient(OkHttpClient(), "Booklark/test", gap = gap, secure = false)
+
+    private val feed = """<?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Home Shelf</title>
+        <link rel="search" type="application/opensearchdescription+xml" href="/osd.xml"/>
+        <entry><id>1</id><title>Moby-Dick</title><author><name>Melville, Herman</name></author>
+        <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/books/1.epub"/></entry>
+        </feed>""".trimIndent()
+
+    @Test fun identifiesItselfAndKeepsPagesAWhile() = runBlocking {
+        routes["/opds"] = { ok(feed) }
+        val c = client()
+        val url = server.url("/opds").toString()
+        val first = c.get(url)
+        c.get(url)
+        assertEquals("a page asked again within minutes comes from memory", 1, seen.size)
+        assertEquals("Booklark/test", seen[0].second.headers["User-Agent"])
+        assertTrue(seen[0].second.headers["Accept"]!!.startsWith("application/atom+xml;profile=opds-catalog"))
+        assertEquals(url, first.url)
+        assertEquals(feed, String(first.bytes))
+        c.get(url, fresh = true)
+        assertEquals(2, seen.size)
+    }
+
+    @Test fun asksEachSiteAtMostOnceASecond() = runBlocking {
+        routes["/a"] = { ok(feed) }
+        routes["/b"] = { ok(feed) }
+        val c = client(gap = 400)
+        c.get(server.url("/a").toString())
+        c.get(server.url("/b").toString())
+        assertEquals(2, seen.size)
+        assertTrue("the second request waited its turn", seen[1].first - seen[0].first >= 380)
+    }
+
+    @Test fun saysWhatWentWrong() = runBlocking {
+        routes["/locked"] = { MockResponse.Builder().code(401).addHeader("WWW-Authenticate", "Basic realm=\"x\"").build() }
+        routes["/busy"] = { MockResponse.Builder().code(503).build() }
+        val c = client()
+        fun message(block: suspend () -> Unit) = runCatching { runBlocking { block() } }.exceptionOrNull()?.let { (it as CatalogException).message }
+        assertTrue(message { c.get(server.url("/locked").toString()) }!!.contains("asks for a sign-in"))
+        assertTrue(message { c.get(server.url("/locked").toString(), Login(server.hostName, "me", "pw")) }!!.contains("didn't accept the user name and password"))
+        assertTrue(message { c.get(server.url("/gone").toString()) }!!.contains("isn't on"))
+        assertTrue(message { c.get(server.url("/busy").toString()) }!!.contains("busy"))
+        assertTrue(message { c.get("not an address") }!!.contains("isn't a web address"))
+    }
+
+    @Test fun signInGoesOnlyToItsOwnSite() = runBlocking {
+        routes["/opds"] = { ok(feed) }
+        val c = client()
+        c.get(server.url("/opds").toString(), Login(server.hostName, "reader", "pw"))
+        assertEquals(okhttp3.Credentials.basic("reader", "pw"), seen.last().second.headers["Authorization"])
+        c.get(server.url("/opds").toString(), Login("elsewhere.example", "reader", "pw"), fresh = true)
+        assertNull(seen.last().second.headers["Authorization"])
+    }
+
+    @Test fun plainAddressesAreAskedForSecurely() {
+        val c = CatalogClient(OkHttpClient(), "Booklark/test")
+        assertEquals("https://www.gutenberg.org/ebooks/11.opds", c.secured("http://www.gutenberg.org/ebooks/11.opds").toString())
+        assertEquals("https://books.example:8443/opds", c.secured("http://books.example:8443/opds").toString())
+        assertEquals("https://books.example/opds", c.secured(" https://books.example/opds ").toString())
+        assertNull(c.secured("ftp://books.example/x"))
+        assertNull(c.secured("javascript:alert(1)"))
+    }
+
+    // --- downloads ---
+
+    private val book = Random(7).nextBytes(100_000).also { it[0] = 'P'.code.toByte(); it[1] = 'K'.code.toByte() }
+
+    private fun file(bytes: ByteArray, type: String = "application/epub+zip") =
+        MockResponse.Builder().addHeader("Content-Type", type).addHeader("Content-Disposition", "attachment; filename=\"moby-dick.epub\"").body(Buffer().write(bytes)).build()
+
+    @Test fun downloadsABook() = runBlocking {
+        routes["/books/1.epub"] = { file(book) }
+        val part = File(tmp.root, "d/1.part")
+        var last = 0L to 0L
+        val got = BookDownloader(client()).fetch(server.url("/books/1.epub").toString(), part, mapOf("Referer" to "https://books.example/"), null) { d, t -> last = d to t }
+        assertArrayEquals(book, part.readBytes())
+        assertEquals(book.size.toLong() to book.size.toLong(), last)
+        assertEquals("attachment; filename=\"moby-dick.epub\"", got.disposition)
+        assertEquals("application/epub+zip", got.type)
+        assertEquals("https://books.example/", seen.last().second.headers["Referer"])
+        assertEquals("Booklark/test", seen.last().second.headers["User-Agent"])
+    }
+
+    @Test fun goesOnFromWhereItStopped() = runBlocking {
+        routes["/books/1.epub"] = { r ->
+            val from = r.headers["Range"]?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
+            if (from == null) file(book) else MockResponse.Builder().code(206).addHeader("Content-Type", "application/epub+zip")
+                .addHeader("Content-Range", "bytes $from-${book.size - 1}/${book.size}").body(Buffer().write(book.copyOfRange(from, book.size))).build()
+        }
+        val part = File(tmp.root, "1.part").apply { writeBytes(book.copyOf(30_000)) }
+        BookDownloader(client()).fetch(server.url("/books/1.epub").toString(), part, emptyMap(), null) { _, _ -> }
+        assertEquals("bytes=30000-", seen.last().second.headers["Range"])
+        assertArrayEquals(book, part.readBytes())
+    }
+
+    @Test fun startsAgainWhenTheSiteWontGoOn() = runBlocking {
+        routes["/books/1.epub"] = { file(book) }
+        val part = File(tmp.root, "1.part").apply { writeBytes(ByteArray(30_000) { 9 }) }
+        BookDownloader(client()).fetch(server.url("/books/1.epub").toString(), part, emptyMap(), null) { _, _ -> }
+        assertArrayEquals("the whole file came again, written over what was there", book, part.readBytes())
+    }
+
+    @Test fun refusesWebPagesInPlaceOfBooks() = runBlocking {
+        routes["/page"] = { ok("<!DOCTYPE html><html><body>Please sign in</body></html>", "text/html; charset=utf-8") }
+        routes["/disguised"] = { file("\n<!DOCTYPE html>\n<html><body>Click to download</body></html>".toByteArray(), "application/octet-stream") }
+        for (path in listOf("/page", "/disguised")) {
+            val part = File(tmp.root, "p.part")
+            val e = runCatching { runBlocking { BookDownloader(client()).fetch(server.url(path).toString(), part, emptyMap(), null) { _, _ -> } } }.exceptionOrNull()
+            assertTrue(path, e is BookDownloader.Refused && e.lasting && e.message!!.contains("web page instead of the book"))
+            assertFalse("nothing of it is kept", part.exists())
+        }
+    }
+
+    @Test fun triesAgainOnlyWhenThatCanHelp() = runBlocking {
+        routes["/busy"] = { MockResponse.Builder().code(503).build() }
+        routes["/locked"] = { MockResponse.Builder().code(403).build() }
+        fun refusal(path: String, max: Long = 2L shl 30) = runCatching {
+            runBlocking { BookDownloader(client(), max).fetch(server.url(path).toString(), File(tmp.root, "x.part"), emptyMap(), null) { _, _ -> } }
+        }.exceptionOrNull() as BookDownloader.Refused
+        assertFalse(refusal("/busy").lasting)
+        assertTrue(refusal("/missing").lasting)
+        assertTrue(refusal("/locked").message!!.contains("sign in"))
+        routes["/big"] = { file(book) }
+        assertTrue(refusal("/big", max = 1000).message!!.contains("too large"))
+    }
+
+    // --- catalogues ---
+
+    /** Seals by turning the bytes around behind a mark: enough to show the password isn't kept as it was given. */
+    private class FakeSealer : GeminiSettings.Sealer {
+        override fun seal(plain: ByteArray) = byteArrayOf(42) + plain.reversedArray()
+        override fun open(sealed: ByteArray) = sealed.drop(1).toByteArray().reversedArray()
+        override fun forget() {}
+    }
+
+    private fun catalogs(dir: File = File(tmp.root, "catalogs")) =
+        Catalogs(dir, CatalogClient(toServer, "Booklark/test", gap = 0, secure = false), FakeSealer())
+
+    @Test fun addsAnOpdsCatalogueWithItsSignIn() = runBlocking {
+        routes["/opds"] = { ok(feed) }
+        routes["/osd.xml"] = {
+            ok("""<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><Url type="application/atom+xml" template="/search?q={searchTerms}"/></OpenSearchDescription>""", "application/opensearchdescription+xml")
+        }
+        routes["/search"] = { ok(feed) }
+        val dir = File(tmp.root, "catalogs")
+        val catalogs = catalogs(dir)
+        val added = catalogs.add("home.example/opds", "reader", "s3cret")
+        assertEquals("Home Shelf", added.name)
+        assertTrue(added.own)
+        assertEquals("the address was tried as a secure one", "home.example", seen.first().second.headers["X-Site"])
+        assertTrue(catalogs.list.value.contains(added))
+        assertFalse("the password isn't kept as it was typed", File(dir, "catalogs.json").readText().contains("s3cret"))
+        assertEquals("s3cret", catalogs.login(added)!!.password)
+        assertEquals("reader", catalogs.login(added)!!.user)
+        assertTrue(catalogs.canSearch(added))
+        val found = catalogs.search(added, "moby dick")
+        assertEquals("moby dick", seen.last().second.url.queryParameter("q"))
+        assertEquals(listOf("Herman Melville"), found.entries.single().authors)
+        assertEquals(BookFormat.EPUB, found.entries.single().files.single().format)
+
+        // kept for next time, and forgotten when removed
+        val again = catalogs(dir)
+        assertEquals(added, again.get(added.id))
+        again.remove(added)
+        assertNull(again.get(added.id))
+        assertEquals(Catalog.BUILT_IN, again.list.value)
+    }
+
+    @Test fun aWebPageIsNotACatalogue() = runBlocking {
+        routes["/site"] = { ok("<!DOCTYPE html><html><body>Hello</body></html>", "text/html") }
+        val e = runCatching { runBlocking { catalogs().add("https://site.example/site", null, null) } }.exceptionOrNull()
+        assertEquals("This address gives a web page, not a catalogue", e?.message)
+        assertEquals(Catalog.BUILT_IN, catalogs().list.value)
+    }
+
+    @Test fun searchesTheArchiveAPageAtATime() = runBlocking {
+        routes["/advancedsearch.php"] = { r ->
+            val page = r.url.queryParameter("page")!!.toInt()
+            ok("""{"response":{"numFound":31,"docs":[{"identifier":"item$page","title":"Item $page","creator":["Carroll, Lewis"]}]}}""", "application/json")
+        }
+        routes["/metadata/item1"] = {
+            ok("""{"metadata":{"identifier":"item1","title":"item1 scan"},"files":[{"name":"item1.pdf","format":"Text PDF","source":"derivative","size":"1000"}]}""", "application/json")
+        }
+        val catalogs = catalogs()
+        val first = catalogs.search(Catalog.ARCHIVE, "alice")
+        assertEquals("archive.org", seen.last().second.headers["X-Site"])
+        assertEquals(listOf("Item 1"), first.entries.map { it.title })
+        val next = first.next!!
+        val second = catalogs.page(Catalog.ARCHIVE, next)
+        assertEquals("2", seen.last().second.url.queryParameter("page"))
+        assertEquals(listOf("Item 2"), second.entries.map { it.title })
+        assertNull("30 a page: 31 found make two pages", second.next)
+        val book = catalogs.details(Catalog.ARCHIVE, first.entries.single())
+        assertEquals("the list's title is kept", "Item 1", book.title)
+        assertEquals(listOf("Lewis Carroll"), book.authors)
+        assertEquals("https://archive.org/download/item1/item1.pdf", book.files.single().url)
+    }
+
+    @Test fun gutenbergListsLeadToBooks() = runBlocking {
+        routes["/ebooks/search.opds/"] = {
+            ok("""<feed xmlns="http://www.w3.org/2005/Atom"><title>Books: alice</title>
+                <entry><id>https://www.gutenberg.org/ebooks/11.opds</id><title>Alice's Adventures in Wonderland</title><content type="text">Lewis Carroll</content>
+                <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/11.opds"/></entry></feed>""")
+        }
+        routes["/ebooks/11.opds"] = {
+            ok("""<feed xmlns="http://www.w3.org/2005/Atom"><title>Alice</title>
+                <entry><id>urn:gutenberg:11:3</id><title>Alice's Adventures in Wonderland</title><author><name>Carroll, Lewis</name></author>
+                <link type="application/epub+zip" rel="http://opds-spec.org/acquisition" href="https://www.gutenberg.org/ebooks/11.epub3.images"/></entry></feed>""")
+        }
+        val catalogs = catalogs()
+        val found = catalogs.search(Catalog.GUTENBERG, "alice")
+        val alice = found.entries.single()
+        assertEquals("www.gutenberg.org", seen.last().second.headers["X-Site"])
+        assertEquals("alice", seen.last().second.url.queryParameter("query"))
+        assertTrue(catalogs.leadsToBook(Catalog.GUTENBERG, alice))
+        assertEquals(listOf("Lewis Carroll"), alice.authors)
+        assertEquals("https://www.gutenberg.org/cache/epub/11/pg11.cover.small.jpg", alice.thumbnail)
+        val book = catalogs.details(Catalog.GUTENBERG, alice)
+        assertEquals("https://www.gutenberg.org/ebooks/11.epub3.images", book.files.single().url)
+        assertEquals("pg11.cover.medium.jpg", book.cover!!.substringAfterLast('/'))
+    }
+
+    @Test fun standardEbooksIsBrowsedNotSearched() {
+        val catalogs = catalogs()
+        assertFalse(catalogs.canSearch(Catalog.STANDARD_EBOOKS))
+        assertTrue(catalogs.canSearch(Catalog.GUTENBERG))
+        assertTrue(catalogs.canSearch(Catalog.ARCHIVE))
+        assertNull(runBlocking { catalogs.start(Catalog.OPEN_LIBRARY) })
+    }
+}

@@ -110,12 +110,22 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - What is made is kept with the book, out of backups, up to 600 MB for all books (the pages read longest ago go first), and **Forget** drops a book's.
 - **Save an enhanced copy** (in the same dialog) enhances every page in the background, with a notification, using what was enhanced already, and says first how large the copy may come to. A PDF (scans and DjVu books too) keeps everything but its pictures: each picture enhanced is replaced in the file where it is, so its text, links, contents, forms and other pictures stay as they were, and the old pictures are left out. A comic becomes a CBZ of its pages, those not enhanced kept byte for byte, with its ComicInfo.xml. The copy is saved where audiobooks go and put in the library as "Title (enhanced)". A book with nothing worth enhancing gets no copy, and says so.
 
+**Finding books:** the + button > **Find books**. Free catalogues, searched from the app:
+- **Project Gutenberg** opens on its most downloaded books; search it by title or author.
+- **Standard Ebooks** shows its newest books to everyone. Searching it is for its Patrons Circle: add its catalogue (+) with your patron e-mail as the user name.
+- **Internet Archive**: free books and old scans anyone may download. Books it only lends are left out here.
+- **Open Library**: books with a copy to read. Free ones download from the Internet Archive; lent ones say **Borrow on archive.org**, where they are borrowed and read with a free account there (Booklark never keeps a copy).
+- **Your own OPDS catalogues** (+ > **Add a catalogue**): a library's, a book site's, or your own server's (Calibre, Kavita, Komga…), with its sections to browse and its search when it has one. A user name and password are kept sealed with a key in the phone's Keystore, left out of backups, and sent only to that catalogue's own site. A selected catalogue of your own shows an × to remove it.
+- **A book's sheet** shows its cover, author, year, language and description, and its files that Booklark opens, the best first (an EPUB with pictures before one without, and so on). **Download** puts it in the folder open in the library (**Change** picks another), and **Open** reads it once it is there.
+- **Downloads** run in the background with a notification and a line above the library. One cut off goes on where it stopped, and one waiting for a connection starts when there is one. A web page sent instead of a book is refused, saying so. A book's title, author and language come from the catalogue when its file has none, and a book already in the library isn't added twice.
+- Booklark asks each site as itself (`Booklark/<version>`), at most once a second, and keeps a page it was given for five minutes. Everything goes over https: a plain http address is asked for over https.
+
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+1. A browser in the app: any book site's downloads go into the library, and Internet Archive loans (borrowed on archive.org's own pages) are kept at hand under **Borrowed**.
 2. A pass for slower phones.
 3. Google Play.
 

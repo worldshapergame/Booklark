@@ -1,0 +1,210 @@
+package com.brainiac.booklark.sources
+
+import android.util.Base64
+import com.brainiac.booklark.core.sources.CatalogEntry
+import com.brainiac.booklark.core.sources.CatalogException
+import com.brainiac.booklark.core.sources.CatalogPage
+import com.brainiac.booklark.core.sources.Gutenberg
+import com.brainiac.booklark.core.sources.InternetArchive
+import com.brainiac.booklark.core.sources.OpenLibrary
+import com.brainiac.booklark.core.sources.Opds
+import com.brainiac.booklark.translation.GeminiSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.File
+import java.util.UUID
+
+/** A place to find books: one of the free catalogues Booklark knows, or an OPDS catalogue the reader added. */
+data class Catalog(
+    val id: String,
+    val name: String,
+    val kind: Kind,
+    /** An added catalogue's address. */
+    val url: String? = null,
+    /** An added catalogue's user name, when it asks for a sign-in. */
+    val user: String? = null,
+) {
+    enum class Kind { GUTENBERG, ARCHIVE, OPEN_LIBRARY, STANDARD_EBOOKS, OPDS }
+
+    /** Added by the reader (and so can be removed). */
+    val own get() = kind == Kind.OPDS
+
+    companion object {
+        val GUTENBERG = Catalog("gutenberg", "Project Gutenberg", Kind.GUTENBERG)
+        val ARCHIVE = Catalog("archive", "Internet Archive", Kind.ARCHIVE)
+        val OPEN_LIBRARY = Catalog("openlibrary", "Open Library", Kind.OPEN_LIBRARY)
+        val STANDARD_EBOOKS = Catalog("standardebooks", "Standard Ebooks", Kind.STANDARD_EBOOKS)
+        val BUILT_IN = listOf(GUTENBERG, STANDARD_EBOOKS, ARCHIVE, OPEN_LIBRARY)
+
+        /** Standard Ebooks' full catalogue, for its patrons (their e-mail as the user name, no password). */
+        const val STANDARD_EBOOKS_OPDS = "https://standardebooks.org/feeds/opds"
+        const val STANDARD_EBOOKS_NEW = "https://standardebooks.org/feeds/atom/new-releases"
+    }
+}
+
+/**
+ * The catalogues, and reading them: their first pages, searches, sections, and a book's full entry. Added catalogues
+ * are kept outside backups, with their passwords sealed by the phone's Keystore.
+ */
+class Catalogs(
+    private val dir: File,
+    val client: CatalogClient,
+    private val sealer: GeminiSettings.Sealer,
+) {
+    @Serializable
+    private data class Saved(val id: String, val name: String, val url: String, val user: String? = null, val password: String? = null, val search: String? = null)
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val file get() = File(dir, "catalogs.json")
+    private val lock = Any()
+
+    private val _list = MutableStateFlow(Catalog.BUILT_IN + saved().map { it.catalog() })
+    val list: StateFlow<List<Catalog>> = _list
+
+    private fun Saved.catalog() = Catalog(id, name, Catalog.Kind.OPDS, url, user)
+
+    private fun saved(): List<Saved> = synchronized(lock) {
+        runCatching { json.decodeFromString<List<Saved>>(file.readText()) }.getOrDefault(emptyList())
+    }
+
+    private fun write(list: List<Saved>) = synchronized(lock) {
+        dir.mkdirs()
+        val part = File(file.path + ".part")
+        part.writeText(json.encodeToString(list))
+        if (!part.renameTo(file)) { part.delete(); throw CatalogException("The catalogue couldn't be kept") }
+        _list.value = Catalog.BUILT_IN + list.map { it.catalog() }
+    }
+
+    fun get(id: String?): Catalog? = _list.value.firstOrNull { it.id == id }
+
+    /** The sign-in for [catalog]'s site, if it has one. */
+    fun login(catalog: Catalog): Login? {
+        val user = catalog.user ?: return null
+        val host = catalog.url?.toHttpUrlOrNull()?.host ?: return null
+        val sealed = saved().firstOrNull { it.id == catalog.id }?.password
+        val password = sealed?.let { runCatching { String(sealer.open(Base64.decode(it, Base64.NO_WRAP)), Charsets.UTF_8) }.getOrNull() } ?: ""
+        return Login(host, user, password)
+    }
+
+    /** Whether [catalog] can be searched (Standard Ebooks' search is for its patrons, through their own catalogue). */
+    fun searchable(catalog: Catalog) = catalog.kind != Catalog.Kind.STANDARD_EBOOKS
+
+    /** What [catalog] shows before anything is searched; null when it has nothing to show but a search. */
+    suspend fun start(catalog: Catalog): CatalogPage? = when (catalog.kind) {
+        Catalog.Kind.GUTENBERG -> page(catalog, GUTENBERG_START).copy(title = "Most downloaded")
+        Catalog.Kind.STANDARD_EBOOKS -> page(catalog, Catalog.STANDARD_EBOOKS_NEW).copy(title = "Newest books")
+        Catalog.Kind.OPDS -> page(catalog, catalog.url!!)
+        Catalog.Kind.ARCHIVE, Catalog.Kind.OPEN_LIBRARY -> null
+    }
+
+    /** The books [catalog] finds for [words]. */
+    suspend fun search(catalog: Catalog, words: String): CatalogPage = when (catalog.kind) {
+        Catalog.Kind.GUTENBERG -> Gutenberg.tidy(page(catalog, Opds.searchUrl(Gutenberg.SEARCH, words)))
+        Catalog.Kind.ARCHIVE -> archive(words, 1)
+        Catalog.Kind.OPEN_LIBRARY -> openLibrary(words, 1)
+        Catalog.Kind.STANDARD_EBOOKS -> throw CatalogException("Searching Standard Ebooks is for its patrons")
+        Catalog.Kind.OPDS -> page(catalog, Opds.searchUrl(searchTemplate(catalog), words))
+    }
+
+    /** A page [catalog] links to: a section, or the next page of a list (for a search, the address it gave). */
+    suspend fun page(catalog: Catalog, url: String): CatalogPage {
+        Regex("[?&]__booklark_(archive|openlibrary)=([^&]*)&page=(\\d+)").find(url)?.let { m ->
+            val words = java.net.URLDecoder.decode(m.groupValues[2], "UTF-8")
+            val n = m.groupValues[3].toInt()
+            return if (m.groupValues[1] == "archive") archive(words, n) else openLibrary(words, n)
+        }
+        val got = client.get(url, login(catalog))
+        val page = withContext(Dispatchers.Default) { Opds.parse(got.bytes, got.url) }
+        return if (catalog.kind == Catalog.Kind.GUTENBERG) Gutenberg.tidy(page) else page
+    }
+
+    /**
+     * The whole of [entry], to show it and download it: an Internet Archive item's files, or the book page a list
+     * only links to (Gutenberg's lists; a catalogue's short entries). The entry itself when it is complete already.
+     */
+    suspend fun details(catalog: Catalog, entry: CatalogEntry): CatalogEntry {
+        entry.details?.let { url ->
+            val got = client.get(url)
+            val item = withContext(Dispatchers.Default) { InternetArchive.parseItem(got.bytes) }
+                ?: throw CatalogException("The Internet Archive has no such item any more")
+            // the list's own title and authors are often tidier than the item's
+            return item.copy(title = entry.title.ifBlank { item.title }, authors = item.authors.ifEmpty { entry.authors }, year = entry.year ?: item.year)
+        }
+        val section = entry.section ?: return entry
+        val page = page(catalog, section)
+        val book = Opds.singleBook(page) ?: throw CatalogException("This is a list, not a book")
+        return book.copy(
+            cover = book.cover ?: entry.cover, thumbnail = book.thumbnail ?: entry.thumbnail,
+            authors = book.authors.ifEmpty { entry.authors },
+        )
+    }
+
+    /** Whether opening [entry] shows a book rather than another list. */
+    fun leadsToBook(catalog: Catalog, entry: CatalogEntry): Boolean = entry.isBook || entry.details != null ||
+        (catalog.kind == Catalog.Kind.GUTENBERG && entry.section?.let(Gutenberg::isBookPage) == true) ||
+        entry.section?.let { s -> "type=entry" in s } == true
+
+    /**
+     * Adds the OPDS catalogue at [address], checking it first (and with it its name and how to search it). Throws
+     * [CatalogException] saying why when it can't be read.
+     */
+    suspend fun add(address: String, user: String?, password: String?): Catalog {
+        var url = address.trim()
+        if (!url.contains("://")) url = "https://$url"
+        val host = url.toHttpUrlOrNull()?.host ?: throw CatalogException("That isn't a web address")
+        val login = user?.trim()?.takeIf { it.isNotEmpty() }?.let { Login(host, it, password.orEmpty()) }
+        val got = client.get(url, login, fresh = true)
+        val page = withContext(Dispatchers.Default) { Opds.parse(got.bytes, got.url) }
+        if (page.entries.isEmpty() && page.searchTemplate == null && page.searchDescription == null) throw CatalogException("This catalogue is empty")
+        val template = page.searchTemplate ?: page.searchDescription?.let { d ->
+            runCatching { client.get(d, login).let { Opds.searchTemplate(it.bytes, it.url) } }.getOrNull()
+        }
+        val name = page.title?.takeIf { it.isNotBlank() } ?: host
+        val sealed = login?.password?.takeIf { it.isNotEmpty() }?.let { Base64.encodeToString(sealer.seal(it.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP) }
+        val saved = Saved(UUID.randomUUID().toString(), name.take(60), got.url, login?.user, sealed, template)
+        withContext(Dispatchers.IO) { write(saved() + saved) }
+        client.forget()
+        return saved.catalog()
+    }
+
+    /** Removes an added catalogue (its sign-in with it). */
+    suspend fun remove(catalog: Catalog) = withContext(Dispatchers.IO) {
+        write(saved().filter { it.id != catalog.id })
+        client.forget()
+    }
+
+    /** Whether an added catalogue says how to search it. */
+    fun canSearch(catalog: Catalog): Boolean = when (catalog.kind) {
+        Catalog.Kind.OPDS -> saved().firstOrNull { it.id == catalog.id }?.search != null
+        else -> searchable(catalog)
+    }
+
+    private fun searchTemplate(catalog: Catalog): String =
+        saved().firstOrNull { it.id == catalog.id }?.search ?: throw CatalogException("This catalogue can't be searched")
+
+    private suspend fun archive(words: String, n: Int): CatalogPage {
+        val got = client.get(InternetArchive.searchUrl(words, n))
+        val page = withContext(Dispatchers.Default) { InternetArchive.parseSearch(got.bytes, words, n) }
+        return page.copy(next = page.next?.let { more("archive", words, n + 1) })
+    }
+
+    private suspend fun openLibrary(words: String, n: Int): CatalogPage {
+        val got = client.get(OpenLibrary.searchUrl(words, n))
+        val page = withContext(Dispatchers.Default) { OpenLibrary.parseSearch(got.bytes, words, n) }
+        return page.copy(next = page.next?.let { more("openlibrary", words, n + 1) })
+    }
+
+    /** The next page of a search that isn't OPDS, as an address [page] knows again. */
+    private fun more(kind: String, words: String, n: Int) =
+        "https://booklark.invalid/?__booklark_$kind=${java.net.URLEncoder.encode(words, "UTF-8")}&page=$n"
+
+    companion object {
+        /** Gutenberg's most downloaded books, the page its catalogue starts with. */
+        const val GUTENBERG_START = "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads"
+    }
+}

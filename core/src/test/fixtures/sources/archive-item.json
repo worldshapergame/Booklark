@@ -1,0 +1,76 @@
+{
+ "created": 1796740344,
+ "dir": "/19/items/alicesadventures00carr",
+ "files_count": 27,
+ "item_last_updated": 1714307715,
+ "item_size": 1981408303,
+ "server": "ia800803.us.archive.org",
+ "metadata": {
+  "identifier": "alicesadventures00carr",
+  "title": "Alice's adventures in Wonderland : and, through the looking-glass & what Alice found there",
+  "creator": [
+   "Carroll, Lewis, 1832-1898",
+   "Tenniel, John, Sir, 1820-1914, ill",
+   "Carroll, Lewis, 1832-1898"
+  ],
+  "language": "eng",
+  "date": "1911",
+  "mediatype": "texts",
+  "collection": [
+   "newyorkpubliclibrary",
+   "americana"
+  ],
+  "description": "292 p., [16] leaves of plates : 22 cm"
+ },
+ "files": [
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "format": "Item Tile",
+   "size": "13161",
+   "md5": "7466e5d4bedb9764c917c52158c7fbc4"
+  },
+  {
+   "name": "alicesadventures00carr.djvu",
+   "source": "derivative",
+   "format": "DjVu",
+   "size": "9916578",
+   "md5": "be2fad78b23eb24c64d1b9c68656c145"
+  },
+  {
+   "name": "alicesadventures00carr.epub",
+   "source": "derivative",
+   "format": "EPUB",
+   "size": "34435262",
+   "md5": "d12fd4241375026e28bd1f61f56989fa"
+  },
+  {
+   "name": "alicesadventures00carr.pdf",
+   "source": "derivative",
+   "format": "Text PDF",
+   "size": "20579155",
+   "md5": "094f669e070196081bf7b11dffa0de9b"
+  },
+  {
+   "name": "alicesadventures00carr_bw.pdf",
+   "source": "derivative",
+   "format": "Grayscale PDF",
+   "size": "17631135",
+   "md5": "2839ab964e48ac4d3d60507082ed9bce"
+  },
+  {
+   "name": "alicesadventures00carr_djvu.txt",
+   "source": "derivative",
+   "format": "DjVuTXT",
+   "size": "398292",
+   "md5": "fedb41f15f482bf62cffdcc528a16bff"
+  },
+  {
+   "name": "alicesadventures00carr_meta.xml",
+   "source": "original",
+   "format": "Metadata",
+   "size": "2834",
+   "md5": "59c3c53a91fd63dfa864fe7d32b87440"
+  }
+ ]
+}

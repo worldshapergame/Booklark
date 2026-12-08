@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:relevance="http://a9.com/-/opensearch/extensions/relevance/1.0/">
+<id>http://www.gutenberg.org/ebooks/search.opds/?query=alice</id>
+<updated>2026-12-08T14:26:40Z</updated>
+<title>Books: alice</title>
+<subtitle>Free eBooks since 1971.</subtitle>
+<author>
+<name>Project Gutenberg</name>
+<uri>https://www.gutenberg.org</uri>
+<email>webmaster@gutenberg.org</email>
+</author>
+<icon>https://www.gutenberg.org/gutenberg/favicon.ico</icon>
+<link rel="search" type="application/opensearchdescription+xml" title="Project Gutenberg Catalog Search" href="https://www.gutenberg.org/catalog/osd-books.xml"/>
+<link rel="self" title="This Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?query=alice"/>
+<link rel="alternate" type="text/html" title="HTML Page" href="/ebooks/search/?query=alice"/>
+<link rel="start" title="Start Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<link rel="next" title="Next Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?query=alice&amp;start_index=26"/>
+<opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+<opensearch:startIndex>1</opensearch:startIndex>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/authors/search.opds/?query=alice</id>
+<title>Authors</title>
+<content type="text">148 author names match your search.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/authors/search.opds/?query=alice"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/subjects/search.opds/?query=alice</id>
+<title>Subjects</title>
+<content type="text">9 subject headings match your search.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/subjects/search.opds/?query=alice"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/11.opds</id>
+<title>Alice's Adventures in Wonderland</title>
+<content type="text">Lewis Carroll</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/11.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/16389.opds</id>
+<title>The Enchanted April</title>
+<content type="text">Elizabeth Von Arnim</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/16389.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/12.opds</id>
+<title>Through the Looking-Glass</title>
+<content type="text">Lewis Carroll</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/12.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+<entry>
+<updated>2026-12-08T14:26:40Z</updated>
+<id>https://www.gutenberg.org/ebooks/1250.opds</id>
+<title>Anthem</title>
+<content type="text">Ayn Rand</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/1250.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,iVBORw0KGgo="/>
+</entry>
+</feed>

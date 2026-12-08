@@ -1,0 +1,14 @@
+{
+ "numFound": 45,
+ "start": 0,
+ "numFoundExact": true,
+ "docs": [
+  {"key": "/works/OL1W", "title": "Alice's Adventures in Wonderland", "author_name": ["Lewis Carroll"], "language": ["eng", "fre"], "first_publish_year": 1865, "cover_i": 1001, "ebook_access": "public", "ia": ["alicesadventures00carr", "alicesadventures1901carr"]},
+  {"key": "/works/OL2W", "title": "The Annotated Alice", "author_name": ["Lewis Carroll", "Martin Gardner"], "language": ["eng"], "first_publish_year": 1960, "cover_i": 1002, "ebook_access": "borrowable", "ia": ["annotatedalice00carr"]},
+  {"key": "/works/OL3W", "title": "Alice for Print-Disabled Readers", "author_name": ["Someone"], "ebook_access": "printdisabled", "ia": ["alicepd0000some"]},
+  {"key": "/works/OL4W", "title": "Alice Without a Copy", "author_name": ["Someone Else"], "ebook_access": "no_ebook"},
+  {"key": "/works/OL5W", "title": "Alice, No Cover", "author_name": ["Lewis Carroll"], "ebook_access": "public", "ia": ["alicenocover00carr"]}
+ ],
+ "q": "alice in wonderland",
+ "offset": null
+}

@@ -1,0 +1,41 @@
+{
+  "metadata": {"title": "Home library"},
+  "links": [
+    {"rel": "self", "href": "/opds/v2/catalog", "type": "application/opds+json"},
+    {"rel": "next", "href": "/opds/v2/catalog?page=2", "type": "application/opds+json"},
+    {"rel": "search", "href": "/opds/v2/search{?query}", "type": "application/opds+json", "templated": true}
+  ],
+  "navigation": [
+    {"href": "/opds/v2/new", "title": "New books", "type": "application/opds+json"},
+    {"href": "/opds/v2/authors", "title": "Authors", "type": "application/opds+json"}
+  ],
+  "publications": [
+    {
+      "metadata": {"@type": "http://schema.org/Book", "identifier": "urn:uuid:6409a00b-7bf2-405e-826c-3fdff0fd0734", "title": "Moby-Dick", "author": "Herman Melville", "language": "en", "published": "1851-10-18", "description": "<p>The voyage of the <i>Pequod</i>.</p>"},
+      "links": [
+        {"rel": "self", "href": "/opds/v2/books/1", "type": "application/opds-publication+json"},
+        {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/books/1/moby-dick.epub", "type": "application/epub+zip"},
+        {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/books/1/moby-dick.pdf", "type": "application/pdf"}
+      ],
+      "images": [
+        {"href": "/covers/1-small.jpg", "type": "image/jpeg", "width": 100},
+        {"href": "/covers/1.jpg", "type": "image/jpeg", "width": 600}
+      ]
+    },
+    {
+      "metadata": {"title": "A Book to Buy", "author": [{"name": "Some Author"}]},
+      "links": [{"rel": "http://opds-spec.org/acquisition/buy", "href": "/shop/2", "type": "text/html"}]
+    }
+  ],
+  "groups": [
+    {
+      "metadata": {"title": "Comics"},
+      "publications": [
+        {
+          "metadata": {"title": {"en": "Little Nemo", "fr": "Petit Nemo"}, "author": [{"name": "McCay, Winsor"}], "language": ["en"]},
+          "links": [{"rel": ["http://opds-spec.org/acquisition"], "href": "/books/3/nemo.cbz", "type": "application/vnd.comicbook+zip"}]
+        }
+      ]
+    }
+  ]
+}

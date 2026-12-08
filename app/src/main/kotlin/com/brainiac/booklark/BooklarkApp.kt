@@ -2,6 +2,7 @@ package com.brainiac.booklark
 
 import android.app.Application
 import android.system.Os
+import coil3.ImageLoader
 import com.brainiac.booklark.audiobook.AudiobookMaker
 import com.brainiac.booklark.audiobook.Audiobooks
 import com.brainiac.booklark.data.AppDatabase
@@ -16,6 +17,9 @@ import com.brainiac.booklark.mods.Mods
 import com.brainiac.booklark.nativelib.EspeakData
 import com.brainiac.booklark.scan.ScanMaker
 import com.brainiac.booklark.scan.Scans
+import com.brainiac.booklark.sources.BookDownloads
+import com.brainiac.booklark.sources.CatalogClient
+import com.brainiac.booklark.sources.Catalogs
 import com.brainiac.booklark.speech.EspeakPhonemizer
 import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.PiperVoices
@@ -23,8 +27,10 @@ import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.translation.GeminiSettings
+import com.brainiac.booklark.translation.KeystoreSealer
 import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
+import com.brainiac.booklark.ui.sources.WebCovers
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.PiperCatalog
 import java.io.File
@@ -33,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.Cache
 import okhttp3.OkHttpClient
 
 /** The app's long-lived parts, made once. */
@@ -96,6 +103,18 @@ class AppGraph(app: Application) {
 
     /** Books' pictures made larger and sharper as they are read. */
     val enhancement by lazy { Enhancement(app, storage) }
+
+    /** The catalogues books are found in (sign-ins sealed by the phone's Keystore), and the downloads into the library. */
+    val catalogs by lazy {
+        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "dev"
+        Catalogs(File(app.noBackupFilesDir, "catalogs"), CatalogClient(http, "Booklark/$version (Android e-book reader)"), KeystoreSealer("booklark.catalogs"))
+    }
+    val bookDownloads by lazy { BookDownloads(app) }
+    /** Catalogues' covers, fetched over the catalogues' connection and kept a while. */
+    val webCovers: ImageLoader by lazy {
+        val client = catalogs.client.client.newBuilder().cache(Cache(File(app.cacheDir, "web-covers"), 30L shl 20)).build()
+        ImageLoader.Builder(app).components { add(WebCovers(client)) }.build()
+    }
 }
 
 class BooklarkApp : Application() {

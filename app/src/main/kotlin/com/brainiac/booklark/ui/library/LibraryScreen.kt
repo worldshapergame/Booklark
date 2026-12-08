@@ -97,10 +97,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
 import com.brainiac.booklark.ui.scan.ScanBanner
+import com.brainiac.booklark.ui.sources.DownloadBanner
+import com.brainiac.booklark.ui.sources.FindBooksDialog
 import com.brainiac.booklark.ui.scan.ScanDialog
 import com.brainiac.booklark.ui.scan.ScanStart
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.TravelExplore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.brainiac.booklark.ui.audiobook.MakeAudiobookDialog
@@ -153,6 +156,8 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var audiobookOf by rememberSaveable { mutableStateOf<Long?>(null) }
     var scanning by rememberSaveable { mutableStateOf<ScanStart?>(null) }
     var scanningBook by rememberSaveable { mutableStateOf<Long?>(null) }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    val downloads by remember { graph.bookDownloads.showing() }.collectAsStateWithLifecycle(emptyList())
     val makingScans by remember { graph.scans.making() }.collectAsStateWithLifecycle(emptyList())
     // a single book selected that was made by scanning, and isn't being made now: pages can be added to it
     val oneBook = (ui.selection.singleOrNull() as? ItemKey.BookKey)?.id
@@ -275,6 +280,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onNewFolder = { dialog = LibDialog.NewFolder },
                     onScan = { scanningBook = null; scanning = ScanStart.CAMERA },
                     onPhotos = { scanningBook = null; scanning = ScanStart.PHOTOS },
+                    onFind = { finding = true },
                 )
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -288,6 +294,12 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     makingScans,
                     container = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh,
                     content = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface,
+                )
+                DownloadBanner(
+                    downloads,
+                    container = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    content = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface,
+                    onStop = graph.bookDownloads::stop, onDismiss = graph.bookDownloads::dismiss,
                 )
                 when {
                     searching -> ListView(ui.items, header, slot)
@@ -304,6 +316,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     if (mods) ModsDialog(graph) { mods = false }
     if (voices) VoicesDialog(graph) { voices = false }
     if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
+    if (finding) FindBooksDialog(graph, ui.library, ui.folder, { finding = false }) { id -> finding = false; onOpenBook(id) }
     scanning?.let { start ->
         ScanDialog(graph, ui.library, scanningBook, start, ui.folder) { scanning = null; scanningBook = null }
     }
@@ -487,11 +500,12 @@ private fun Breadcrumbs(path: List<FolderEntity>, drag: DragDropState, shelf: Bo
 }
 
 @Composable
-private fun AddButton(onFiles: () -> Unit, onFolder: () -> Unit, onNewFolder: () -> Unit, onScan: () -> Unit, onPhotos: () -> Unit) {
+private fun AddButton(onFiles: () -> Unit, onFolder: () -> Unit, onNewFolder: () -> Unit, onScan: () -> Unit, onPhotos: () -> Unit, onFind: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton({ open = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Default.Add, "Add") }
         DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Find books") }, { open = false; onFind() }, leadingIcon = { Icon(Icons.Outlined.TravelExplore, null) })
             DropdownMenuItem({ Text("Import books") }, { open = false; onFiles() }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
             DropdownMenuItem({ Text("Import a folder with its subfolders") }, { open = false; onFolder() }, leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, null) })
             DropdownMenuItem({ Text("Scan pages with the camera") }, { open = false; onScan() }, leadingIcon = { Icon(Icons.Outlined.DocumentScanner, null) })
