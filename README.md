@@ -147,7 +147,7 @@ git submodule update --init                          # the native libraries
 python3 scripts/check-native-licenses.py --init      # the few submodules of Firefox Translations the app is built from
 ```
 
-ONNX Runtime, which runs the voices and text recognition, is built from its source with only the operators Booklark's models use and without telemetry (5 to 15 minutes each on 4 cores, and about 2 GB of disk; it also needs git, curl and patch). The app takes it from `native/onnxruntime/out/<abi>`:
+ONNX Runtime, which runs the voices and text recognition, is built from its source with only the operators Booklark's models use and without telemetry (about 20 minutes each on 4 cores, and about 2 GB of disk; it also needs git, curl and patch). The app takes it from `native/onnxruntime/out/<abi>`:
 
 ```sh
 native/onnxruntime/build.sh arm64-v8a ~/onnxruntime-work native/onnxruntime/out/arm64-v8a

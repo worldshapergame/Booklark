@@ -22,7 +22,7 @@ env:
 
 jobs:
   # Booklark's own ONNX Runtime (native/onnxruntime: the operators our models use, no telemetry), built from source for
-  # the phone, the emulator and this machine's tests. An hour or so each the first time; kept between runs until its
+  # the phone, the emulator and this machine's tests. About 20 minutes each on 4 cores; kept between runs until its
   # script or operator list changes.
   onnxruntime:
     name: ONNX Runtime (${{ matrix.target }})
