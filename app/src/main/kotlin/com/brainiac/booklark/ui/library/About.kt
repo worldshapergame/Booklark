@@ -69,7 +69,7 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
     val sourceUrl: String get() = if (commit.length >= 7 && commit.all { it.isLetterOrDigit() }) "$REPOSITORY/tree/$commit" else REPOSITORY
 
     companion object {
-        const val REPOSITORY = "https://github.com/worldshapergame/bookworm"
+        const val REPOSITORY = "https://github.com/worldshapergame/Booklark"
         const val PUBLISHER = "Brainiac"
         const val LICENCE = "GNU AGPL 3.0 or later"
         const val LICENCE_TEXT = "licenses/AGPL-3.0-or-later.txt"

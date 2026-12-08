@@ -126,7 +126,7 @@ You need JDK 17, the Android SDK with `platforms;android-37.1`, `build-tools;36.
 The native libraries come in as git submodules. Firefox Translations has many submodules of its own (for training models), of which the app needs a few, so check out those alone:
 
 ```sh
-git clone https://github.com/worldshapergame/bookworm && cd bookworm
+git clone https://github.com/worldshapergame/Booklark && cd Booklark
 git submodule update --init                          # the native libraries
 python3 scripts/check-native-licenses.py --init      # the few submodules of Firefox Translations the app is built from
 ```
