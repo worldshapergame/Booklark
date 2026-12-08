@@ -314,6 +314,67 @@ class SourcesClientTest {
         assertEquals("pg11.cover.medium.jpg", book.cover!!.substringAfterLast('/'))
     }
 
+    private fun site(r: Pair<Long, RecordedRequest>) = r.second.headers["X-Site"]
+
+    @Test fun searchesThemAllAtOnce() = runBlocking {
+        routes["/ebooks/search.opds/"] = {
+            ok("""<feed xmlns="http://www.w3.org/2005/Atom"><title>Books: alice</title>
+                <entry><id>https://www.gutenberg.org/ebooks/authors/search/?query=alice</id><title>Authors</title>
+                <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/authors/search.opds/?query=alice"/></entry>
+                <entry><id>https://www.gutenberg.org/ebooks/11.opds</id><title>Alice's Adventures in Wonderland</title><content type="text">Lewis Carroll</content>
+                <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/11.opds"/></entry>
+                <entry><id>https://www.gutenberg.org/ebooks/12.opds</id><title>Through the Looking-Glass</title><content type="text">Lewis Carroll</content>
+                <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/12.opds"/></entry></feed>""")
+        }
+        routes["/advancedsearch.php"] = { r ->
+            val docs = if (r.url.queryParameter("page") == "1") {
+                """{"identifier":"alice00carr","title":"Alice's adventures in Wonderland","creator":["Carroll, Lewis, 1832-1898"]},
+                   {"identifier":"snark00carr","title":"The hunting of the snark","creator":"Carroll, Lewis"}"""
+            } else """{"identifier":"sylvie00carr","title":"Sylvie and Bruno","creator":"Carroll, Lewis"}"""
+            ok("""{"response":{"numFound":31,"docs":[$docs]}}""", "application/json")
+        }
+        routes["/search.json"] = { r ->
+            val docs = if (r.url.queryParameter("page") == "1") {
+                """{"key":"/works/OL1W","title":"Alice's Adventures in Wonderland","author_name":["Lewis Carroll"],"ia":["alice00lent"],"ebook_access":"borrowable"},
+                   {"key":"/works/OL2W","title":"The Annotated Alice","author_name":["Lewis Carroll","Martin Gardner"],"ia":["annotated00"],"ebook_access":"borrowable"}"""
+            } else """{"key":"/works/OL3W","title":"Sylvie and Bruno","author_name":["Lewis Carroll"],"ia":["sylvie00lent"],"ebook_access":"borrowable"},
+                      {"key":"/works/OL4W","title":"A Tangled Tale","author_name":["Lewis Carroll"],"ia":["tangled00"],"ebook_access":"public"}"""
+            ok("""{"numFound":25,"docs":[$docs]}""", "application/json")
+        }
+        val catalogs = catalogs()
+        assertTrue(catalogs.canSearch(Catalog.ALL))
+        val found = catalogs.search(Catalog.ALL, "alice")
+        assertEquals("Standard Ebooks isn't asked", setOf("www.gutenberg.org", "archive.org", "openlibrary.org"), seen.map(::site).toSet())
+        // each one's first, then each one's second; Alice once (Gutenberg's, not the scan or the lent copy); no "Authors"
+        assertEquals(
+            listOf(
+                "Alice's Adventures in Wonderland" to "gutenberg", "Through the Looking-Glass" to "gutenberg",
+                "The hunting of the snark" to "archive", "The Annotated Alice" to "openlibrary",
+            ),
+            found.entries.map { it.title to it.source },
+        )
+        // its next page goes on with the two that have more, Gutenberg isn't asked again
+        val more = catalogs.page(Catalog.ALL, found.next!!)
+        assertEquals(1, seen.count { site(it) == "www.gutenberg.org" })
+        assertEquals("2", seen.last { site(it) == "archive.org" }.second.url.queryParameter("page"))
+        assertEquals("2", seen.last { site(it) == "openlibrary.org" }.second.url.queryParameter("page"))
+        assertEquals(listOf("Sylvie and Bruno" to "archive", "A Tangled Tale" to "openlibrary"), more.entries.map { it.title to it.source })
+        assertNull("the archive's 31 make two pages; Open Library's 25 too", more.next)
+        // a book of the list is opened by its own catalogue
+        val alice = found.entries.first()
+        assertTrue(catalogs.leadsToBook(catalogs.get(alice.source)!!, alice))
+    }
+
+    @Test fun aCatalogueThatFailsLeavesTheOthers() = runBlocking {
+        routes["/advancedsearch.php"] = { ok("""{"response":{"numFound":1,"docs":[{"identifier":"item1","title":"Item 1"}]}}""", "application/json") }
+        val found = catalogs().search(Catalog.ALL, "item")
+        assertEquals(listOf("Item 1" to "archive"), found.entries.map { it.title to it.source })
+        assertNull(found.next)
+        routes.clear()
+        val e = runCatching { runBlocking { catalogs().search(Catalog.ALL, "item") } }.exceptionOrNull()
+        assertTrue("when none answers, that's said: $e", e is CatalogException && !e.message.isNullOrBlank())
+    }
+
     @Test fun standardEbooksIsBrowsedNotSearched() {
         val catalogs = catalogs()
         assertFalse(catalogs.canSearch(Catalog.STANDARD_EBOOKS))

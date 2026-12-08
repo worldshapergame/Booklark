@@ -35,8 +35,48 @@ data class CatalogEntry(
     val page: String? = null,
     /** Lent rather than given: borrowed on the library's own site, never downloaded by the app. */
     val borrowable: Boolean = false,
+    /** Which catalogue it came from, when a list mixes several (the app's id for it). */
+    val source: String? = null,
 ) {
     val isBook get() = section == null
+}
+
+/**
+ * Lists from several catalogues made one, as a search of them all gives them: taken in turn (each one's first, then
+ * each one's second...), with each book once. Of a book found twice, the first stays, unless it is only lent and the
+ * other can be downloaded.
+ */
+object CatalogMix {
+    fun mix(lists: List<List<CatalogEntry>>, have: List<CatalogEntry> = emptyList()): List<CatalogEntry> {
+        val out = have.toMutableList()
+        val at = HashMap<String, Int>()
+        have.forEachIndexed { i, e -> at.putIfAbsent(key(e), i) }
+        val longest = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until longest) for (list in lists) {
+            val e = list.getOrNull(i) ?: continue
+            val k = key(e)
+            val there = at[k]
+            if (there == null) { at[k] = out.size; out += e }
+            else if (out[there].borrowable && !e.borrowable) out[there] = e
+        }
+        return out
+    }
+
+    /**
+     * What makes two entries the same book: the title without its subtitle, and the first author's surname, letters
+     * only. A section with no author (a catalogue's "More", "Authors") is only itself.
+     */
+    fun key(e: CatalogEntry): String {
+        val title = plain(e.title.split(':', ';', '=').first().substringBefore(" / ")).removePrefix("the ").removePrefix("a ").removePrefix("an ")
+        if (title.isBlank() || (!e.isBook && e.details == null && e.authors.isEmpty())) return "#" + (e.section ?: e.id)
+        val author = e.authors.firstOrNull()?.let { plain(Authors.name(it)).split(' ').lastOrNull { w -> w !in suffixes } }.orEmpty()
+        return "$title|$author"
+    }
+
+    private val suffixes = setOf("jr", "sr", "ii", "iii", "iv")
+
+    private fun plain(s: String) = java.text.Normalizer.normalize(s.replace("&", " and "), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 }
 
 /** A page of a catalogue: a list of books or sections, perhaps with more to come. */

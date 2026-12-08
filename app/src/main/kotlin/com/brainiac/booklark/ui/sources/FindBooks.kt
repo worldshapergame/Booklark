@@ -88,6 +88,7 @@ import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.core.sources.BookFile
 import com.brainiac.booklark.core.sources.CatalogEntry
 import com.brainiac.booklark.core.sources.CatalogException
+import com.brainiac.booklark.core.sources.CatalogMix
 import com.brainiac.booklark.core.sources.CatalogPage
 import com.brainiac.booklark.core.sources.Opds
 import com.brainiac.booklark.data.Library
@@ -127,6 +128,8 @@ data class BookView(
     val full: CatalogEntry? = null,
     val loading: Boolean = false,
     val error: String? = null,
+    /** The catalogue it is from (for its sign-in when downloading). */
+    val source: Catalog? = null,
 ) {
     val book get() = full ?: entry
 }
@@ -136,9 +139,10 @@ data class BookView(
  * whose sheet is open.
  */
 class FindBooksModel(private val catalogs: Catalogs, private val scope: CoroutineScope) {
-    private class Shown(val heading: String?, val entries: List<CatalogEntry>, val next: String?)
+    /** A list on show, and the catalogue it is from ([Catalog.ALL] for a search of them all). */
+    private class Shown(val heading: String?, val entries: List<CatalogEntry>, val next: String?, val source: Catalog)
 
-    var catalog by mutableStateOf(Catalog.GUTENBERG); private set
+    var catalog by mutableStateOf(Catalog.ALL); private set
     var query by mutableStateOf("")
     private var searchable by mutableStateOf(true)
     private var stack by mutableStateOf(listOf<Shown>())
@@ -151,7 +155,7 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
     var started = false; private set
 
     fun view(list: List<Catalog>) = FindView(
-        list, catalog, query, searchable, stack.lastOrNull()?.heading, stack.lastOrNull()?.entries.orEmpty(),
+        listOf(Catalog.ALL) + list, catalog, query, searchable, stack.lastOrNull()?.heading, stack.lastOrNull()?.entries.orEmpty(),
         loading, stack.lastOrNull()?.next != null, loadingMore, error, stack.size > 1,
     )
 
@@ -163,35 +167,41 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         query = ""
         searchable = catalogs.canSearch(c)
         stack = emptyList()
-        load(replace = true, heading = null) { catalogs.start(c) }
+        // all of them start with what Gutenberg's readers download most, until something is searched
+        if (c.kind == Catalog.Kind.ALL) load(replace = true, heading = "Most downloaded on Project Gutenberg", Catalog.GUTENBERG) { catalogs.start(Catalog.GUTENBERG) }
+        else load(replace = true, heading = null, c) { catalogs.start(c) }
     }
 
     fun search() {
         val words = query.trim()
         if (words.isEmpty() || !searchable) return
         val c = catalog
-        load(replace = true, heading = "Found for “$words”") { catalogs.search(c, words) }
+        load(replace = true, heading = "Found for “$words”", c) { catalogs.search(c, words) }
     }
 
+    /** The catalogue [entry] is from: the one it names (in a search of them all), else the list's. */
+    private fun sourceOf(entry: CatalogEntry) = entry.source?.let(catalogs::get) ?: stack.lastOrNull()?.source ?: catalog
+
     fun open(entry: CatalogEntry) {
-        val c = catalog
-        if (catalogs.leadsToBook(c, entry)) return show(entry)
+        val c = sourceOf(entry)
+        if (catalogs.leadsToBook(c, entry)) return show(entry, c)
         val section = entry.section ?: return
-        load(replace = false, heading = entry.title) { catalogs.page(c, section) }
+        load(replace = false, heading = entry.title, c) { catalogs.page(c, section) }
     }
 
     fun more() {
         val top = stack.lastOrNull() ?: return
         val next = top.next ?: return
         if (loadingMore || loading) return
-        val c = catalog
+        val c = top.source
         loadingMore = true
         error = null
         again = { more() }
         job = scope.launch {
             try {
                 val page = catalogs.page(c, next)
-                if (stack.lastOrNull() === top) stack = stack.dropLast(1) + Shown(top.heading, (top.entries + page.entries).distinctBy { it.id }, page.next)
+                val entries = if (c.kind == Catalog.Kind.ALL) CatalogMix.mix(listOf(page.entries), top.entries) else (top.entries + page.entries).distinctBy { it.id }
+                if (stack.lastOrNull() === top) stack = stack.dropLast(1) + Shown(top.heading, entries, page.next, c)
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = message(e)
             } finally { loadingMore = false }
@@ -209,35 +219,34 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
 
     fun retry() { again?.invoke() }
 
-    fun show(entry: CatalogEntry) {
+    fun show(entry: CatalogEntry, source: Catalog = sourceOf(entry)) {
         val complete = entry.isBook && entry.details == null && (entry.files.isNotEmpty() || entry.borrowable)
-        book = BookView(entry, if (complete) entry else null, loading = !complete)
+        book = BookView(entry, if (complete) entry else null, loading = !complete, source = source)
         if (complete) return
-        val c = catalog
         scope.launch {
             book = try {
-                BookView(entry, catalogs.details(c, entry))
+                BookView(entry, catalogs.details(source, entry), source = source)
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                BookView(entry, error = message(e))
+                BookView(entry, error = message(e), source = source)
             }.takeIf { book?.entry == entry } ?: return@launch
         }
     }
 
-    private fun load(replace: Boolean, heading: String?, fetch: suspend () -> CatalogPage?) {
+    private fun load(replace: Boolean, heading: String?, source: Catalog, fetch: suspend () -> CatalogPage?) {
         job?.cancel()
         loading = true
         error = null
-        again = { load(replace, heading, fetch) }
+        again = { load(replace, heading, source, fetch) }
         job = scope.launch {
             try {
                 val page = fetch()
                 // a section that is a single book (a short entry's whole one) opens as that book
                 val single = page?.takeIf { !replace && it.title == null }?.let { Opds.singleBook(it) }
                 when {
-                    single != null -> book = BookView(single, single)
+                    single != null -> book = BookView(single, single, source = source)
                     page == null -> stack = emptyList()
                     else -> {
-                        val shown = Shown(heading ?: page.title, page.entries, page.next)
+                        val shown = Shown(heading ?: page.title, page.entries, page.next, source)
                         stack = if (replace) listOf(shown) else stack + shown
                     }
                 }
@@ -284,12 +293,12 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
                     onFolder = { choosingFolder = true },
                     onDownload = {
                         val f = file ?: return@BookSheet
-                        graph.bookDownloads.start(DownloadRequest(f.url, b.book.title, b.book.authors, b.book.language, f.format, folder, model.catalog.id))
+                        graph.bookDownloads.start(DownloadRequest(f.url, b.book.title, b.book.authors, b.book.language, f.format, folder, (b.source ?: model.catalog).id))
                     },
                     onStop = { download?.let { graph.bookDownloads.stop(it.id) } },
                     onOpenBook = { id -> model.book = null; onOpenBook(id) },
                     onWeb = { url -> web = url },
-                    onRetry = { model.show(b.entry) },
+                    onRetry = { model.show(b.entry, b.source ?: model.catalog) },
                 )
             }
         }
@@ -309,7 +318,7 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
                 confirmButton = {
                     TextButton({
                         removing = null
-                        scope.launch { graph.catalogs.remove(c); if (model.catalog.id == c.id) model.pick(Catalog.GUTENBERG) }
+                        scope.launch { graph.catalogs.remove(c); if (model.catalog.id == c.id) model.pick(Catalog.ALL) }
                     }) { Text("Remove") }
                 },
                 dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
@@ -363,7 +372,7 @@ fun FindBooksScreen(
             }
             if (view.searchable) OutlinedTextField(
                 view.query, onQuery, Modifier.fillMaxWidth().padding(16.dp, 4.dp, 16.dp, 8.dp),
-                placeholder = { Text("Search ${view.catalog.name}") }, singleLine = true,
+                placeholder = { Text(if (view.catalog.kind == Catalog.Kind.ALL) "Search every catalogue" else "Search ${view.catalog.name}") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = if (view.query.isNotEmpty()) { { IconButton({ onQuery("") }) { Icon(Icons.Default.Close, "Clear") } } } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -376,7 +385,9 @@ fun FindBooksScreen(
                 view.error?.takeIf { view.entries.isEmpty() || !view.loadingMore }?.let { e -> if (view.entries.isEmpty()) item { Problem(e, onRetry) } }
                 if (view.entries.isEmpty() && !view.loading && view.error == null) item { Empty(view) }
                 itemsIndexed(view.entries, key = { i, e -> "$i:${e.id}" }) { i, e ->
-                    if (e.isBook || e.details != null) BookRow(e, covers) { onOpen(e) } else SectionRow(e, covers) { onOpen(e) }
+                    // a search of them all says where each book is from
+                    val from = e.source?.takeIf { view.catalog.kind == Catalog.Kind.ALL }?.let { id -> view.catalogs.firstOrNull { it.id == id }?.name }
+                    if (e.isBook || e.details != null) BookRow(e, covers, from) { onOpen(e) } else SectionRow(e, covers, from) { onOpen(e) }
                     if (i == view.entries.lastIndex && view.more && view.error == null) LaunchedEffect(view.entries.size) { onMore() }
                 }
                 if (view.loadingMore) item {
@@ -402,6 +413,8 @@ private fun Note(text: String) {
 private fun Empty(view: FindView) {
     val (title, text) = when {
         view.heading?.startsWith("Found for") == true -> "Nothing found" to "Try fewer words, or another catalogue."
+        view.catalog.kind == Catalog.Kind.ALL -> "Search every catalogue" to
+            "Project Gutenberg, the Internet Archive, Open Library and catalogues you add, searched at once."
         view.catalog.kind == Catalog.Kind.ARCHIVE -> "Search the Internet Archive" to
             "Free books and old scans anyone may download, by title or author. Books it only lends are on its own site."
         view.catalog.kind == Catalog.Kind.OPEN_LIBRARY -> "Search Open Library" to
@@ -430,13 +443,13 @@ private fun Problem(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun BookRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Unit) {
+private fun BookRow(e: CatalogEntry, covers: ImageLoader?, from: String?, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
                 if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(e.year?.toString(), languageName(e.language), if (e.borrowable) "Lent" else null)
+                val facts = listOfNotNull(e.year?.toString(), languageName(e.language), if (e.borrowable) "Lent" else null, from)
                 if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -447,11 +460,19 @@ private fun BookRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Unit) 
 }
 
 @Composable
-private fun SectionRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Unit) {
+private fun SectionRow(e: CatalogEntry, covers: ImageLoader?, from: String?, onClick: () -> Unit) {
+    val text: (@Composable () -> Unit)? = e.summary?.let { s -> { Text(s, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+        ?: e.authors.takeIf { it.isNotEmpty() }?.let { a -> { Text(a.joinToString(", "), maxLines = 1) } }
     ListItem(
         headlineContent = { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = e.summary?.let { s -> { Text(s, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
-            ?: e.authors.takeIf { it.isNotEmpty() }?.let { a -> { Text(a.joinToString(", "), maxLines = 1) } },
+        supportingContent = if (from == null) text else {
+            {
+                Column {
+                    text?.invoke()
+                    Text(from, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
         leadingContent = {
             if (e.thumbnail != null) WebBookCover(e.thumbnail, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp))
             else Icon(Icons.Outlined.Folder, null, Modifier.size(28.dp))

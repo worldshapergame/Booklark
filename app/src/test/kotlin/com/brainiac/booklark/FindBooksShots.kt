@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,7 +70,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Finding books: a catalogue's list with covers, the Internet Archive before a search, results with a lent book and
+ * Finding books: All first (Gutenberg's favourites, then results from every catalogue, each saying where it is from),
+ * a catalogue's list with covers, the Internet Archive before a search, results with a lent book and
  * one without a cover, Standard Ebooks for everyone, a problem; a book's sheet (files, folder, download), a lent
  * book's, adding a catalogue, and the library's download banner.
  */
@@ -129,7 +131,40 @@ class FindBooksShots {
         settle()
     }
 
-    private val catalogs = Catalog.BUILT_IN + Catalog("own-1", "Home library", Catalog.Kind.OPDS, "https://books.home.test/opds")
+    private val catalogs = listOf(Catalog.ALL) + Catalog.BUILT_IN + Catalog("own-1", "Home library", Catalog.Kind.OPDS, "https://books.home.test/opds")
+
+    @Test fun allComesFirstAndStartsWithGutenbergsFavourites() {
+        val list = listOf(
+            book("Frankenstein", "Mary Wollstonecraft Shelley", 1818),
+            book("Pride and Prejudice", "Jane Austen", 1813),
+            book("Moby Dick; Or, The Whale", "Herman Melville", 1851),
+            book("Romeo and Juliet", "William Shakespeare", 1597),
+        )
+        var picked: Catalog? = null
+        screen(FindView(catalogs, Catalog.ALL, heading = "Most downloaded on Project Gutenberg", entries = list), onPick = { picked = it })
+        compose.onNodeWithText("All").assertIsSelected()
+        compose.onNodeWithText("Search every catalogue").assertExists()
+        compose.onNodeWithText("1813 · English").assertExists()
+        captureScreenRoboImage("build/shots/find_all.png")
+        compose.onNodeWithText("Project Gutenberg").performClick()
+        assertEquals(Catalog.GUTENBERG, picked)
+    }
+
+    @Test fun allSaysWhereEachBookIsFrom() {
+        val list = listOf(
+            book("Alice's Adventures in Wonderland", "Lewis Carroll", 1865).copy(source = "gutenberg"),
+            book("Alice's Adventures Under Ground", "Lewis Carroll", 1886, covered = false).copy(source = "archive"),
+            book("The Annotated Alice", "Lewis Carroll", 1960, lent = true).copy(source = "openlibrary"),
+            book("Alice in Wonderland: A Play", "Alice Gerstenberg", 1915).copy(source = "own-1"),
+            book("Through the Looking-Glass", "Lewis Carroll", 1871).copy(source = "gutenberg"),
+        )
+        screen(FindView(catalogs, Catalog.ALL, query = "alice", heading = "Found for “alice”", entries = list))
+        compose.onNodeWithText("1865 · English · Project Gutenberg").assertExists()
+        compose.onNodeWithText("1886 · English · Internet Archive").assertExists()
+        compose.onNodeWithText("1960 · English · Lent · Open Library").assertExists()
+        compose.onNodeWithText("1915 · English · Home library").assertExists()
+        captureScreenRoboImage("build/shots/find_all_results.png")
+    }
 
     @Test fun mostDownloaded() {
         val list = listOf(
@@ -150,8 +185,8 @@ class FindBooksShots {
         captureScreenRoboImage("build/shots/find_gutenberg.png")
         compose.onNodeWithText("Pride and Prejudice").performClick()
         assertEquals("Pride and Prejudice", opened?.title)
-        compose.onNodeWithText("Internet Archive").performClick()
-        assertEquals(Catalog.ARCHIVE, picked)
+        compose.onNodeWithText("Standard Ebooks").performClick()
+        assertEquals(Catalog.STANDARD_EBOOKS, picked)
     }
 
     @Test fun theArchiveBeforeASearch() {

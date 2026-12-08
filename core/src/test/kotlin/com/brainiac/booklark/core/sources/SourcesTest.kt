@@ -311,4 +311,24 @@ class SourcesTest {
         assertNull(LanguageCodes.code(null))
         assertNull(LanguageCodes.code(" "))
     }
+
+    @Test fun mixingKeepsEachBookOnce() {
+        fun e(title: String, author: String?, lent: Boolean = false, id: String = title) =
+            CatalogEntry(id, title, listOfNotNull(author), borrowable = lent)
+        val mixed = CatalogMix.mix(
+            listOf(
+                listOf(e("Pride and Prejudice", "Jane Austen", lent = true), e("Emma", "Jane Austen")),
+                listOf(e("Pride & prejudice : a novel", "Austen, Jane, 1775-1817", id = "pp-scan"), e("Persuasion", "Austen, Jane")),
+                listOf(e("The Pride and Prejudice", "Seth Grahame-Smith")),
+            ),
+        )
+        // a lent copy gives way to one to download; a book of the same name by someone else is another book
+        assertEquals(listOf("pp-scan", "The Pride and Prejudice", "Emma", "Persuasion"), mixed.map { it.id })
+        // sections without an author stay apart, even of one name
+        val more = CatalogEntry("a", "More", section = "https://one.test/more")
+        val other = CatalogEntry("b", "More", section = "https://two.test/more")
+        assertEquals(2, CatalogMix.mix(listOf(listOf(more), listOf(other))).size)
+        // going on from a list already there leaves out what it has
+        assertEquals(listOf("Emma", "Sense and Sensibility"), CatalogMix.mix(listOf(listOf(e("Emma", "Jane Austen", id = "x"), e("Sense and Sensibility", "Jane Austen"))), listOf(e("Emma", "Jane Austen"))).map { it.title })
+    }
 }

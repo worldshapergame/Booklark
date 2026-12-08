@@ -3,18 +3,26 @@ package com.brainiac.booklark.sources
 import android.util.Base64
 import com.brainiac.booklark.core.sources.CatalogEntry
 import com.brainiac.booklark.core.sources.CatalogException
+import com.brainiac.booklark.core.sources.CatalogMix
 import com.brainiac.booklark.core.sources.CatalogPage
 import com.brainiac.booklark.core.sources.Gutenberg
 import com.brainiac.booklark.core.sources.InternetArchive
 import com.brainiac.booklark.core.sources.OpenLibrary
 import com.brainiac.booklark.core.sources.Opds
 import com.brainiac.booklark.translation.GeminiSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.util.UUID
@@ -29,12 +37,14 @@ data class Catalog(
     /** An added catalogue's user name, when it asks for a sign-in. */
     val user: String? = null,
 ) {
-    enum class Kind { GUTENBERG, ARCHIVE, OPEN_LIBRARY, STANDARD_EBOOKS, OPDS }
+    enum class Kind { ALL, GUTENBERG, ARCHIVE, OPEN_LIBRARY, STANDARD_EBOOKS, OPDS }
 
     /** Added by the reader (and so can be removed). */
     val own get() = kind == Kind.OPDS
 
     companion object {
+        /** Every catalogue that can be searched, searched at once. */
+        val ALL = Catalog("all", "All", Kind.ALL)
         val GUTENBERG = Catalog("gutenberg", "Project Gutenberg", Kind.GUTENBERG)
         val ARCHIVE = Catalog("archive", "Internet Archive", Kind.ARCHIVE)
         val OPEN_LIBRARY = Catalog("openlibrary", "Open Library", Kind.OPEN_LIBRARY)
@@ -99,11 +109,12 @@ class Catalogs(
         Catalog.Kind.GUTENBERG -> page(catalog, GUTENBERG_START).copy(title = "Most downloaded")
         Catalog.Kind.STANDARD_EBOOKS -> page(catalog, Catalog.STANDARD_EBOOKS_NEW).copy(title = "Newest books")
         Catalog.Kind.OPDS -> page(catalog, catalog.url!!)
-        Catalog.Kind.ARCHIVE, Catalog.Kind.OPEN_LIBRARY -> null
+        Catalog.Kind.ALL, Catalog.Kind.ARCHIVE, Catalog.Kind.OPEN_LIBRARY -> null
     }
 
     /** The books [catalog] finds for [words]. */
     suspend fun search(catalog: Catalog, words: String): CatalogPage = when (catalog.kind) {
+        Catalog.Kind.ALL -> together(_list.value.filter { canSearch(it) }.map { it to null }, words)
         Catalog.Kind.GUTENBERG -> Gutenberg.tidy(page(catalog, Opds.searchUrl(Gutenberg.SEARCH, words)))
         Catalog.Kind.ARCHIVE -> archive(words, 1)
         Catalog.Kind.OPEN_LIBRARY -> openLibrary(words, 1)
@@ -113,6 +124,9 @@ class Catalogs(
 
     /** A page [catalog] links to: a section, or the next page of a list (for a search, the address it gave). */
     suspend fun page(catalog: Catalog, url: String): CatalogPage {
+        url.toHttpUrlOrNull()?.takeIf { it.host == INVALID && it.queryParameter(ALL_MORE) != null }?.let { u ->
+            return together(_list.value.mapNotNull { c -> u.queryParameter(c.id)?.let { c to it } }, null)
+        }
         Regex("[?&]__booklark_(archive|openlibrary)=([^&]*)&page=(\\d+)").find(url)?.let { m ->
             val words = java.net.URLDecoder.decode(m.groupValues[2], "UTF-8")
             val n = m.groupValues[3].toInt()
@@ -201,9 +215,40 @@ class Catalogs(
 
     /** The next page of a search that isn't OPDS, as an address [page] knows again. */
     private fun more(kind: String, words: String, n: Int) =
-        "https://booklark.invalid/?__booklark_$kind=${java.net.URLEncoder.encode(words, "UTF-8")}&page=$n"
+        "https://$INVALID/?__booklark_$kind=${java.net.URLEncoder.encode(words, "UTF-8")}&page=$n"
+
+    /**
+     * A search of several catalogues at once ([words]), or the next pages of one ([sources] with the address of each
+     * one's next page): asked together, each given [TOGETHER_WAIT] to answer, and made one list with each book's
+     * catalogue named (books only). Catalogues that fail are left out; only when all of them fail is that an error. Its next page
+     * is an address [page] knows again, holding each catalogue's own next page.
+     */
+    private suspend fun together(sources: List<Pair<Catalog, String?>>, words: String?): CatalogPage = coroutineScope {
+        val answers = sources.map { (c, next) ->
+            async {
+                try {
+                    Result.success(withTimeout(TOGETHER_WAIT) { if (next != null) page(c, next) else search(c, words!!) })
+                } catch (e: TimeoutCancellationException) {
+                    Result.failure(CatalogException("${c.name} took too long to answer"))
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+            }
+        }.awaitAll()
+        val got = sources.zip(answers).mapNotNull { (s, r) -> r.getOrNull()?.let { s.first to it } }
+        if (got.isEmpty()) throw answers.firstNotNullOfOrNull { it.exceptionOrNull() } ?: CatalogException("There is no catalogue to search")
+        // books only: a catalogue's own ways on ("Authors", "Subjects") belong to it, not to a list of them all
+        val entries = CatalogMix.mix(got.map { (c, p) -> p.entries.filter { leadsToBook(c, it) }.map { it.copy(source = c.id) } })
+        val nexts = got.mapNotNull { (c, p) -> p.next?.let { c to it } }
+        val next = if (nexts.isEmpty()) null else "https://$INVALID/".toHttpUrl().newBuilder().addQueryParameter(ALL_MORE, "1")
+            .apply { nexts.forEach { (c, url) -> addQueryParameter(c.id, url) } }.build().toString()
+        CatalogPage(null, entries, next)
+    }
 
     companion object {
+        /** How long a search of them all waits for each catalogue. */
+        const val TOGETHER_WAIT = 20_000L
+        private const val INVALID = "booklark.invalid"
+        private const val ALL_MORE = "__booklark_all"
+
         /** Gutenberg's most downloaded books, the page its catalogue starts with. */
         const val GUTENBERG_START = "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads"
     }

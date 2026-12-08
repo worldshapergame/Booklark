@@ -115,14 +115,29 @@ jobs:
       - name: Translation models
         run: gradle --no-daemon -q :translate:fetchModels -Pinto="$HOME/.cache/booklark/translate"
       # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
-      # tests draw their pages in these fonts
+      # tests draw their pages in these fonts. Their packages are kept between runs (per runner image, starting from
+      # the last one's): Ubuntu's mirror has crawled at a package a minute, past the step's time
+      - name: Package cache key
+        id: debs
+        run: echo "key=debs-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/debs
+          key: ${{ steps.debs.outputs.key }}
+          restore-keys: debs-
       - name: ffprobe, poppler and fonts
         # once sat for over 50 minutes: the image's man-db trigger is slow, and a stuck mirror would wait for hours
         timeout-minutes: 10
         run: |
           sudo rm -f /var/lib/man-db/auto-update
+          debs="$HOME/.cache/booklark/debs"
+          mkdir -p "$debs"
+          # apt takes a kept package whose version is still the one it wants, and fetches only the others
+          if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
           sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=30
-          sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
+          sudo apt-get install -y -q --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30 ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then rm -f "$debs"/*.deb; cp /var/cache/apt/archives/*.deb "$debs/"; fi
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
