@@ -213,6 +213,20 @@ jobs:
         with:
           name: booklark-apk
           path: dist
+      # what the app's updater reads to know the build: its version (the APK job's), commit and SHA-256
+      - name: The build's note
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          apk = "dist/booklark.apk"
+          run = int(os.environ["GITHUB_RUN_NUMBER"])
+          note = {
+              "versionCode": run, "versionName": f"0.1.{run}", "commit": os.environ["GITHUB_SHA"],
+              "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk),
+          }
+          json.dump(note, open("dist/booklark.json", "w"), indent=1)
+          print(note)
+          PY
       # every push to main refreshes the "Latest build" pre-release; a v* tag makes a proper release
       - name: Move the latest tag
         if: github.ref == 'refs/heads/main'
@@ -227,10 +241,14 @@ jobs:
           name: Latest build
           prerelease: true
           make_latest: false
-          body: Built automatically from the newest commit on main (${{ github.sha }}). Install booklark.apk on your phone.
-          files: dist/booklark.apk
+          body: Built automatically from the newest commit on main (${{ github.sha }}). Install booklark.apk on your phone; it then updates itself from here (Library ⋮ > Updates).
+          files: |
+            dist/booklark.apk
+            dist/booklark.json
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/booklark.apk
+          files: |
+            dist/booklark.apk
+            dist/booklark.json

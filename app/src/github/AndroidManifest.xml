@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Builds from GitHub install their own updates (see update/Updates.kt). The Play build leaves this out: Play
+     updates its apps itself, and doesn't let them install apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- from Android 12, an update Booklark installed itself before can go in without asking -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <receiver android:name="com.brainiac.booklark.update.InstallReceiver" android:exported="false" />
+    </application>
+</manifest>

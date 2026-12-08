@@ -20,6 +20,7 @@ import com.brainiac.booklark.speech.Voice
 import com.brainiac.booklark.ui.audiobook.AudiobooksScreen
 import com.brainiac.booklark.ui.audiobook.BookToMake
 import com.brainiac.booklark.ui.audiobook.MakeAudiobookSheet
+import com.brainiac.booklark.ui.audiobook.PlaceDialog
 import com.brainiac.booklark.ui.audiobook.YouTubeDialog
 import com.brainiac.booklark.ui.audiobook.partName
 import com.brainiac.booklark.ui.theme.BooklarkTheme
@@ -57,7 +58,7 @@ class AudiobookShots {
             "The-Orchard-Book-1765100000.mp4", 1, "The Orchard Book", "Ada Lane", null, video = true, durationMs = 3 * 3_600_000L + 12 * 60_000L,
             chapters = listOf(Chapter(0, "Prologue"), Chapter(400_000, "The Orchard"), Chapter(4_000_000, "The River"), Chapter(8_000_000, "The Lantern")),
             voice = "Supertonic Female 1", credit = "Voice: Supertonic 3 by Supertone Inc., under the OpenRAIL-M licence.",
-            language = "en", made = 2, size = 168_000_000,
+            language = "en", made = 2, size = 168_000_000, uri = "content://media/external_primary/downloads/41", place = "Downloads",
         ),
         Audiobook(
             "Notes-1765000000.m4b", 2, "Notes from the Garden", null, "The River to The Lantern", video = false, durationMs = 41 * 60_000L,
@@ -73,7 +74,13 @@ class AudiobookShots {
 
     @Test fun makeDialog() {
         var made: Triple<Boolean, Int?, Int?>? = null
-        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}) { v, a, b -> made = Triple(v, a, b) } } }
+        var changing = false
+        compose.setContent {
+            BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", { changing = true }) { v, a, b -> made = Triple(v, a, b) } }
+        }
+        compose.onNodeWithText("Saved to Downloads").assertExists()
+        compose.onNodeWithText("Change").performClick()
+        assertTrue("the place can be changed", changing)
         compose.onNodeWithText("Video").performClick()
         compose.onNodeWithText("Some chapters").performClick()
         compose.onNodeWithText("To: Prologue").performClick()
@@ -85,14 +92,14 @@ class AudiobookShots {
     }
 
     @Test fun makeDialogWhileLooking() {
-        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", null, {}) { _, _, _ -> } } }
+        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", null, {}, "Downloads", {}) { _, _, _ -> } } }
         compose.onNodeWithText("Looking through the book").assertExists()
         captureScreenRoboImage("build/shots/audiobook_make_looking.png")
     }
 
     @Test fun theWholeBookByDefault() {
         var made: Triple<Boolean, Int?, Int?>? = null
-        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}) { v, a, b -> made = Triple(v, a, b) } } }
+        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", {}) { v, a, b -> made = Triple(v, a, b) } } }
         compose.onNodeWithText("Make").performClick()
         assertEquals(Triple(false, null, null), made)
     }
@@ -102,8 +109,8 @@ class AudiobookShots {
         var uploaded: Audiobook? = null
         compose.setContent {
             BooklarkTheme {
-                AudiobooksScreen(made, jobs, {}, onStop = { stopped = it }, onDismiss = {}, onPlay = {}, onShare = {}, onSave = {},
-                    onUpload = { uploaded = it }, onDelete = {})
+                AudiobooksScreen(made, jobs, {}, place = "Downloads", onChangePlace = {}, onStop = { stopped = it }, onDismiss = {},
+                    onPlay = {}, onShare = {}, onSave = {}, onUpload = { uploaded = it }, onDelete = {})
             }
         }
         compose.onRoot().captureRoboImage("build/shots/audiobooks.png")
@@ -112,10 +119,28 @@ class AudiobookShots {
         compose.onNodeWithText("Making the video of The Orchard Book").assertExists()
         compose.onNodeWithText("Waiting to make the audiobook of Notes from the Garden: Prologue").assertExists()
         compose.onNodeWithText("The audiobook of A Long Book wasn't made").assertExists()
+        compose.onNodeWithText("Saved to Downloads").assertExists()
+        compose.onNodeWithText("In Downloads").assertExists()
+        // one made before audiobooks were saved elsewhere
+        compose.onNodeWithText("Kept in Booklark").assertExists()
+    }
+
+    @Test fun whereTheyAreSaved() {
+        var chosen = ""
+        compose.setContent {
+            BooklarkTheme { PlaceDialog(downloads = false, folder = "Audiobooks", onDownloads = { chosen = "downloads" }, onFolder = { chosen = "folder" }, onDismiss = {}) }
+        }
+        compose.onNodeWithText("Audiobooks").assertExists()
+        captureScreenRoboImage("build/shots/audiobooks_place.png")
+        compose.onNodeWithText("Downloads").performClick()
+        assertEquals("downloads", chosen)
+        compose.onNodeWithText("Tap to choose another").performClick()
+        assertEquals("folder", chosen)
     }
 
     @Test fun noAudiobooksYet() {
-        compose.setContent { BooklarkTheme { AudiobooksScreen(emptyList(), emptyList(), {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { BooklarkTheme { AudiobooksScreen(emptyList(), emptyList(), {}, "Audiobooks", {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.onNodeWithText("Saved to Audiobooks").assertExists()
         compose.onNodeWithText("No audiobooks yet").assertExists()
         compose.onRoot().captureRoboImage("build/shots/audiobooks_empty.png")
     }

@@ -56,10 +56,17 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     }
                 }
                 if (!part0.renameTo(file)) throw AudiobookException("The audiobook couldn't be put in its place")
+                val size = file.length()
+                setProgress(workDataOf(WAITING to false, PROGRESS to 1f, SAVING to true))
+                if (inForeground) setForegroundAsync(info(saving = true))
+                // to Downloads, or the folder chosen; kept inside Booklark when neither will have it
+                val saved = books.place.save(file, name)
+                if (saved != null) file.delete()
                 val a = Audiobook(
                     name = name, book = book.id, title = book.title, author = book.author, part = part, video = video,
                     durationMs = made.durationMs, chapters = made.chapters, voice = made.voice, credit = made.credit,
-                    language = made.language, made = System.currentTimeMillis(), size = file.length(),
+                    language = made.language, made = System.currentTimeMillis(), size = size,
+                    uri = saved?.uri?.toString(), place = saved?.place,
                 )
                 File(books.dir, name + Audiobooks.NOTE).writeText(a.toJson())
                 books.changed()
@@ -102,7 +109,7 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
         return manager
     }
 
-    private fun info(p: MakingProgress? = null, waiting: Boolean = false): ForegroundInfo {
+    private fun info(p: MakingProgress? = null, waiting: Boolean = false, saving: Boolean = false): ForegroundInfo {
         channel()
         val kind = if (video) "video" else "audiobook"
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
@@ -111,11 +118,12 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
             .setContentText(
                 when {
                     waiting -> "After the one being made"
+                    saving -> "Saving it to ${graph.audiobooks.place.name()}"
                     p == null -> "Starting"
                     else -> listOfNotNull("${(p.fraction * 100).toInt()}%", AudiobookText.timestamp(p.heardMs) + " so far", p.chapter).joinToString(" · ")
                 },
             )
-            .setProgress(1000, ((p?.fraction ?: 0f) * 1000).toInt(), p == null)
+            .setProgress(1000, ((p?.fraction ?: 0f) * 1000).toInt(), p == null || saving)
             .setContentIntent(open())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -133,7 +141,7 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("The ${if (a.video) "video" else "audiobook"} of ${a.title} is made")
-            .setContentText("${AudiobookText.timestamp(a.durationMs)} long. Tap to play, share or upload it.")
+            .setContentText("${AudiobookText.timestamp(a.durationMs)} long, ${a.place?.let { "in $it" } ?: "kept in Booklark"}. Tap to play, share or upload it.")
             .setContentIntent(open())
             .setAutoCancel(true)
             .build()
@@ -157,6 +165,7 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val PROGRESS = "progress"
         const val HEARD = "heard"
         const val CHAPTER = "chapter"
+        const val SAVING = "saving"
         const val MESSAGE = "message"
         private const val CHANNEL = "audiobooks"
         private const val NOTE = 7400

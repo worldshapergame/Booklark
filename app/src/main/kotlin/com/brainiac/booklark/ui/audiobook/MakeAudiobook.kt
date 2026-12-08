@@ -74,10 +74,15 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
         }
     }
     DisposableEffect(book.id) { onDispose { source?.close() } }
-    // the progress is shown in a notification, which needs leave on Android 13 and later
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // the progress is shown in a notification, which needs leave on Android 13 and later; saving to Downloads needs it on 9 and older
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val place = graph.audiobooks.place
+    val placeName by placeName(place)
+    var choosing by remember { mutableStateOf(false) }
+    PlaceChooser(place, choosing) { choosing = false }
     MakeAudiobookSheet(
         book.title, found, onClose = onClose,
+        place = placeName, onChangePlace = { choosing = true },
         onMake = { video, first, last ->
             val f = found?.getOrNull() ?: return@MakeAudiobookSheet
             val whole = first == null || last == null
@@ -85,7 +90,10 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
             val part = if (whole) null else partName(f.chapters, first!!, last!!)
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else if (place.needsLeave) {
+                // asked now, while it is being made; without it the audiobook stays inside Booklark
+                ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
             graph.audiobooks.make(AudiobookRequest(book.id, book.title, pages.first, pages.last + 1, video, part))
             onMade()
@@ -99,7 +107,11 @@ fun partName(chapters: List<Part>, first: Int, last: Int): String =
 
 /** The dialog's face: the choices, and the rights to share what is made. [onMake] gets null chapters for the whole book. */
 @Composable
-fun MakeAudiobookSheet(title: String, found: Result<BookToMake>?, onClose: () -> Unit, onMake: (video: Boolean, first: Int?, last: Int?) -> Unit) {
+fun MakeAudiobookSheet(
+    title: String, found: Result<BookToMake>?, onClose: () -> Unit,
+    place: String, onChangePlace: () -> Unit,
+    onMake: (video: Boolean, first: Int?, last: Int?) -> Unit,
+) {
     var video by rememberSaveable { mutableStateOf(false) }
     var some by rememberSaveable { mutableStateOf(false) }
     var first by rememberSaveable { mutableIntStateOf(0) }
@@ -144,6 +156,7 @@ fun MakeAudiobookSheet(title: String, found: Result<BookToMake>?, onClose: () ->
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                SaveToRow(place, onChangePlace, Modifier.padding(top = 6.dp))
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(top = 8.dp)) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)

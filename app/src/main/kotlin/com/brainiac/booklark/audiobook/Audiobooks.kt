@@ -1,6 +1,11 @@
 package com.brainiac.booklark.audiobook
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.util.Log
+import androidx.core.content.FileProvider
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -14,6 +19,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 
 /** What to make: pages [from] until [until] of [book], as a video or as an audiobook; [part] names them when not the whole book. */
@@ -28,11 +34,13 @@ data class AudiobookJob(
 }
 
 /**
- * The audiobooks made, in their own folder (each file with a note beside it that says what it is), and those being
- * made, by [AudiobookWorker], one at a time, in the background, with their progress in a notification.
+ * The audiobooks made and those being made, by [AudiobookWorker], one at a time, in the background, with their
+ * progress in a notification. Each is made inside Booklark, then saved where [place] says (Downloads unless another
+ * folder was chosen); a note inside Booklark says what it is and where it went.
  */
 class Audiobooks(private val context: Context) {
     val dir = File(context.filesDir, FOLDER)
+    val place = AudiobookPlace(context)
     private val version = MutableStateFlow(0)
     private val work by lazy { WorkManager.getInstance(context) }
 
@@ -46,14 +54,46 @@ class Audiobooks(private val context: Context) {
         }
     }
 
+    /** Those made whose file is still there (one deleted from Downloads by hand is no longer listed). */
     fun list(): List<Audiobook> =
         dir.listFiles { f -> f.name.endsWith(NOTE) }.orEmpty()
-            .mapNotNull { n -> runCatching { Audiobook.fromJson(n.readText()) }.getOrNull()?.takeIf { file(it).isFile } }
+            .mapNotNull { n -> runCatching { Audiobook.fromJson(n.readText()) }.getOrNull()?.takeIf(::exists) }
             .sortedByDescending { it.made }
 
+    /** Its file inside Booklark: where it is made, and where those made before audiobooks were saved elsewhere stay. */
     fun file(a: Audiobook) = File(dir, a.name)
 
+    /** Where it is: a file, or the address Downloads or the folder's app gave it. */
+    fun uri(a: Audiobook): Uri = a.uri?.let(Uri::parse) ?: Uri.fromFile(file(a))
+
+    /** An address other apps can open it by (to play, share or upload it). */
+    fun shared(a: Audiobook): Uri {
+        val u = uri(a)
+        return if (u.scheme == "file") FileProvider.getUriForFile(context, context.packageName + ".files", File(u.path!!)) else u
+    }
+
+    fun open(a: Audiobook): InputStream? = uri(a).let { u ->
+        if (u.scheme == "file") File(u.path!!).inputStream() else context.contentResolver.openInputStream(u)
+    }
+
+    fun exists(a: Audiobook): Boolean {
+        val u = uri(a)
+        if (u.scheme == "file") return File(u.path!!).isFile
+        return runCatching {
+            context.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(false)
+    }
+
+    /** Deletes it where it was saved, and its note. */
     fun delete(a: Audiobook) {
+        val u = uri(a)
+        runCatching {
+            when {
+                u.scheme == "file" -> File(u.path!!).delete()
+                DocumentsContract.isDocumentUri(context, u) -> DocumentsContract.deleteDocument(context.contentResolver, u)
+                else -> context.contentResolver.delete(u, null, null)
+            }
+        }.onFailure { Log.w("Audiobooks", "$u couldn't be deleted", it) }
         file(a).delete()
         File(dir, a.name + NOTE).delete()
         changed()

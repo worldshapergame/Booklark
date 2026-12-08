@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.HeartBroken
@@ -97,6 +98,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
 import com.brainiac.booklark.ui.scan.ScanBanner
+import com.brainiac.booklark.ui.update.UpdateBanner
+import com.brainiac.booklark.ui.update.UpdatesDialog
 import com.brainiac.booklark.ui.scan.ScanDialog
 import com.brainiac.booklark.ui.scan.ScanStart
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -150,6 +153,8 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var mods by rememberSaveable { mutableStateOf(false) }
     var voices by rememberSaveable { mutableStateOf(false) }
     var audiobooks by rememberSaveable { mutableStateOf(false) }
+    var updating by rememberSaveable { mutableStateOf(false) }
+    val update by graph.updates.state.collectAsStateWithLifecycle()
     var audiobookOf by rememberSaveable { mutableStateOf<Long?>(null) }
     var scanning by rememberSaveable { mutableStateOf<ScanStart?>(null) }
     var scanningBook by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -266,6 +271,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onMods = { mods = true },
                     onVoices = { voices = true },
                     onAudiobooks = { audiobooks = true },
+                    onUpdates = if (graph.updates.enabled) ({ updating = true }) else null,
                 )
             },
             floatingActionButton = {
@@ -289,6 +295,12 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     container = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh,
                     content = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface,
                 )
+                UpdateBanner(
+                    update,
+                    container = if (shelf) Color(0xFF2B1E14) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    content = if (shelf) ShelfInk else MaterialTheme.colorScheme.onSurface,
+                    onInstall = graph.updates::install, onOpen = { updating = true },
+                )
                 when {
                     searching -> ListView(ui.items, header, slot)
                     ui.settings.libraryView == LibraryView.SHELF -> ShelfView(ui.items, ui.settings.shelfWood, coverWidth, header, slot)
@@ -304,6 +316,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     if (mods) ModsDialog(graph) { mods = false }
     if (voices) VoicesDialog(graph) { voices = false }
     if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
+    if (updating) UpdatesDialog(graph.updates) { updating = false }
     scanning?.let { start ->
         ScanDialog(graph, ui.library, scanningBook, start, ui.folder) { scanning = null; scanningBook = null }
     }
@@ -346,7 +359,7 @@ private fun LibraryBar(
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
     onBackup: () -> Unit = {}, onRestore: () -> Unit = {}, onAbout: () -> Unit = {}, onMods: () -> Unit = {},
-    onVoices: () -> Unit = {}, onAudiobooks: () -> Unit = {},
+    onVoices: () -> Unit = {}, onAudiobooks: () -> Unit = {}, onUpdates: (() -> Unit)? = null,
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -407,6 +420,7 @@ private fun LibraryBar(
                         DropdownMenuItem({ Text("Audiobooks") }, { more = false; onAudiobooks() }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) })
                         DropdownMenuItem({ Text("Voices and models") }, { more = false; onVoices() }, leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null) })
                         DropdownMenuItem({ Text("Mods") }, { more = false; onMods() }, leadingIcon = { Icon(Icons.Outlined.Extension, null) })
+                        onUpdates?.let { DropdownMenuItem({ Text("Updates") }, { more = false; it() }, leadingIcon = { Icon(Icons.Outlined.SystemUpdate, null) }) }
                         DropdownMenuItem({ Text("About Booklark") }, { more = false; onAbout() }, leadingIcon = { Icon(Icons.Outlined.Info, null) })
                     }
                 }

@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.audiobook.Audiobook
@@ -68,7 +67,6 @@ import com.brainiac.booklark.core.audiobook.AudiobookText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.UUID
 
 /** The YouTube app, which takes a video shared to it into its upload screen. */
@@ -85,13 +83,17 @@ fun AudiobooksDialog(graph: AppGraph, onClose: () -> Unit) {
     var saving by remember { mutableStateOf<Audiobook?>(null) }
     var deleting by remember { mutableStateOf<Audiobook?>(null) }
     var uploading by remember { mutableStateOf<Audiobook?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    val place by placeName(books.place)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val a = saving ?: return@rememberLauncherForActivityResult
         saving = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri)?.use { out -> books.file(a).inputStream().use { it.copyTo(out, 1 shl 16) } } != null }.getOrDefault(false)
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out -> books.open(a)!!.use { it.copyTo(out, 1 shl 16) } } != null
+                }.getOrDefault(false)
             }
             Toast.makeText(context, if (ok) "Saved" else "It couldn't be saved there", Toast.LENGTH_SHORT).show()
         }
@@ -100,10 +102,11 @@ fun AudiobooksDialog(graph: AppGraph, onClose: () -> Unit) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         AudiobooksScreen(
             made, jobs, onClose = onClose,
+            place = place, onChangePlace = { choosing = true },
             onStop = books::stop, onDismiss = books::dismiss,
-            onPlay = { a -> open(context, uriOf(context, books.file(a)), a.mime) },
+            onPlay = { a -> open(context, books.shared(a), a.mime) },
             onShare = { a ->
-                val send = Intent(Intent.ACTION_SEND).setType(a.mime).putExtra(Intent.EXTRA_STREAM, uriOf(context, books.file(a)))
+                val send = Intent(Intent.ACTION_SEND).setType(a.mime).putExtra(Intent.EXTRA_STREAM, books.shared(a))
                     .putExtra(Intent.EXTRA_SUBJECT, a.sharedTitle).putExtra(Intent.EXTRA_TITLE, a.sharedTitle)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -115,7 +118,7 @@ fun AudiobooksDialog(graph: AppGraph, onClose: () -> Unit) {
         uploading?.let { a ->
             YouTubeDialog(
                 a, onCopy = { label, text -> copy(context, label, text) },
-                onOpen = { uploading = null; toYouTube(context, a, uriOf(context, books.file(a))) },
+                onOpen = { uploading = null; toYouTube(context, a, books.shared(a)) },
                 onDismiss = { uploading = null },
             )
         }
@@ -123,19 +126,24 @@ fun AudiobooksDialog(graph: AppGraph, onClose: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { deleting = null },
                 title = { Text("Delete this ${if (a.video) "video" else "audiobook"}?") },
-                text = { Text("${a.sharedTitle}, ${size(context, a.size)}. Copies saved or shared elsewhere stay.") },
+                text = { Text("${a.sharedTitle}, ${size(context, a.size)}, ${where(a)}. Copies saved or shared elsewhere stay.") },
                 confirmButton = { TextButton({ deleting = null; scope.launch(Dispatchers.IO) { books.delete(a) } }) { Text("Delete") } },
                 dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
             )
         }
+        PlaceChooser(books.place, choosing) { choosing = false }
     }
 }
+
+/** Where it is: "in Downloads", "in Audiobooks" (a folder chosen), or kept inside Booklark. */
+fun where(a: Audiobook): String = a.place?.let { "in $it" } ?: "kept in Booklark"
 
 /** The list's face: what is being made (with its progress and a button to stop it), then what was made. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudiobooksScreen(
     made: List<Audiobook>, jobs: List<AudiobookJob>, onClose: () -> Unit,
+    place: String, onChangePlace: () -> Unit,
     onStop: (UUID) -> Unit, onDismiss: (UUID) -> Unit,
     onPlay: (Audiobook) -> Unit, onShare: (Audiobook) -> Unit, onSave: (Audiobook) -> Unit,
     onUpload: (Audiobook) -> Unit, onDelete: (Audiobook) -> Unit,
@@ -148,6 +156,7 @@ fun AudiobooksScreen(
             Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { SaveToRow(place, onChangePlace) }
             if (made.isEmpty() && jobs.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.Headphones, null, Modifier.padding(bottom = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,12 +180,13 @@ fun AudiobooksScreen(
                             ).joinToString(" · "),
                             Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
                         )
+                        Text(where(a).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Read by ${a.voice}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(Modifier.padding(top = 4.dp)) {
                             Action(Icons.Outlined.PlayArrow, "Play") { onPlay(a) }
                             if (a.video) Action(Icons.Outlined.Upload, "Upload to YouTube") { onUpload(a) }
                             Action(Icons.Outlined.Share, "Share") { onShare(a) }
-                            Action(Icons.Outlined.SaveAlt, "Save to…") { onSave(a) }
+                            Action(Icons.Outlined.SaveAlt, "Save a copy") { onSave(a) }
                             Action(Icons.Outlined.Delete, "Delete") { onDelete(a) }
                         }
                     }
@@ -272,8 +282,6 @@ private fun Copyable(label: String, text: String, lines: Int = 2, onCopy: () -> 
         }
     }
 }
-
-private fun uriOf(context: Context, file: File): Uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
 
 private fun copy(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))

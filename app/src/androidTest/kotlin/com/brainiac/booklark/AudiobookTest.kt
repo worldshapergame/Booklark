@@ -4,6 +4,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,14 +136,39 @@ class AudiobookTest {
             assertNotNull("made and listed (${graph.audiobooks.jobs.first()})", list)
             val a = list!!.first { it.book == book.id }
             assertTrue(a.name.endsWith(".m4b"))
-            assertTrue(graph.audiobooks.file(a).length() == a.size && a.size > 10_000)
+            assertTrue(a.size > 10_000)
+            // saved to Downloads under its own name (not "….m4b.m4a"), and no longer inside Booklark
+            assertEquals("Downloads", a.place)
+            assertTrue(a.uri, a.uri!!.startsWith("content://media/"))
+            assertFalse(graph.audiobooks.file(a).exists())
+            assertEquals(a.name, nameOf(Uri.parse(a.uri)))
+            assertEquals(a.size, graph.audiobooks.open(a)!!.use { it.readBytes().size.toLong() })
+            assertTrue(graph.audiobooks.exists(a))
             assertEquals(3, a.chapters.size)
             assertTrue(a.description, a.description.contains("Read aloud by a machine voice (Hum)"))
             assertEquals("Three Chapters, by Ada Lane (audiobook)", a.sharedTitle)
+            graph.audiobooks.delete(a)
+            assertFalse("deleted from Downloads too", graph.audiobooks.exists(a))
         } finally {
             shown.close()
         }
     }
+
+    @Test fun aVideoKeepsItsNameInDownloads() {
+        val f = File(dir, "Clip-1.mp4").apply { writeBytes(ByteArray(4096) { it.toByte() }) }
+        val saved = graph.audiobooks.place.save(f, f.name)
+        assertNotNull(saved)
+        try {
+            assertEquals("Downloads", saved!!.place)
+            assertEquals("Clip-1.mp4", nameOf(saved.uri))
+            assertEquals(4096, app.contentResolver.openInputStream(saved.uri)!!.use { it.readBytes().size })
+        } finally {
+            saved?.let { app.contentResolver.delete(it.uri, null, null) }
+        }
+    }
+
+    private fun nameOf(uri: Uri): String? =
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
     private fun retrieve(file: File, check: (MediaMetadataRetriever) -> Unit) {
         val m = MediaMetadataRetriever()
