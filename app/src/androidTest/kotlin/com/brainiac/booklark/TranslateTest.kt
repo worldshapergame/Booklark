@@ -3,16 +3,21 @@ package com.brainiac.booklark
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.translate.BergamotEngine
 import com.brainiac.booklark.translate.BookTranslation
 import com.brainiac.booklark.translate.Routing
 import com.brainiac.booklark.translate.TranslationCatalog
 import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
+import com.brainiac.booklark.ui.reader.OverDrawing
+import com.brainiac.booklark.ui.reader.OverPage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +115,58 @@ class TranslateTest {
             }
             val original = translations.original(book, "it", italian)
             assertEquals("The old fisherman walked slowly to the harbour.", original)
+        } finally {
+            graph.library.deleteBooks(listOf(id))
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * A PDF's page translated where it stands: its paragraphs found, translated into Italian with the real model, and
+     * set over the page as drawn, each inside the page, covered in the page's white and set in its black ink. The
+     * page's number, with no words, is left as it is.
+     */
+    @Test fun aPdfPageIsTranslatedOverIt() = runBlocking<Unit> {
+        val graph = app.graph
+        val catalog = TranslationCatalog.BUILT_IN
+        val pack = catalog.pack(catalog.model("en", "it")!!)
+        models.downloader.fetch(pack, models.dir(pack))
+        val dir = File(app.cacheDir, "translate-pages").apply { deleteRecursively(); mkdirs() }
+        val made = Fixtures.printedPdf(File(dir, "printed.pdf"))
+        val id = graph.importer.importFile(made.file, "printed.pdf", null)!!
+        graph.library.setLanguage(id, "en")
+        val book = graph.library.book(id)!!
+        try {
+            assertTrue(graph.translations.overPages(book))
+            MuBook.open(made.file, "application/pdf").use { mu ->
+                val started = System.nanoTime()
+                val page = graph.pageTranslations.page(book, mu, 0, "it", null)
+                Log.i(TAG, "a page in %.1f s".format((System.nanoTime() - started) / 1e9))
+                assertTrue("$page", page is PageTranslations.Page.Ready)
+                val ready = page as PageTranslations.Page.Ready
+                val italian = ready.blocks.joinToString("\n") { it.translation }
+                Log.i(TAG, italian)
+                val things = listOf("frutteto", "fiume", "lanterna", "prato", "porto", "camino", "salice", "ciottol", "cardo", "rame", "cancello")
+                assertTrue(italian, italian.contains("parte", ignoreCase = true) && things.count { italian.contains(it, ignoreCase = true) } >= 3)
+                assertFalse(italian, italian.contains("tells of the"))
+                assertTrue(ready.blocks.none { it.block.text.contains('–') && it.block.text.none(Char::isLetter) })
+                val box = mu.bounds(0)
+                for (o in ready.blocks) {
+                    val b = o.block
+                    assertTrue("${b.text} inside the page", b.x0 >= 0f && b.y0 >= 0f && b.x1 <= box.width && b.y1 <= box.height)
+                }
+                // the same page again comes from memory
+                assertSame(page, graph.pageTranslations.page(book, mu, 0, "it", null))
+
+                val drawn = mu.renderFit(0, 600, 900).bitmap
+                val set = OverDrawing.set(OverPage(ready.blocks, "it", serif = true, ready.dx, ready.dy), drawn, box)
+                assertEquals(ready.blocks.size, set.size)
+                for (s in set) {
+                    assertTrue(Integer.toHexString(s.paper), PageOverlay.luma(s.paper) > 240)
+                    assertTrue(Integer.toHexString(s.layout.paint.color), PageOverlay.luma(s.layout.paint.color) < 60)
+                    assertTrue("${s.size}", s.size > 0f && s.size <= 18.5f)
+                }
+            }
         } finally {
             graph.library.deleteBooks(listOf(id))
             dir.deleteRecursively()

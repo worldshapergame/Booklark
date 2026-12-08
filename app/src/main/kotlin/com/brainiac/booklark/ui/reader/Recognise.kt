@@ -97,10 +97,14 @@ internal fun RecognitionDialog(
     )
 }
 
-/** What downloading [packs] has got to, in a few words, for the bar over the page; null when it can't be said. */
-internal fun fetchingNote(states: List<VoiceModels.State?>, packs: List<ModelPack>): String? {
+/**
+ * What downloading [packs] has got to, in a few words, for the bar over the page ([what] is downloading); null when it
+ * can't be said, or nothing is being downloaded.
+ */
+internal fun fetchingNote(states: List<VoiceModels.State?>, packs: List<ModelPack>, what: String = "text recognition"): String? {
     if (states.isEmpty() || states.any { it == null }) return null
-    states.filterIsInstance<VoiceModels.State.Failed>().firstOrNull()?.let { return "Text recognition couldn't be downloaded: ${it.message}" }
+    states.filterIsInstance<VoiceModels.State.Failed>().firstOrNull()?.let { return "${what.replaceFirstChar { it.uppercase() }} couldn't be downloaded: ${it.message}" }
+    if (states.all { it is VoiceModels.State.Absent }) return null
     val total = packs.sumOf { it.size }
     val done = states.zip(packs).sumOf { (s, p) ->
         when (s) {
@@ -112,7 +116,7 @@ internal fun fetchingNote(states: List<VoiceModels.State?>, packs: List<ModelPac
         }
     }
     if (states.any { it is VoiceModels.State.Waiting && it.wifi } && states.none { it is VoiceModels.State.Fetching }) {
-        return "Waiting for Wi-Fi to download text recognition (${size(total)})"
+        return "Waiting for Wi-Fi to download $what (${size(total)})"
     }
-    return "Downloading text recognition: ${size(done)} of ${size(total)}"
+    return "Downloading $what: ${size(done)} of ${size(total)}"
 }

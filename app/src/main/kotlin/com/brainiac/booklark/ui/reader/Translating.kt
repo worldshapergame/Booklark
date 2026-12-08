@@ -60,6 +60,10 @@ internal data class TranslateState(
     val wifiOnly: Boolean,
     /** The job translating the book, when there is one. */
     val job: Translations.Progress?,
+    /** The book is shown as pages, which keep their look with the translation drawn over them. */
+    val overPages: Boolean = false,
+    /** The book can be read translated as flowing text (side by side too); comics can't. */
+    val flowing: Boolean = true,
 )
 
 /**
@@ -125,10 +129,17 @@ internal fun TranslateDialog(
                 HorizontalDivider()
                 val can = state.missing != null || state.bookLanguage == null
                 val shown = state.showing?.takeIf { it.target == target }?.layout
-                Choice("Translated", "The book in ${Translations.name(target)}", shown == Translator.Layout.TRANSLATED && state.showing != null, can) {
+                val name = Translations.name(target)
+                Choice(
+                    "Translated", if (state.overPages) "Its pages in $name, the translation drawn over them" else "The book in $name",
+                    shown == Translator.Layout.TRANSLATED && state.showing != null, can,
+                ) {
                     onShow(Translator.Layout.TRANSLATED)
                 }
-                Choice("Side by side", "Each paragraph with its translation under it", shown == Translator.Layout.SIDE_BY_SIDE && state.showing != null, can) {
+                if (state.flowing) Choice(
+                    "Side by side", "Each paragraph with its translation under it" + if (state.overPages) ", as flowing text" else "",
+                    shown == Translator.Layout.SIDE_BY_SIDE && state.showing != null, can,
+                ) {
                     onShow(Translator.Layout.SIDE_BY_SIDE)
                 }
                 Choice("Original", "The book as it is", state.showing == null, true) { onShow(null) }
@@ -147,6 +158,24 @@ private fun Choice(label: String, detail: String, selected: Boolean, enabled: Bo
         Column(Modifier.padding(start = 8.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Over a page shown with its translation drawn over it: what the page is waiting for ([working] while it is being
+ * done), and what a tap does about it.
+ */
+@Composable
+internal fun PageChip(text: String, working: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Surface(
+        modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(16.dp), color = Chrome, contentColor = ChromeInk,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (working) CircularProgressIndicator(Modifier.size(14.dp), color = ChromeInk, strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.Translate, null, Modifier.size(16.dp))
+            Text(text, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -124,11 +124,13 @@ object Reflowed {
 }
 
 /** How a font's letters look, worked out once per font. */
-private class FontStyle(val bold: Boolean, val italic: Boolean, val mono: Boolean)
+private class FontStyle(val bold: Boolean, val italic: Boolean, val mono: Boolean, val serif: Boolean)
 
 private val BOLD_NAME = Regex("bold|black|heavy|semibold|demi", RegexOption.IGNORE_CASE)
 private val ITALIC_NAME = Regex("italic|oblique|slanted", RegexOption.IGNORE_CASE)
 private val MONO_NAME = Regex("mono|courier|consol|menlo|typewriter|code", RegexOption.IGNORE_CASE)
+private val SANS_NAME = Regex("sans|grotesk|gothic|helvetica|arial|verdana|calibri|segoe|roboto", RegexOption.IGNORE_CASE)
+private val SERIF_NAME = Regex("times|georgia|garamond|minion|palatino|baskerville|caslon|cambria|bodoni|didot|charter|libertin|utopia|serif", RegexOption.IGNORE_CASE)
 
 /** MuPDF's mark for letters drawn bold, by the font or by stroking them. */
 private const val CHAR_BOLD = 8
@@ -161,11 +163,12 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                 var bold = false
                 var italic = false
                 var mono = false
+                var serif = false
                 var at = 0
                 var pictures = 0
 
                 fun endSpan() {
-                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono, at)
+                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono, at, serif)
                     text.setLength(0)
                 }
 
@@ -205,14 +208,15 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                             bold = font.isBold || BOLD_NAME.containsMatchIn(name),
                             italic = font.isItalic || ITALIC_NAME.containsMatchIn(name),
                             mono = font.isMono || MONO_NAME.containsMatchIn(name),
+                            serif = !SANS_NAME.containsMatchIn(name) && (runCatching { font.isSerif }.getOrDefault(false) || SERIF_NAME.containsMatchIn(name)),
                         )
                     }
                     val s = Math.round(size * 4) / 4f
                     val base = Math.round((origin.y - oy) * 2) / 2f
                     val b = style.bold || flags and CHAR_BOLD != 0
-                    if (text.isNotEmpty() && (s != this.size || base != baseline || b != bold || style.italic != italic || style.mono != mono)) endSpan()
+                    if (text.isNotEmpty() && (s != this.size || base != baseline || b != bold || style.italic != italic || style.mono != mono || style.serif != serif)) endSpan()
                     if (text.isEmpty()) {
-                        this.size = s; baseline = base; bold = b; italic = style.italic; mono = style.mono; at = all.length
+                        this.size = s; baseline = base; bold = b; italic = style.italic; mono = style.mono; serif = style.serif; at = all.length
                     }
                     text.appendCodePoint(c)
                     all.char(c, minOf(quad.ul_x, quad.ll_x), minOf(quad.ul_y, quad.ur_y), maxOf(quad.ur_x, quad.lr_x), maxOf(quad.ll_y, quad.lr_y))

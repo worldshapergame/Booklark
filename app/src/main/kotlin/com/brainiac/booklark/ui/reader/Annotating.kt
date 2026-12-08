@@ -123,6 +123,11 @@ internal class Annotator(
     var onTranslate: ((String) -> Unit)? = null
     /** A passage of the translated book whose original is wanted. */
     var onOriginal: (String) -> Unit = {}
+    /**
+     * A long press at ([x], [y]) on page [index] (in its points) where a translation may be drawn over the page: true
+     * when it was on a translated paragraph, which then shows its original instead of starting a selection.
+     */
+    var pressOver: ((index: Int, x: Float, y: Float) -> Boolean)? = null
     var lastColor = MarkColors[0]
 
     /** The end of the selection that stays put while the other is moved. */
@@ -152,6 +157,11 @@ internal class Annotator(
     fun pressAt(local: Offset) {
         val w = surface.toWindow(local) ?: return
         val index = pageAt(w) ?: return
+        // a paragraph with its translation drawn over it: what it says, rather than a selection of what is under it
+        val over = pressOver
+        if (over != null) spots.toPage(index, w)?.let { p ->
+            if (over(index, p.x, p.y)) { haptic?.performHapticFeedback(HapticFeedbackType.LongPress); return }
+        }
         selecting = true
         scope.launch {
             var text = runCatching { mu.text(index) }.getOrNull()

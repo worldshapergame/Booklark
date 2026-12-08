@@ -90,7 +90,9 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Choose the language (the phone's, or the last one used), then **Translated**, **Side by side** (each paragraph with its translation under it, in a softer ink) or **Original**. The choice is kept for the book.
 - The models it needs are downloaded first (about 15–40 MB a direction, over Wi-Fi only unless you allow mobile data). Each language has a model into English and one out of it; between two other languages the book goes through English.
 - The book is translated in the background from the page you are on, then from its start, with its progress over the page and in a notification. Pages that aren't translated yet show the original, and newer pages come in at the next page turn, keeping your place.
-- EPUBs are translated as they are, with their styles, pictures, links and notes. FB2 and HTML books too; PDFs, MOBI, TXT and other books through their text reflowed.
+- EPUBs are translated as they are, with their styles, pictures, links and notes. FB2 and HTML books too; MOBI, TXT and other books through their text reflowed.
+- **PDFs, scans and comics keep their pages:** with **Translated**, each paragraph is covered in the page's own paper colour and its translation set in the same place, in the paragraph's ink, alignment and style, made smaller when it is longer. Pages are translated as you come to them (the page you are on first, then the next two), and the translation follows zoom and close-ups. Lettering in capitals stays in capitals, and page numbers stay as they are. A page that is a picture of text is read first (the chip over the page asks for its language); **Side by side**, or **Reflow text** on, shows the book as translated flowing text instead. Comics can be translated too.
+- **Long press** a translated paragraph on such a page to see its original next to the translation, and copy either.
 - Paragraphs already in the language chosen are left as they are, and a paragraph in another language than the book's is translated from its own language when there is a model for it. A paragraph is never translated twice.
 - **The original** of a passage: select it in a translated book and tap the compare button.
 - **Translate** on a passage selected in any book translates it here when the models are on the phone (they can be downloaded from there), else it goes to a translation app.
@@ -102,7 +104,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Translation drawn over the page for PDFs and comics, translated books read aloud, and translated EPUB and PDF exports.
+1. Translated books read aloud, translated EPUB and PDF exports, and Gemini as a translator with your own key.
 2. Faithful upscaling, per page or the whole book.
 3. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
 4. A pass for slower phones.
@@ -140,7 +142,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 ```
 
 **Modules:**
-- `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
+- `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures, a page's text reflowed, and the paragraphs a translation is drawn over (their boxes, joined lines, alignment, fitting and colours).
 - `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes, and, in a library of its own, Firefox's translator (Bergamot, with Marian). Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
 - `:voices`: pure Kotlin. Supertonic 3 and Piper on ONNX Runtime (text clean-up, phonemes to ids as Piper does them, word timing), the Piper voice list and its licence rule, and the checked, resumable model downloader.

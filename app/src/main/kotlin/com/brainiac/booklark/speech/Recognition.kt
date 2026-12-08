@@ -219,7 +219,7 @@ class Recognition(private val models: VoiceModels, storage: Storage) {
     }
 
     /** [page] as it was read in any language before, or null. */
-    private fun kept(book: BookEntity, page: FlowPage): FlowPage? =
+    fun kept(book: BookEntity, page: FlowPage): FlowPage? =
         dir(book).listFiles()?.firstNotNullOfOrNull { d -> read(book, page, d.name) }
 
     private fun keep(book: BookEntity, index: Int, key: String, width: Float, height: Float, lines: List<RecognisedLine>) {

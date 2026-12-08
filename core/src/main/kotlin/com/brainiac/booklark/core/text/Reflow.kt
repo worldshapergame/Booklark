@@ -15,11 +15,13 @@ import kotlin.math.roundToInt
 
 /**
  * Letters in one style as a page draws them, standing on [baseline] (points from the top of the page); [at] is where
- * they begin in the page's [PageText] (-1 when there is none).
+ * they begin in the page's [PageText] (-1 when there is none). [serif] says whether the font has serifs (null: not
+ * known, as for text recognised on a picture).
  */
 data class FlowSpan(
     val text: String, val size: Float, val baseline: Float,
     val bold: Boolean = false, val italic: Boolean = false, val mono: Boolean = false, val at: Int = -1,
+    val serif: Boolean? = null,
 )
 
 /** A line of a page and its box, in points from the page's top left. Turned lines (watermarks, margin notes) are left out. */

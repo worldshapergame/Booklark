@@ -21,6 +21,7 @@ import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.PiperCatalog
@@ -86,6 +87,8 @@ class AppGraph(app: Application) {
 
     /** Books translated on the phone, and the jobs translating them. */
     val translations by lazy { Translations(app, models, storage, scope) }
+    /** Fixed pages translated where they stand. */
+    val pageTranslations by lazy { PageTranslations(translations, recognition) }
 }
 
 class BooklarkApp : Application() {

@@ -1,5 +1,6 @@
 package com.brainiac.booklark.ui.reader
 
+import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -61,10 +62,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.ui.library.size
+import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -163,6 +168,9 @@ private const val LISTEN_BAR_MS = 5_000L
 /** How long pages turned by hand must stay put before the voice goes to them (several turned at once: the last). */
 private const val TURN_SETTLE_MS = 450L
 
+/** How many pages after the one on show have their translation drawn over them ahead of time. */
+private const val PAGES_AHEAD = 2
+
 /** Opens the phone's text-to-speech settings, where engines and voices are installed. */
 private fun openSpeechSettings(context: android.content.Context) {
     val tries = listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), Intent(Settings.ACTION_SETTINGS))
@@ -247,6 +255,12 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
         shownView = null
         mu = base
     }
+
+    /**
+     * Whether the book shown as [choice] says is its own pages with the translation drawn over them (a PDF, scan or
+     * comic shown as pages, translated), rather than its text translated and flowing.
+     */
+    fun drawsOver(choice: Translations.Choice) = choice.layout == Translator.Layout.TRANSLATED && !pdf.reflowable && !reflow
 
     /** Closes the translated books shown before [now] (laid out and drawn instead of them by now). */
     fun closeHidden(now: MuBook) {
@@ -385,9 +399,16 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     }
     // the book translated: shown when chosen, and again as more of it is translated (at a page turn, or at once while
     // nothing of it was shown yet), keeping the place
-    LaunchedEffect(s.translation) {
+    LaunchedEffect(s.translation, s.reflow) {
         val choice = s.translation ?: run { s.showOriginal(); return@LaunchedEffect }
+        // its pages as they are, with the translation drawn over them (see Pages)
+        if (s.drawsOver(choice)) { s.showOriginal(); return@LaunchedEffect }
         val translations = graph.translations
+        // flowing text is translated in the background (not yet, when the pages had the translation drawn over them)
+        val running = translations.jobs.value[s.book.id]?.let { it.target == choice.target && it.running } == true
+        if (!running && !translations.finished(s.book, choice.target)) {
+            translations.start(s.book, choice.target, s.anchor, graph.settings.modelsWifiOnly.first())
+        }
         fun job() = translations.jobs.value[s.book.id]?.takeIf { it.target == choice.target }
         var shown = -1
         while (true) {
@@ -556,6 +577,8 @@ private fun Pages(
     // the book translated (its passages aren't marked, nor read aloud: the original is)
     val shownAs = s.shownAs(mu)
     val translatedNow = shownAs != null
+    // or its pages as they are, with the translation drawn over them
+    val overChoice = s.translation?.takeIf { !mu.reflowable && s.drawsOver(it) }
     // two pages side by side when there is room; printed books and comics keep the cover on its own, so the pages that
     // face each other in print face each other here
     val spreads = Spreads(laid.pages, double = frame.twoUp, coverAlone = !mu.reflowable)
@@ -592,8 +615,8 @@ private fun Pages(
     ann.haptic = LocalHapticFeedback.current
     ann.slackPx = with(density0) { 10.dp.toPx() }
     ann.translated = shownAs?.target
-    LaunchedEffect(notes, notePages) {
-        if (translatedNow) return@LaunchedEffect
+    LaunchedEffect(notes, notePages, overChoice) {
+        if (translatedNow || overChoice != null) { ann.onPages = emptyMap(); return@LaunchedEffect }
         snapshotFlow { turner.page }.collectLatest { ann.onPages = ann.places.around(it, notes, notePages) }
     }
     LaunchedEffect(ann) {
@@ -645,7 +668,7 @@ private fun Pages(
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
     val reflowedNow = s.canReflow && mu.reflowable
     // (read from the same pages as these: a PDF's own, or its text reflowed)
-    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow }
+    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow && overChoice == null }
     val modelsWifiOnly by graph.settings.modelsWifiOnly.collectAsStateWithLifecycle(true)
     // the download of text recognition reading waits for, as it goes
     val fetchingPacks = here?.takeIf { it.fetching }?.needs?.missing.orEmpty()
@@ -700,8 +723,12 @@ private fun Pages(
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var askedNotify by rememberSaveable { mutableStateOf(false) }
     fun readAloud(page: Int, char: Int) {
-        // the voice reads the book as it is: back to it, reading from the same place once it is laid out
-        if (translatedNow) {
+        // the voice reads the book as it is: back to it, reading from the same place once it is laid out (pages with
+        // the translation drawn over them are the same pages, read at once)
+        if (overChoice != null) {
+            s.translation = null
+            graph.translations.choose(id, null)
+        } else if (translatedNow) {
             s.readAloudOnReturn = true
             s.translation = null
             graph.translations.choose(id, null)
@@ -735,7 +762,7 @@ private fun Pages(
         if (handTurns == 0) return@LaunchedEffect
         delay(TURN_SETTLE_MS)
         turner.list?.let { l -> snapshotFlow { l.isScrollInProgress }.first { !it } }
-        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow } ?: return@LaunchedEffect
+        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow && overChoice == null } ?: return@LaunchedEffect
         // the voice's sentence on show (the voice turned to it, or it goes on over the page): it reads on
         val onShow = turner.list?.layoutInfo?.visibleItemsInfo?.map { it.index } ?: turner.shown
         val voiceOn = l.sentence.keys + listOfNotNull(l.page, l.utterance?.end?.page)
@@ -823,6 +850,75 @@ private fun Pages(
                 if (original?.first == text) { original = text to found; lookingUp = false }
             }
         }
+    }
+
+    // pages with the translation drawn over them (PDFs, scans and comics shown as pages): each page translated as it is
+    // shown, and the next ones ahead; what a page couldn't have yet (models, its text recognised) is tried again once
+    // there is more to go on
+    val overPages = remember(overChoice, mu) { mutableStateMapOf<Int, PageTranslations.Page>() }
+    val overDrawn = remember(overChoice, mu) { mutableStateMapOf<Int, OverPage>() }
+    var overWorking by remember { mutableStateOf<Int?>(null) }
+    val installedNow by remember { graph.models.installedIds() }.collectAsStateWithLifecycle(emptySet())
+    LaunchedEffect(overChoice, mu, installedNow, scanLanguage) {
+        val choice = overChoice ?: return@LaunchedEffect
+        overPages.clear()
+        // (the type of paragraphs whose own isn't known, recognised on pictures: serifs for books, not for comics)
+        val serif = s.book.format !in naturalFormats
+        snapshotFlow { turner.shown to turner.page }.collectLatest { (shown, page) ->
+            val wanted = (shown + ((page + 1)..(page + PAGES_AHEAD))).distinct().filter { it in 0 until laid.pages }
+            try {
+                for (i in wanted) {
+                    if (overPages[i] != null) continue
+                    if (i in shown) overWorking = i
+                    val p = try {
+                        graph.pageTranslations.page(s.book, mu, i, choice.target, scanLanguage)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.w("Reader", "page ${i + 1} wasn't translated", e)
+                        null
+                    } finally {
+                        overWorking = null
+                    }
+                    if (p == null) continue
+                    overPages[i] = p
+                    if (p is PageTranslations.Page.Ready && overDrawn[i]?.blocks !== p.blocks) {
+                        overDrawn[i] = OverPage(p.blocks, choice.target, serif, p.dx, p.dy)
+                    }
+                    // the pages ahead wait for whatever this one needs
+                    if (p !is PageTranslations.Page.Ready) break
+                }
+            } finally {
+                overWorking = null
+            }
+        }
+    }
+    // the voice reads the pages as they are: put away while the translation is drawn over them
+    LaunchedEffect(overChoice) { if (overChoice != null && narrator.state.value?.book == id) narrator.stop() }
+    // a translated paragraph pressed: what it was
+    ann.pressOver = if (overChoice == null) null else ({ index, x, y ->
+        val d = overDrawn[index]
+        val hit = d?.blocks?.firstOrNull { it.block.covers(x - d.dx, y - d.dy, slack = 2f) }
+        if (hit != null) original = hit.translation to hit.block.text
+        hit != null
+    })
+    // what the page on show is waiting for, said over it: the models downloading, or its text to be recognised
+    val overHere = if (overChoice == null) null else overPages[turner.page]
+    val overPacks = when (overHere) {
+        is PageTranslations.Page.Needs -> overHere.missing
+        is PageTranslations.Page.Picture -> overHere.missing
+        else -> emptyList()
+    }
+    val overFetching by remember(overPacks) {
+        if (overPacks.isEmpty()) flowOf(null)
+        else combine(overPacks.map { graph.models.state(it) }) {
+            fetchingNote(it.toList(), overPacks, if (overHere is PageTranslations.Page.Picture) "text recognition" else "the translation")
+        }
+    }.collectAsStateWithLifecycle(null)
+    fun overRecognise(language: String) = scope.launch {
+        scanLanguage = language
+        if (knownLanguageTag(s.book.language) == null) runCatching { graph.library.setLanguage(id, language) }
+        for (p in graph.recognition.missing(language)) graph.models.download(p, modelsWifiOnly)
     }
 
     // pages turning, or the book scrolling, by themselves
@@ -1028,7 +1124,7 @@ private fun Pages(
             @Composable
             fun BoxScope.onePage(index: Int, f: Frame, align: Float) {
                 val placed = marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index))
-                if (fixed) FixedPage(mu, index, f.left, f.top, f.width, f.height, theme, tone, trim, zoom, placed, spots, align)
+                if (fixed) FixedPage(mu, index, f.left, f.top, f.width, f.height, theme, tone, trim, zoom, placed, spots, align, overDrawn[index])
                 else PageImage(mu, index, f, theme, tone, placed, spots)
                 marks(index)
             }
@@ -1050,6 +1146,7 @@ private fun Pages(
             spots, onScroll = { if (!ann.selecting) ann.clear(); if (!following) turnedAt = SystemClock.elapsedRealtime() },
             placed = { index -> marksOn(mu, index, ann.onPages[index], ann.selected, ann.found, here?.sentence?.get(index), here?.word?.get(index)) },
             overlay = marks,
+            over = { overDrawn[it] },
         )
 
         SelectionLayer(ann)
@@ -1140,7 +1237,8 @@ private fun Pages(
         askRecognise?.let { index ->
             RecognitionDialog(
                 scanLanguage, s.book.language, modelsWifiOnly, graph.recognition::missing,
-                onRead = { askRecognise = null; recogniseAsked(index, it) }, onNotNow = { askRecognise = null },
+                onRead = { askRecognise = null; if (overChoice != null) overRecognise(it) else recogniseAsked(index, it) },
+                onNotNow = { askRecognise = null },
             )
         }
 
@@ -1153,11 +1251,25 @@ private fun Pages(
             )
         }
 
-        // the book being translated: how far it has got
+        // the book being translated: how far it has got; or, with the translation drawn over the pages, what the page
+        // on show is waiting for
         val working = job?.takeIf { it.running }
-        if (working != null && !chrome) TranslatingChip(
-            working, onClick = { translateAsked = true }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
-        )
+        val chipAt = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp, start = 16.dp, end = 16.dp)
+        if (working != null && !chrome) TranslatingChip(working, onClick = { translateAsked = true }, chipAt)
+        else if (overChoice != null && !chrome) {
+            val fetching = overFetching
+            when {
+                fetching != null -> PageChip(fetching, working = true, onClick = null, chipAt)
+                overHere is PageTranslations.Page.Picture -> PageChip(
+                    "This page is a picture of text: tap to have it read", working = false, onClick = { askRecognise = turner.page }, chipAt,
+                )
+                overHere is PageTranslations.Page.Needs -> PageChip(
+                    "Translating it needs ${overHere.missing.joinToString(" and ") { it.name }} (${size(overHere.missing.sumOf { it.size })}): tap to download",
+                    working = false, onClick = { overHere.missing.forEach { graph.models.download(it, modelsWifiOnly) } }, chipAt,
+                )
+                overWorking == turner.page -> PageChip("Translating this page…", working = true, onClick = { translateAsked = true }, chipAt)
+            }
+        }
 
         AnimatedVisibility(justJumped && !chrome && here == null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
@@ -1190,7 +1302,10 @@ private fun Pages(
         val installed by remember { graph.models.installedIds() }.collectAsStateWithLifecycle(emptySet())
         val missing = remember(target, from, installed) { if (from == null) emptyList() else translations.packs(from, target)?.filterNot(graph.models::installed) }
         TranslateDialog(
-            TranslateState(from, remember { translations.targets() }, target, s.translation, missing, modelsWifiOnly, job),
+            TranslateState(
+                from, remember { translations.targets() }, target, s.translation, missing, modelsWifiOnly, job,
+                overPages = !mu.reflowable && translations.overPages(s.book), flowing = translations.flowing(s.book),
+            ),
             onTarget = { translateTo = it },
             onShow = { layout ->
                 translateAsked = false
@@ -1202,8 +1317,10 @@ private fun Pages(
                     val choice = Translations.Choice(target, layout)
                     translations.choose(id, choice)
                     s.translation = choice
-                    // translated from the page being read on, unless it is all translated already
-                    if (!translations.finished(s.book, target)) scope.launch {
+                    // drawn over the pages as they are shown, which only needs the models; or translated from the page
+                    // being read on, unless it is all translated already
+                    if (s.drawsOver(choice)) missing?.forEach { graph.models.download(it, modelsWifiOnly) }
+                    else if (!translations.finished(s.book, target)) scope.launch {
                         translations.start(s.book, target, mu.positionOf(turner.page), modelsWifiOnly)
                     }
                 }
@@ -1292,6 +1409,7 @@ private fun ScrollPages(
     turner: Turner, mu: MuBook, frame: Frame, theme: ReaderTheme, tone: Boolean, trim: Boolean, modifier: Modifier,
     spots: PageSpots, onScroll: () -> Unit, placed: @Composable (Int) -> List<Placed>,
     overlay: @Composable BoxScope.(Int) -> Unit,
+    over: (Int) -> OverPage? = { null },
 ) {
     suspend fun box(index: Int) = if (trim) mu.trimmedBox(index) else mu.bounds(index)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = turner.page)
@@ -1323,7 +1441,7 @@ private fun ScrollPages(
             val aspect = pageBox?.let { it.height / it.width } ?: firstAspect
             val height = if (mu.reflowable) frame.height else frame.width * aspect
             Box(Modifier.padding(start = frame.left.dp).size(frame.width.dp, height.dp)) {
-                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox, placed(index), spots)
+                if (mu.reflowable || pageBox != null) ScrollPage(mu, index, frame.width, height, theme, tone, pageBox, placed(index), spots, over(index))
                 overlay(index)
             }
         }
@@ -1333,7 +1451,7 @@ private fun ScrollPages(
 @Composable
 private fun ScrollPage(
     mu: MuBook, index: Int, width: Float, height: Float, theme: ReaderTheme, tone: Boolean, box: PageBox?,
-    marks: List<Placed>, spots: PageSpots,
+    marks: List<Placed>, spots: PageSpots, over: OverPage? = null,
 ) {
     val density = LocalDensity.current
     val wPx = with(density) { width.dp.roundToPx() }
@@ -1358,6 +1476,7 @@ private fun ScrollPage(
         },
     ) {
         if (img != null) Image(img, "Page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alignment = Alignment.TopStart)
+        TranslatedOver(over, img, bounds, ::map)
     }
 }
 

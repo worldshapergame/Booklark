@@ -210,6 +210,8 @@ internal fun FixedPage(
     marks: List<Placed> = emptyList(), spots: PageSpots? = null,
     /** Where a page narrower than its frame sits across it: -1 against the left, 0 centred, 1 against the right. */
     align: Float = 0f,
+    /** The page's translation, drawn over it. */
+    over: OverPage? = null,
 ) {
     val density = LocalDensity.current
     val wPx = with(density) { frameWidth.dp.roundToPx() }
@@ -292,6 +294,7 @@ internal fun FixedPage(
                 scale(k, k, pivot = Offset(size.width / 2, size.height / 2))
             }) { drawImage(c.image, topLeft = c.at) }
         }
+        TranslatedOver(over, img, box, ::map)
         if (marks.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
             val m = map() ?: return@Canvas
             drawMarks(marks, m, overPicture = true, dark = tone && theme.dark)

@@ -160,7 +160,14 @@ class Translations(
         }
     }
 
-    fun canTranslate(book: BookEntity) = source(book) != null
+    /** Whether [book] can be read translated as flowing text: translated, or side by side. */
+    fun flowing(book: BookEntity) = source(book) != null
+
+    /** Whether [book]'s pages stay as they are with their translation drawn over them: PDFs, scans, comics. */
+    fun overPages(book: BookEntity): Boolean =
+        BookFormat.entries.firstOrNull { it.name == book.format }?.let { it.fixedLayout || it in PICTURES } == true
+
+    fun canTranslate(book: BookEntity) = flowing(book) || overPages(book)
 
     /** A book's text, ready to translate, and where its translated books go. */
     class Opened(val text: BookText, val origin: Origin?, val dir: File, val extension: String) : AutoCloseable {
