@@ -216,6 +216,31 @@ class BookTranslationTest {
         assertEquals("not the book's details", listOf(listOf("Глава первая", "Было холодно.")), engine.calls.map { it.texts })
     }
 
+    @Test fun aCopyIsCalledWhatItIsGiven() {
+        EpubText(epub()).use { book ->
+            val t = BookTranslation(book, translator(FakeEngine(), TranslationCache(tmp.root.resolve("c"))), "it", "en")
+            t.translate(BookTranslation.Place(0))
+            val out = tmp.root.resolve("copy.epub")
+            t.write(out, title = "A Small Book (Italian) & more")
+            ZipFile(out).use { z ->
+                val opf = z.text("OEBPS/content.opf")
+                assertTrue(opf, opf.contains("<dc:title>A Small Book (Italian) &amp; more</dc:title><dc:language>it</dc:language>"))
+                assertTrue("the contents' title is its translation", z.text("OEBPS/toc.ncx").contains("<docTitle><text>A SMALL BOOK!</text>"))
+            }
+        }
+        val fb2 = tmp.newFile("named.fb2").apply {
+            writeText("""<?xml version="1.0" encoding="UTF-8"?><FictionBook><description><title-info><book-title>Книга</book-title></title-info></description><body><p>Было.</p></body></FictionBook>""")
+        }
+        val engine = FakeEngine()
+        val t = BookTranslation(OneDocument(fb2), Translator(engine, Routing(testCatalog("ru-en", "en-ru")) { null }, TranslationCache(tmp.root.resolve("d"))), "en", "ru")
+        t.write(tmp.root.resolve("named.en.fb2"), title = "Книга (English)")
+        assertTrue(tmp.root.resolve("named.en.fb2").readText().contains("<book-title>Книга (English)</book-title>"))
+        val html = tmp.newFile("page.html").apply { writeText("<html><head><title>Page</title></head><body><p>Hello.</p></body></html>") }
+        BookTranslation(OneDocument(html), translator(FakeEngine(), TranslationCache(tmp.root.resolve("e"))), "it", "en")
+            .write(tmp.root.resolve("page.it.html"), title = "Page (Italian)")
+        assertTrue(tmp.root.resolve("page.it.html").readText().contains("<title>Page (Italian)</title>"))
+    }
+
     @Test fun theReadersPlaceIsAnAnchorOrAShare() {
         val xhtml = """<p>One</p><p><span id="p7">Two</span></p><p>Three</p>"""
         assertEquals(xhtml.indexOf("<span id=\"p7\""), BookTranslation.startOf(xhtml, BookTranslation.Place(0, 0.9f, "p7")))

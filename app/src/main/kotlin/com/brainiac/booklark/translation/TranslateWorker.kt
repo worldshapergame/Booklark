@@ -17,7 +17,6 @@ import com.brainiac.booklark.BooklarkApp
 import com.brainiac.booklark.MainActivity
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.doc.Reflowed
-import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.speech.knownLanguageTag
 import com.brainiac.booklark.translate.BookTranslation
 import com.brainiac.booklark.translate.ModelUnusableException
@@ -26,8 +25,6 @@ import com.brainiac.booklark.translation.Translations.Progress
 import com.brainiac.booklark.voices.ModelPack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -162,11 +159,7 @@ class TranslateWorker(context: Context, params: WorkerParameters) : CoroutineWor
         if (packs.isEmpty()) return true
         translations.report(Progress(inputData.getLong(BOOK, -1), target, Phase.DOWNLOADING, 0f, translations.jobs.value[inputData.getLong(BOOK, -1)]?.version ?: 0))
         foreground(info(Phase.DOWNLOADING, 0f))
-        val wifi = inputData.getBoolean(WIFI, true)
-        for (p in packs) translations.models.download(p, wifi)
-        val states = combine(packs.map { translations.models.state(it) }) { it.toList() }
-            .first { s -> s.all { it is VoiceModels.State.Ready } || s.any { it is VoiceModels.State.Failed } }
-        return states.none { it is VoiceModels.State.Failed }
+        return translations.fetch(packs, inputData.getBoolean(WIFI, true))
     }
 
     private fun failed(book: BookEntity, message: String): Result {
@@ -260,6 +253,7 @@ class TranslateWorker(context: Context, params: WorkerParameters) : CoroutineWor
             Phase.DOWNLOADING -> "Downloading the translation models"
             Phase.PREPARING -> "Getting its text ready"
             Phase.TRANSLATING -> "${(share * 100).toInt()}% translated"
+            Phase.SAVING -> "Saving it"
             Phase.DONE -> "Translated"
             Phase.FAILED -> "Stopped"
         }

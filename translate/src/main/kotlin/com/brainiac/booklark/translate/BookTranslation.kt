@@ -71,9 +71,9 @@ class BookTranslation(
 
     /**
      * Writes the book to [out] laid out as [layout], with the translations made so far (nothing is translated here):
-     * the parts not reached yet stay as they were.
+     * the parts not reached yet stay as they were. With [title], the book written is called that.
      */
-    fun write(out: File, layout: Translator.Layout = Translator.Layout.TRANSLATED): Written {
+    fun write(out: File, layout: Translator.Layout = Translator.Layout.TRANSLATED, title: String? = null): Written {
         val documents = HashMap<String, String>()
         val pairs = ArrayList<Pair<String, String>>()
         for (part in text.parts) {
@@ -86,7 +86,7 @@ class BookTranslation(
             val t = translator.translateTexts(text.titles, target, language, fresh = false)
             for ((i, title) in text.titles.withIndex()) t.translations[i]?.let { titles[title] = it }
         }
-        text.write(out, target, documents, titles)
+        text.write(out, target, documents, titles, title)
         return Written(pairs)
     }
 

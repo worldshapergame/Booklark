@@ -23,10 +23,10 @@ interface BookText : Closeable {
 
     /**
      * Writes the book to [out] in [language] (a BCP-47 tag): [documents] (by part) in place of its parts, the others
-     * as they were, and [titles] (by title) in place of the table of contents' titles. Pictures, styles and the rest
-     * are copied as they are.
+     * as they were, and [titles] (by title) in place of the table of contents' titles; with [title], the book is called
+     * that. Pictures, styles and the rest are copied as they are.
      */
-    fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>)
+    fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>, title: String? = null)
 
     override fun close() {}
 }
@@ -43,8 +43,11 @@ class OneDocument(private val file: File) : BookText {
 
     override fun part(chapter: Int): Int? = 0
 
-    override fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>) {
-        val text = documents[file.name] ?: read(file.name)
+    override fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>, title: String?) {
+        val text = (documents[file.name] ?: read(file.name)).let { t ->
+            // a FictionBook's title is its book-title; an HTML page's, its title
+            if (title == null) t else XmlText.retitle(t, if (file.extension.equals("fb2", ignoreCase = true)) "book-title" else "title", title)
+        }
         out.parentFile?.mkdirs()
         val tmp = File(out.path + ".part")
         tmp.writeText(XmlText.utf8(XmlText.relang(text, language)), Charsets.UTF_8)
@@ -56,6 +59,20 @@ class OneDocument(private val file: File) : BookText {
 internal object XmlText {
     private val DECLARED = Regex("""^\s*<\?xml[^>]*?\sencoding\s*=\s*["']([A-Za-z0-9._:-]+)["']""")
     private val META = Regex("""<meta\s[^>]*?charset\s*=\s*["']?([A-Za-z0-9._:-]+)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * [doc] with the text of its first element called [name] (its name without a prefix, so "title" is dc:title too)
+     * made [text]; as it was when it has none.
+     */
+    fun retitle(doc: String, name: String, text: String): String {
+        val tokens = Markup.tokens(doc)
+        for ((i, t) in tokens.withIndex()) {
+            if (t.kind != Token.Kind.OPEN || t.name != name || t.selfClosing) continue
+            val end = (i + 1 until tokens.size).firstOrNull { tokens[it].kind == Token.Kind.CLOSE && tokens[it].name == name } ?: return doc
+            return doc.substring(0, t.end) + Markup.escape(text) + doc.substring(tokens[end].start)
+        }
+        return doc
+    }
 
     /** [bytes] as text, in the encoding its byte order mark, XML declaration or HTML meta says (UTF-8 if none). */
     fun decode(bytes: ByteArray): String {

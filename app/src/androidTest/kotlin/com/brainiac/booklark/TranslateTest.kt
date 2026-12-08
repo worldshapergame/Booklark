@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.scan.ScanMaker
 import com.brainiac.booklark.translate.BergamotEngine
 import com.brainiac.booklark.translate.BookTranslation
 import com.brainiac.booklark.translate.Routing
@@ -175,6 +176,68 @@ class TranslateTest {
             }
         } finally {
             graph.library.deleteBooks(listOf(id))
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Copies saved translated: an EPUB's, the book in Italian as an EPUB, and a PDF's, its pages with the translation
+     * drawn over them; each saved in Downloads and put in the library beside the book, in Italian, with its Italian
+     * words as its text (the PDF's under its pictures, as MuPDF reads them).
+     */
+    @Test fun translatedCopiesAreSavedAndPutInTheLibrary() = runBlocking<Unit> {
+        val graph = app.graph
+        val catalog = TranslationCatalog.BUILT_IN
+        val pack = catalog.pack(catalog.model("en", "it")!!)
+        models.downloader.fetch(pack, models.dir(pack))
+        val dir = File(app.cacheDir, "translate-copies").apply { deleteRecursively(); mkdirs() }
+        val folder = graph.library.createFolder(null, "Copies")
+        val story = graph.importer.importFile(Fixtures.storyEpub(File(dir, "story.epub")), "story.epub", folder)!!
+        val printed = graph.importer.importFile(Fixtures.printedPdf(File(dir, "printed.pdf")).file, "printed.pdf", folder)!!
+        graph.library.setLanguage(printed, "en")
+        val made = ArrayList<Translations.Copy>()
+        try {
+            for ((id, pages) in listOf(story to false, printed to true)) {
+                val book = graph.library.book(id)!!
+                val started = System.nanoTime()
+                graph.translations.saveCopy(book, Translations.Choice("it", Translator.Layout.TRANSLATED), pages, null, wifiOnly = false)
+                val copy = withTimeoutOrNull(300_000) { graph.translations.copies.first { it[id]?.running == false } }?.get(id)
+                Log.i(TAG, "the copy in %.1f s: $copy".format((System.nanoTime() - started) / 1e9))
+                assertNotNull("not made in time", copy)
+                made += copy!!
+                assertEquals(copy.problem, Translations.Phase.DONE, copy.phase)
+                assertEquals(if (pages) "PDF" else "EPUB", copy.format)
+                assertEquals(ScanMaker.fileName("${book.title} (Italian)") + if (pages) ".pdf" else ".epub", copy.name)
+                if (android.os.Build.VERSION.SDK_INT >= 29) assertEquals("Downloads", copy.place)
+                val it = graph.library.book(copy.made!!)!!
+                assertEquals("${book.title} (Italian)", it.title)
+                assertEquals("it", it.language)
+                assertEquals("beside the book", folder, it.folderId)
+                MuBook.open(graph.storage, it).use { mu ->
+                    if (mu.reflowable) mu.layout(360f, 560f, 11f)
+                    val text = buildString { for (i in 0 until mu.pageCount()) append(mu.text(i).text).append('\n') }
+                    Log.i(TAG, "${copy.name}: $text")
+                    if (pages) {
+                        assertEquals(graph.library.book(id)!!.pageCount, mu.pageCount())
+                        val things = listOf("frutteto", "fiume", "lanterna", "prato", "porto", "camino", "salice", "ciottol", "cardo", "rame", "cancello")
+                        assertTrue(text, text.contains("parte", ignoreCase = true) && things.count { t -> text.contains(t, ignoreCase = true) } >= 3)
+                        assertFalse(text, text.contains("tells of the"))
+                    } else {
+                        assertTrue(text, text.contains("pescatore", ignoreCase = true))
+                        assertFalse(text, text.contains("The old fisherman walked slowly"))
+                        assertEquals("The Grey Sea (Italian)", mu.metaNow("info:Title"))
+                    }
+                }
+            }
+        } finally {
+            graph.library.deleteBooks(listOfNotNull(story, printed) + made.mapNotNull { it.made })
+            graph.library.deleteFolders(listOf(folder), keepBooks = false)
+            if (android.os.Build.VERSION.SDK_INT >= 29) for (c in made) c.name?.let { name ->
+                app.contentResolver.delete(
+                    android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(name),
+                )
+            }
             dir.deleteRecursively()
         }
     }

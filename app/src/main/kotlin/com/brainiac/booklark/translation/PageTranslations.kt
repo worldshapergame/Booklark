@@ -1,5 +1,6 @@
 package com.brainiac.booklark.translation
 
+import com.brainiac.booklark.core.text.FlowPage
 import com.brainiac.booklark.core.text.OverlayBlock
 import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.data.BookEntity
@@ -25,8 +26,9 @@ class PageTranslations(private val translations: Translations, private val recog
         /**
          * Each paragraph with its translation; paragraphs that stay as they are (already in the language) left out.
          * The paragraphs' points are from the corner of the page's box, which is at ([dx], [dy]) in the page's own.
+         * [flow] is the page's text they were found in (as recognised, for a picture of text).
          */
-        data class Ready(val blocks: List<Over>, val dx: Float = 0f, val dy: Float = 0f) : Page
+        data class Ready(val blocks: List<Over>, val dx: Float = 0f, val dy: Float = 0f, val flow: FlowPage? = null) : Page
 
         /** The models in [missing] would translate it. */
         data class Needs(val missing: List<ModelPack>) : Page
@@ -75,7 +77,7 @@ class PageTranslations(private val translations: Translations, private val recog
         if (over.isEmpty() && missing.isNotEmpty()) return Page.Needs(missing)
         val box = mu.bounds(index)
         // with models still missing for some of its paragraphs, it is translated again once they are here
-        return Page.Ready(over, box.x0, box.y0).also { if (missing.isEmpty()) synchronized(kept) { kept[key] = it } }
+        return Page.Ready(over, box.x0, box.y0, flow).also { if (missing.isEmpty()) synchronized(kept) { kept[key] = it } }
     }
 
     private companion object {

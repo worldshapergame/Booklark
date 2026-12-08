@@ -21,6 +21,8 @@ data class EpubBook(
     val resources: List<Resource> = emptyList(),
     /** Path of the cover image among [resources]. */
     val cover: String? = null,
+    /** Style rules of the book's own, after the usual ones. */
+    val css: String? = null,
 )
 
 /** Writes [EpubBook]s. Converted documents become EPUBs so they get MuPDF's reflowable layout and the app's EPUB handling. */
@@ -75,7 +77,7 @@ $coverMeta
             put("OEBPS/nav.xhtml", Xhtml.page("Contents", """<nav epub:type="toc" id="toc"><ol>${
                 chapters.withIndex().joinToString("") { (i, c) -> """<li><a href="c$i.xhtml">${Xhtml.text(c.title.ifBlank { "Part ${i + 1}" })}</a></li>""" }
             }</ol></nav>""", book.language).toByteArray())
-            put("OEBPS/style.css", CSS.trimIndent().toByteArray())
+            put("OEBPS/style.css", (CSS.trimIndent() + (book.css?.let { "\n" + it } ?: "")).toByteArray())
             chapters.forEachIndexed { i, c -> put("OEBPS/c$i.xhtml", Xhtml.page(c.title, c.body, book.language).toByteArray()) }
             book.resources.forEach { put("OEBPS/${it.path}", it.bytes) }
         }
@@ -99,6 +101,19 @@ object Xhtml {
     }
 
     fun attr(s: String) = text(s).replace("\"", "&quot;")
+
+    /** [s] with XML's character references read: the text they stand for. */
+    fun unescape(s: String): String = if ('&' !in s) s else REFERENCE.replace(s) { m ->
+        val r = m.groupValues[1]
+        when {
+            r.startsWith("#x") || r.startsWith("#X") -> r.drop(2).toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
+            r.startsWith("#") -> r.drop(1).toIntOrNull()?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
+            else -> NAMED[r]
+        } ?: m.value
+    }
+
+    private val REFERENCE = Regex("&(#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z]+);")
+    private val NAMED = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to "\u00A0")
 
     fun page(title: String, body: String, language: String?): String = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>

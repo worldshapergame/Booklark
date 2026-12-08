@@ -62,7 +62,7 @@ class EpubText(file: File) : BookText {
 
     override fun part(chapter: Int): Int? = spine.getOrNull(chapter)?.let { parts.indexOf(it) }?.takeIf { it >= 0 }
 
-    override fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>) {
+    override fun write(out: File, language: String, documents: Map<String, String>, titles: Map<String, String>, title: String?) {
         out.parentFile?.mkdirs()
         val tmp = File(out.path + ".part")
         ZipOutputStream(tmp.outputStream().buffered(1 shl 16)).use { zout ->
@@ -73,7 +73,7 @@ class EpubText(file: File) : BookText {
                 if (name == "mimetype" || entry.isDirectory) continue
                 val bytes = when (name) {
                     in documents -> XmlText.utf8(XmlText.relang(documents.getValue(name), language)).toByteArray(Charsets.UTF_8)
-                    opfPath -> XmlText.utf8(relanguage(opf, language)).toByteArray(Charsets.UTF_8)
+                    opfPath -> XmlText.utf8(relanguage(title?.let { XmlText.retitle(opf, "title", it) } ?: opf, language)).toByteArray(Charsets.UTF_8)
                     ncxPath -> XmlText.utf8(XmlText.relang(retitled(titles), language)).toByteArray(Charsets.UTF_8)
                     else -> zip.getInputStream(entry).use { it.readBytes() }
                 }

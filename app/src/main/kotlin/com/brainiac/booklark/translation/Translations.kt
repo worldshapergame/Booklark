@@ -38,6 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -286,7 +288,7 @@ class Translations(
     // ---- the jobs ----
 
     /** What a job translating a book is doing. */
-    enum class Phase { WAITING, DOWNLOADING, PREPARING, TRANSLATING, DONE, FAILED }
+    enum class Phase { WAITING, DOWNLOADING, PREPARING, TRANSLATING, SAVING, DONE, FAILED }
 
     /**
      * A book being translated into [target]: what is being done, the [share] done, and [version], which goes up each
@@ -336,6 +338,73 @@ class Translations(
         _jobs.update { it - book }
     }
 
+    /** Downloads [packs] (over Wi-Fi only when [wifiOnly]) and waits for them; false when one couldn't be. */
+    suspend fun fetch(packs: List<ModelPack>, wifiOnly: Boolean): Boolean {
+        if (packs.isEmpty()) return true
+        for (p in packs) models.download(p, wifiOnly)
+        val states = combine(packs.map { models.state(it) }) { it.toList() }
+            .first { s -> s.all { it is VoiceModels.State.Ready } || s.any { it is VoiceModels.State.Failed } }
+        return states.none { it is VoiceModels.State.Failed }
+    }
+
+    // ---- translated copies ----
+
+    /**
+     * A translated copy of a book being made ([CopyWorker]), as [format] ("EPUB", "PDF"…): what is being done, the
+     * [share] done, and once it is, its file's [name], the [place] it was saved in (null: only in the library) and the
+     * book it [made] in the library.
+     */
+    data class Copy(
+        val book: Long, val target: String, val format: String, val phase: Phase, val share: Float = 0f,
+        val problem: String? = null, val name: String? = null, val place: String? = null, val made: Long? = null,
+    ) {
+        val running get() = phase != Phase.DONE && phase != Phase.FAILED
+    }
+
+    private val _copies = MutableStateFlow<Map<Long, Copy>>(emptyMap())
+    val copies: StateFlow<Map<Long, Copy>> = _copies
+
+    internal fun report(c: Copy) = _copies.update { it + (c.book to c) }
+
+    /**
+     * What a copy of [book] translated is saved as: with its [pages] (drawn over), a PDF; else an EPUB, or a FictionBook
+     * or web page as the book is.
+     */
+    fun copyFormat(book: BookEntity, pages: Boolean): String = when {
+        pages -> "PDF"
+        source(book) == Source.DOCUMENT -> book.openName.substringAfterLast('.').lowercase(Locale.ROOT).let { if (it == "htm") "html" else it }.uppercase(Locale.ROOT)
+        else -> "EPUB"
+    }
+
+    /**
+     * Makes a copy of [book] translated as [choice] says, all through, in the background: its [pages] with their
+     * translation drawn over them (a PDF; pictures of text read as [scanLanguage]), or as flowing text. It is saved
+     * where audiobooks go and added to the library beside the book.
+     */
+    fun saveCopy(book: BookEntity, choice: Choice, pages: Boolean, scanLanguage: String?, wifiOnly: Boolean) {
+        val now = _copies.value[book.id]
+        if (now != null && now.running) return
+        report(Copy(book.id, choice.target, copyFormat(book, pages), Phase.WAITING))
+        val request = OneTimeWorkRequestBuilder<CopyWorker>()
+            .setInputData(
+                workDataOf(
+                    CopyWorker.BOOK to book.id, CopyWorker.TARGET to choice.target, CopyWorker.LAYOUT to choice.layout.name,
+                    CopyWorker.PAGES to pages, CopyWorker.SCAN_LANGUAGE to scanLanguage, CopyWorker.WIFI to wifiOnly,
+                ),
+            )
+            .addTag(TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(copyName(book.id), ExistingWorkPolicy.KEEP, request)
+    }
+
+    fun stopCopy(book: Long) {
+        WorkManager.getInstance(context).cancelUniqueWork(copyName(book))
+        _copies.update { it - book }
+    }
+
+    /** Forgets how the last copy of [book] went (once it is said). */
+    fun forgetCopy(book: Long) = _copies.update { m -> if (m[book]?.running == false) m - book else m }
+
     companion object {
         const val TAG = "translate"
         private const val PREFS = "translations"
@@ -352,6 +421,8 @@ class Translations(
         private val MIME = mapOf("epub" to "application/epub+zip", "xhtml" to "application/xhtml+xml", "fb2" to "application/x-fictionbook", "html" to "text/html", "htm" to "text/html")
 
         fun workName(book: Long) = "translate:$book"
+
+        fun copyName(book: Long) = "translated-copy:$book"
 
         /** Where [book]'s translations are kept. */
         fun folder(storage: Storage, book: BookEntity) = File(storage.translations, book.contentHash.take(24))

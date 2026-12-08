@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.brainiac.booklark.core.text.FlowAlign
+import com.brainiac.booklark.core.text.OverlayBlock
 import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.PageBox
 import com.brainiac.booklark.translation.PageTranslations
@@ -34,11 +35,12 @@ internal class OverPage(val blocks: List<PageTranslations.Over>, val target: Str
 
 /**
  * A paragraph made ready to draw: the box it covers in [paper] (in the page's points), and its translation set in
- * [layout], [OverDrawing.PX_PER_PT] pixels a point, to be drawn from ([left], [top]).
+ * [layout], [OverDrawing.PX_PER_PT] pixels a point, to be drawn from ([left], [top]). [block] is the paragraph as
+ * found on the page.
  */
 internal class SetBlock(
     val x0: Float, val y0: Float, val x1: Float, val y1: Float, val paper: Int,
-    val left: Float, val top: Float, val layout: StaticLayout, val size: Float,
+    val left: Float, val top: Float, val layout: StaticLayout, val size: Float, val block: OverlayBlock,
 )
 
 /** Setting a page's translation over it: each paragraph covered in its paper's colour and set again in its ink. */
@@ -109,7 +111,7 @@ internal object OverDrawing {
             val pad = max(b.size * 0.12f, 0.6f)
             SetBlock(
                 x0 - pad, minOf(y0, top) - pad, x1 + pad, max(y1, top + tall) + pad, colours.paper,
-                x0, top, laid, size,
+                x0, top, laid, size, b,
             )
         }
     }

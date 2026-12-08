@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.CopyWorker
 import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.translation.TranslateWorker
 import com.brainiac.booklark.ui.library.size
@@ -64,6 +65,12 @@ internal data class TranslateState(
     val overPages: Boolean = false,
     /** The book can be read translated as flowing text (side by side too); comics can't. */
     val flowing: Boolean = true,
+    /** What a copy of the book as it is shown would be saved as ("EPUB", "PDF"…); null when it isn't shown translated into [target]. */
+    val copyFormat: String? = null,
+    /** Where copies are saved ("Downloads", or the folder chosen for audiobooks). */
+    val copyPlace: String = "Downloads",
+    /** The copy being made, or the last one made. */
+    val copy: Translations.Copy? = null,
 )
 
 /**
@@ -77,6 +84,8 @@ internal fun TranslateDialog(
     onShow: (Translator.Layout?) -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit,
+    onSaveCopy: () -> Unit = {},
+    onStopCopy: () -> Unit = {},
 ) {
     var picking by remember { mutableStateOf(false) }
     val target = state.target
@@ -143,9 +152,49 @@ internal fun TranslateDialog(
                     onShow(Translator.Layout.SIDE_BY_SIDE)
                 }
                 Choice("Original", "The book as it is", state.showing == null, true) { onShow(null) }
+                // a copy of the book as it is shown, when it is shown in this language
+                state.copyFormat?.takeIf { state.showing?.target == target }?.let { format -> SaveCopy(state, format, onSaveCopy, onStopCopy) }
             }
         },
     )
+}
+
+/** Saving a copy of the book as it is shown translated: where it goes, how it is going, and where it went. */
+@Composable
+private fun SaveCopy(state: TranslateState, format: String, onSave: () -> Unit, onStop: () -> Unit) {
+    val copy = state.copy?.takeIf { it.target == state.target }
+    val name = Translations.name(state.target)
+    val a = if (format.first() in "AEFHILMNORSX") "An" else "A"
+    HorizontalDivider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Save a copy", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (format == "PDF") "$a $format of its pages with the translation drawn over them, saved in ${state.copyPlace} and put in your library"
+                else "$a $format of the book in $name" + (if (state.showing?.layout == Translator.Layout.SIDE_BY_SIDE) ", side by side" else "") +
+                    ", saved in ${state.copyPlace} and put in your library",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (copy?.running != true) TextButton(onSave) { Text("Save") }
+    }
+    when {
+        copy == null -> {}
+        copy.phase == Translations.Phase.FAILED ->
+            Text(copy.problem ?: "The copy couldn't be made", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        copy.phase == Translations.Phase.DONE -> Text(
+            "Saved as “${copy.name}”" + (copy.place?.let { " in $it" } ?: "") + ", and put in your library.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        else -> {
+            if (copy.phase == Translations.Phase.TRANSLATING) LinearProgressIndicator({ copy.share }, Modifier.fillMaxWidth())
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(CopyWorker.phaseText(copy.phase, copy.share, format == "PDF"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onStop) { Text("Stop") }
+            }
+        }
+    }
 }
 
 @Composable

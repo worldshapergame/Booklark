@@ -155,6 +155,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
 import kotlin.math.abs
@@ -813,6 +815,7 @@ private fun Pages(
     var translateTo by remember { mutableStateOf<String?>(null) }
     val jobs by translations.jobs.collectAsStateWithLifecycle()
     val job = jobs[id]
+    val copies by translations.copies.collectAsStateWithLifecycle()
     var selectionTranslated by remember { mutableStateOf<Translated?>(null) }
     var original by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
@@ -1317,10 +1320,14 @@ private fun Pages(
         val from = knownLanguageTag(s.book.language)
         val installed by remember { graph.models.installedIds() }.collectAsStateWithLifecycle(emptySet())
         val missing = remember(target, from, installed) { if (from == null) emptyList() else translations.packs(from, target)?.filterNot(graph.models::installed) }
+        // a copy is of the book as it is shown, in the language it is shown in
+        val shown = s.translation?.takeIf { it.target == target }
+        val copyPlace by produceState("Downloads") { value = withContext(Dispatchers.IO) { graph.audiobooks.place.name() } }
         TranslateDialog(
             TranslateState(
                 from, remember { translations.targets() }, target, s.translation, missing, modelsWifiOnly, job,
                 overPages = !mu.reflowable && translations.overPages(s.book), flowing = translations.flowing(s.book),
+                copyFormat = shown?.let { translations.copyFormat(s.book, s.drawsOver(it)) }, copyPlace = copyPlace, copy = copies[id],
             ),
             onTarget = { translateTo = it },
             onShow = { layout ->
@@ -1342,7 +1349,9 @@ private fun Pages(
                 }
             },
             onStop = { translations.stop(id) },
-            onDismiss = { translateAsked = false; translateTo = null },
+            onDismiss = { translateAsked = false; translateTo = null; translations.forgetCopy(id) },
+            onSaveCopy = { shown?.let { translations.saveCopy(s.book, it, s.drawsOver(it), scanLanguage, modelsWifiOnly) } },
+            onStopCopy = { translations.stopCopy(id) },
         )
     }
     selectionTranslated?.let { t ->
