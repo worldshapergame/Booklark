@@ -51,7 +51,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
   - 401 MB, downloaded from Hugging Face at a fixed revision, every file checked against its SHA-256. Over Wi-Fi only unless you say otherwise. The download goes on with the app closed and picks up where it stopped.
   - Once downloaded it is timed on the phone. It is used with its full 8 steps if it keeps well ahead of the listener, with 4 quicker steps if only those do, and not at all if it is too slow there.
   - Its licence (OpenRAIL-M) and what it may not be used for are shown before it is downloaded, and in About.
-  - It runs on ONNX Runtime, whose telemetry to Microsoft is switched off. Nothing you read leaves the phone.
+  - It runs on ONNX Runtime, built for Booklark from its source with only what Booklark's models need and without its telemetry to Microsoft. Nothing you read leaves the phone.
   - Piper voices: 96 lighter voices in 40 languages (36 without counting regions), among them Afrikaans, Basque, Catalan, Gujarati, Kazakh, Kannada, Marathi, Nepali, Norwegian, Persian, Sinhala, Tamil and Telugu, which Supertonic doesn't speak. Each is downloaded on its own (20 to 137 MB) and timed on the phone the same way.
   - Only voices whose model card names a licence that allows a paid app (CC0, public domain, CC BY, CC BY-SA, Apache, MIT, GPL) are offered, and only when the voice they were finetuned from allows it too. The list is pinned to one revision of rhasspy/piper-voices and every file is checked against its SHA-256.
   - Their phonemes come from eSpeak NG, built into the app at the commit Piper 1.9 uses, so each voice hears what it was trained on. Each voice's licence and credit (its makers, its training data, the voice it was finetuned from) are a tap away, and all of them are in About.
@@ -147,6 +147,13 @@ git submodule update --init                          # the native libraries
 python3 scripts/check-native-licenses.py --init      # the few submodules of Firefox Translations the app is built from
 ```
 
+ONNX Runtime, which runs the voices and text recognition, is built from its source with only the operators Booklark's models use and without telemetry (5 to 15 minutes each on 4 cores, and about 2 GB of disk; it also needs git, curl and patch). The app takes it from `native/onnxruntime/out/<abi>`:
+
+```sh
+native/onnxruntime/build.sh arm64-v8a ~/onnxruntime-work native/onnxruntime/out/arm64-v8a
+native/onnxruntime/build.sh x86_64 ~/onnxruntime-work native/onnxruntime/out/x86_64
+```
+
 ```sh
 gradle :core:test                                    # text, library and conversion logic (plain JVM)
 gradle :mods:test                                    # the mod sandbox and API (plain JVM)
@@ -155,6 +162,12 @@ gradle :voices:fetchSupertonic -Pinto=$HOME/supertonic-3    # the model (401 MB)
 gradle :voices:fetchPiper -Pinto=$HOME/piper                # one Piper voice (it_IT-paola-medium, 63 MB), the same way
 BOOKLARK_SUPERTONIC=$HOME/supertonic-3 BOOKLARK_PIPER=$HOME/piper gradle :voices:test   # ...then the tests that really speak run too
 gradle :voices:piperCatalog                          # read every Piper model card again and rewrite the list of voices offered
+gradle :vision:test                                  # scanning and pictures: pages found and flattened, text recognition, enhancing (plain JVM)
+gradle :vision:fetchOcr -Pinto=$HOME/ocr -Ppacks=ocr-eslav,ocr-el,ocr-flatten   # the text recognition models, checked as the app checks them
+BOOKLARK_OCR=$HOME/ocr gradle :vision:test           # ...then the tests that really read run too
+native/onnxruntime/build.sh host ~/onnxruntime-work ~/onnxruntime   # ONNX Runtime built the same way for this machine...
+BOOKLARK_ORT=$HOME/onnxruntime gradle :voices:test :vision:test     # ...so the models' tests run on it, checking its operators
+native/onnxruntime/ops.sh $HOME/supertonic-3 $HOME/piper $HOME/ocr   # list the operators again when a model changes (rewrites ops.config)
 gradle :translate:test                               # translation: blocks of a chapter, its markup, routing, the cache (plain JVM)
 gradle :translate:fetchModels -Pinto=$HOME/translate # Mozilla's en-it, it-en and en-de models (25 MB each), checked as the app checks them
 BOOKLARK_TRANSLATE=$HOME/translate gradle :translate:test   # ...then the translator is built for this machine and really translates
@@ -169,6 +182,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 **Modules:**
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures, a page's text reflowed, and the paragraphs a translation is drawn over (their boxes, joined lines, alignment, fitting and colours).
 - `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes, and, in a library of its own, Firefox's translator (Bergamot, with Marian). Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
+- `native/onnxruntime`: ONNX Runtime 1.32.0 built from source: `build.sh` fetches it and the code it carries with git at the commits its release names (checking each), applies its patches and builds the library for one ABI; `ops.config` is the list of operators kept, written by `ops.sh` from the models themselves, from the same models as ONNX Runtime optimises them, and from every Piper voice and text recogniser the app offers (read from the start of their files over the network, without their weights).
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
 - `:voices`: pure Kotlin. Supertonic 3 and Piper on ONNX Runtime (text clean-up, phonemes to ids as Piper does them, word timing), the Piper voice list and its licence rule, and the checked, resumable model downloader.
 - `:translate`: pure Kotlin. Translating books on the phone with Mozilla's Firefox Translations models: the list of models (pivoting through English between two other languages), a chapter's blocks and their markup, which language each block is in, a cache, so nothing is translated twice, whole books (an EPUB's spine and contents, or one document) written back translated or side by side, and Gemini's API as a translator that goes first when you give it a key (sections with context and a glossary, answers checked).

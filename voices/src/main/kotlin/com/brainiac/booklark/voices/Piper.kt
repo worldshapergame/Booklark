@@ -2,7 +2,6 @@ package com.brainiac.booklark.voices
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -153,12 +152,8 @@ class Piper(model: File, config: File, private val phonemizer: Phonemizer, threa
 
     // no telemetry to Microsoft (the app also sets ORT_DISABLE_TELEMETRY before ONNX Runtime starts)
     private val env = OrtEnvironment.getEnvironment().also { runCatching { it.setTelemetry(false) } }
-    private val options = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        setInterOpNumThreads(1)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-    }
-    private val session = env.createSession(model.path, options)
+    private val sessions = OrtSessions(env, threads)
+    private val session = sessions.open(model.path)
     private val takesSpeaker = "sid" in session.inputNames
 
     val sampleRate: Int get() = config.sampleRate
@@ -226,7 +221,7 @@ class Piper(model: File, config: File, private val phonemizer: Phonemizer, threa
 
     override fun close() {
         session.close()
-        options.close()
+        sessions.close()
     }
 
     companion object {

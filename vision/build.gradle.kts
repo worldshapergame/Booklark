@@ -76,6 +76,9 @@ val hostLibrary = tasks.register<HostLibrary>("hostLibrary") {
     library.set(layout.buildDirectory.file("host/" + System.mapLibraryName("booklark_upscale")))
 }
 
+// Booklark's own ONNX Runtime for the tests, when BOOKLARK_ORT names it
+apply(from = rootProject.file("gradle/onnxruntime-tests.gradle.kts"))
+
 tasks.test {
     // ONNX Runtime sends Microsoft telemetry unless told not to
     environment("ORT_DISABLE_TELEMETRY", "1")

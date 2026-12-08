@@ -1,29 +1,24 @@
 package com.brainiac.booklark.vision
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import com.brainiac.booklark.voices.OrtSessions
 import java.io.File
 import java.nio.FloatBuffer
 
 /** ONNX Runtime set up once for the vision models: telemetry off, at most [threads] threads a model. */
 internal class Onnx(threads: Int) : AutoCloseable {
     val env: OrtEnvironment = OrtEnvironment.getEnvironment().also { runCatching { it.setTelemetry(false) } }
-    private val options = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        setInterOpNumThreads(1)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        // PaddlePaddle's exports carry constants nothing uses, which ONNX Runtime warns about at length on loading
-        setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR)
-    }
+    // PaddlePaddle's exports carry constants nothing uses, which ONNX Runtime warns about at length on loading
+    private val sessions = OrtSessions(env, threads, quiet = true)
 
     fun open(model: File): Model {
         if (!model.isFile) throw java.io.FileNotFoundException("No model at $model")
-        return Model(env, env.createSession(model.path, options))
+        return Model(env, sessions.open(model.path))
     }
 
-    override fun close() = options.close()
+    override fun close() = sessions.close()
 }
 
 /** A model with one picture in and one array of numbers out, as all of PaddleOCR's are. */

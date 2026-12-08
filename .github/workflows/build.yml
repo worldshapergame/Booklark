@@ -21,9 +21,37 @@ env:
   SDK_PACKAGES: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865 cmake;4.1.2"
 
 jobs:
+  # Booklark's own ONNX Runtime (native/onnxruntime: the operators our models use, no telemetry), built from source for
+  # the phone, the emulator and this machine's tests. An hour or so each the first time; kept between runs until its
+  # script or operator list changes.
+  onnxruntime:
+    name: ONNX Runtime (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        target: [arm64-v8a, x86_64, host]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Library cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/${{ matrix.target }}
+          key: onnxruntime-${{ matrix.target }}-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+      - name: Android SDK packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "cmake;4.1.2" > /dev/null
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: native/onnxruntime/build.sh ${{ matrix.target }} "$RUNNER_TEMP/onnxruntime" "$HOME/.cache/booklark/onnxruntime/${{ matrix.target }}"
+
   test:
     name: Tests and screenshots
     runs-on: ubuntu-24.04
+    needs: onnxruntime
     steps:
       - uses: actions/checkout@v4
         with:
@@ -159,6 +187,12 @@ jobs:
         with:
           path: ~/.cache/booklark/debs
           key: ${{ steps.debs.outputs.key }}
+      - name: ONNX Runtime for this machine
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/host
+          key: onnxruntime-host-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          fail-on-cache-miss: true
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
@@ -172,6 +206,8 @@ jobs:
           # Real-ESRGAN's models, made by :native:upscaleModels for the app, and the enhancer built above
           export BOOKLARK_UPSCALE=1
           export BOOKLARK_UPSCALE_LIB="$HOME/.cache/booklark/upscale-lib/libbooklark_upscale.so"
+          # the models run on Booklark's own ONNX Runtime, so its operators are checked with them
+          export BOOKLARK_ORT="$HOME/.cache/booklark/onnxruntime/host"
           gradle --no-daemon :core:test :mods:test :voices:test :vision:test :translate:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -198,6 +234,7 @@ jobs:
   device:
     name: On-device tests (emulator)
     runs-on: ubuntu-24.04
+    needs: onnxruntime
     # a whole run takes about a quarter of an hour; an emulator that goes away must not hold the job for hours
     timeout-minutes: 45
     steps:
@@ -229,8 +266,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: ONNX Runtime for the phone
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/arm64-v8a
+          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          fail-on-cache-miss: true
+      - name: ONNX Runtime for the emulator
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/x86_64
+          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          fail-on-cache-miss: true
       - name: Build the app and its tests
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -PbooklarkOnnxRuntime="$HOME/.cache/booklark/onnxruntime"
       - name: Run them on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -254,6 +303,7 @@ jobs:
   apk:
     name: APK
     runs-on: ubuntu-24.04
+    needs: onnxruntime
     steps:
       - uses: actions/checkout@v4
         with:
@@ -286,11 +336,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: ONNX Runtime for the phone
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/arm64-v8a
+          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          fail-on-cache-miss: true
+      - name: ONNX Runtime for the emulator
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/booklark/onnxruntime/x86_64
+          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          fail-on-cache-miss: true
       - name: Build APK
         env:
           BOOKWORM_KEYSTORE_PASSWORD: ${{ secrets.BOOKWORM_KEYSTORE_PASSWORD }}
           BOOKWORM_KEY_ALIAS: ${{ secrets.BOOKWORM_KEY_ALIAS }}
           BOOKWORM_KEY_PASSWORD: ${{ secrets.BOOKWORM_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:assembleRelease -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
+          gradle --no-daemon :app:assembleRelease -PbooklarkOnnxRuntime="$HOME/.cache/booklark/onnxruntime" -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
       # no APK is uploaded or published while the repository is public: APKs are handed out privately
