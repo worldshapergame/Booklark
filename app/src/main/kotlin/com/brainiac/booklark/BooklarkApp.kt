@@ -31,6 +31,7 @@ import com.brainiac.booklark.translation.GeminiSettings
 import com.brainiac.booklark.translation.KeystoreSealer
 import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
+import com.brainiac.booklark.ui.common.Art
 import com.brainiac.booklark.ui.sources.WebCovers
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.PiperCatalog
@@ -96,14 +97,16 @@ class AppGraph(app: Application) {
     val scanMaker by lazy { ScanMaker(scans.store, scans.scanner, models, importer, library, storage) }
 
     /** Books translated on the phone, and the jobs translating them. */
-    val translations by lazy { Translations(app, models, storage, scope, gemini) }
+    internal val translationsMade = lazy { Translations(app, models, storage, scope, gemini) }
+    val translations by translationsMade
     /** The reader's own Gemini key, when they give one, and how it is used. */
     val gemini by lazy { GeminiSettings(app, http) }
     /** Fixed pages translated where they stand. */
     val pageTranslations by lazy { PageTranslations(translations, recognition) }
 
     /** Books' pictures made larger and sharper as they are read. */
-    val enhancement by lazy { Enhancement(app, storage) }
+    internal val enhancementMade = lazy { Enhancement(app, storage) }
+    val enhancement by enhancementMade
 
     /** The catalogues books are found in (sign-ins sealed by the phone's Keystore), and the downloads into the library. */
     val catalogs by lazy {
@@ -116,6 +119,21 @@ class AppGraph(app: Application) {
     val webCovers: ImageLoader by lazy {
         val client = catalogs.client.client.newBuilder().cache(Cache(File(app.cacheDir, "web-covers"), 30L shl 20)).build()
         ImageLoader.Builder(app).components { add(WebCovers(client)) }.build()
+    }
+
+    /**
+     * Android asked for memory back at [level] (see [Trimmable]): the models at rest are let go of (those not made yet
+     * stay unmade), and once the app has been in the background a while, the pictures kept for drawing too.
+     */
+    fun trim(level: Int) {
+        if (Trimmable.asksForModels(level)) {
+            supertonic.trim()
+            piper.trim()
+            recognition.trim()
+            if (translationsMade.isInitialized()) translations.trim()
+            if (enhancementMade.isInitialized()) enhancement.trim()
+        }
+        if (Trimmable.asksForPictures(level)) Art.trim()
     }
 }
 
@@ -132,5 +150,10 @@ class BooklarkApp : Application() {
         // ONNX Runtime (the on-device voices) sends Microsoft telemetry unless told not to before it starts
         runCatching { Os.setenv(NO_TELEMETRY, "1", true) }
         graph = AppGraph(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::graph.isInitialized) graph.trim(level)
     }
 }

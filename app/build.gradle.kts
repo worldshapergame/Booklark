@@ -16,6 +16,11 @@ plugins {
 // which CI keeps in a cache so every build installs over the last one.
 val keystorePath: String? = System.getenv("BOOKWORM_KEYSTORE")?.takeIf { it.isNotEmpty() && file(it).exists() }
 
+composeCompiler {
+    // Booklark's release build keeps its names (proguard-rules.pro), so Compose needs no mapping file to read crashes
+    includeComposeMappingFile = false
+}
+
 android {
     namespace = "com.brainiac.booklark"
     compileSdk {
@@ -48,7 +53,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: the libraries cut down to what Booklark uses (Compose's icons alone are most of the code otherwise)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
@@ -63,6 +71,9 @@ android {
     testOptions {
         unitTests { isIncludeAndroidResources = true }
     }
+
+    // CI runs the emulator tests on the release build too (-PbooklarkTestBuildType=release), as R8 left it
+    testBuildType = providers.gradleProperty("booklarkTestBuildType").getOrElse("debug")
 
     // the emulator tests check espeak-ng on the phone against what piper-tts made of the same texts
     sourceSets["androidTest"].assets.srcDir(rootProject.file("voices/src/test/resources"))

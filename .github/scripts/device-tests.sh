@@ -38,10 +38,12 @@ failed() {
   grep -E " [EF] |AndroidRuntime|lowmemorykiller|am_kill|am_crash|Watchdog" "$out/logcat.txt" | tail -n 100
 }
 here() { [ "$(timeout 15 adb get-state 2>/dev/null)" = device ]; }
+# the build the tests run on: the job asks for the release build, as R8 leaves it
+build=${ORG_GRADLE_PROJECT_booklarkTestBuildType:-debug}
 run() {
   local name=$1; shift
   echo "=== $name"
-  if ! gradle --no-daemon :app:connectedDebugAndroidTest "$@"; then
+  if ! gradle --no-daemon ":app:connected${build^}AndroidTest" "$@"; then
     failed "$name"
     status=1
   fi

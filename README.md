@@ -131,9 +131,10 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
+**On slower phones:** the models (voices, text recognition, translation, enhancing) are loaded when first used and let go of a few minutes after the last use. When you leave Booklark, or the phone runs short of memory, those unused for half a minute go at once; a voice reading aloud stays. Supertonic holds about 0.55 GB while it reads, a Piper voice about 0.1 GB. The app's own code is cut down by R8 to what it uses (about 14 MB instead of 70), so it installs and starts faster.
+
 ## Coming next
-1. A pass for slower phones.
-2. Google Play.
+1. Google Play.
 
 ## Building
 
@@ -174,7 +175,8 @@ BOOKLARK_TRANSLATE=$HOME/translate gradle :translate:test   # ...then the transl
 gradle :translate:translationCatalog                 # read Mozilla's model registry again and rewrite the list of models offered
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
-gradle :app:assembleRelease                          # the APK
+gradle -PbooklarkTestBuildType=release :app:connectedReleaseAndroidTest   # the same on the release build, as CI runs them
+gradle :app:assembleRelease                          # the APK, cut down by R8 (names kept, so crash reports read as the source)
 gradle :app:licenseeAndroidRelease                   # every library's licence allows selling the app alongside AGPL code
 python3 scripts/check-native-licenses.py             # the same for the native submodules
 ```

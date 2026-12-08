@@ -23,6 +23,9 @@ object Art {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
+    /** Forgets them all (the app has been in the background a while, and Android asked for memory back). */
+    fun trim() = cache.evictAll()
+
     private fun bitmap(w: Int, h: Int, px: IntArray): ImageBitmap =
         Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
 
