@@ -14,6 +14,7 @@ import com.artifex.mupdf.fitz.Shade
 import com.brainiac.booklark.doc.PagePicture
 import java.io.Closeable
 import java.io.File
+import java.util.Locale
 
 /**
  * A PDF made a copy of with its pictures enhanced, in [work] (a copy of the book's file, changed in place): each page's
@@ -34,6 +35,10 @@ internal class PdfCopy(private val work: File) : Closeable {
 
     /** Pictures replaced in all. */
     var count = 0
+        private set
+
+    /** The first enhanced picture that couldn't be put in, and why: what is said when none could. */
+    var problem: String? = null
         private set
 
     init {
@@ -58,13 +63,27 @@ internal class PdfCopy(private val work: File) : Closeable {
         val page = doc.loadPage(index) as PDFPage
         try {
             val drawn = ArrayList<Drawn>()
-            page.process(Walker(CopyPlan.Placing(page.transform), drawn))
+            val walker = Walker(CopyPlan.Placing(page.transform), drawn)
+            page.process(walker)
+            var found = 0
             for (d in drawn) {
-                if (d.number in replaced) continue
+                if (d.number in replaced) { found++; continue }
                 val file = enhanced.firstOrNull { (p, _) -> p.isAt(d.width, d.height, d.at) }?.second ?: continue
+                found++
                 runCatching { replace(d.ref, file) }
-                    .onSuccess { if (it) { replaced += d.number; count++ } }
-                    .onFailure { Log.w(Enhancement.TAG, "page ${index + 1}: ${d.name} not replaced", it) }
+                    .onSuccess { if (it) { replaced += d.number; count++ } else note(index, "${d.name} is a kind of picture left as it is") }
+                    .onFailure {
+                        Log.w(Enhancement.TAG, "page ${index + 1}: ${d.name} not replaced", it)
+                        note(index, "${d.name} not replaced: ${it.message ?: it.javaClass.simpleName}")
+                    }
+            }
+            if (found == 0) {
+                note(
+                    index,
+                    "enhanced " + enhanced.joinToString { (p, _) -> said(p.width, p.height, p.at) } +
+                        "; drawn " + drawn.joinToString { "${it.name} " + said(it.width, it.height, it.at) }.ifEmpty { "none" } +
+                        walker.lost.joinToString(prefix = "; not followed ").takeIf { walker.lost.isNotEmpty() }.orEmpty(),
+                )
             }
         } finally {
             page.destroy()
@@ -77,6 +96,14 @@ internal class PdfCopy(private val work: File) : Closeable {
             pending = 0
         }
     }
+
+    private fun note(index: Int, what: String) {
+        Log.w(Enhancement.TAG, "page ${index + 1}: $what")
+        if (problem == null) problem = "page ${index + 1}: $what"
+    }
+
+    private fun said(w: Int, h: Int, m: Matrix) =
+        "$w×$h at [%.1f %.1f %.1f %.1f %.1f %.1f]".format(Locale.ROOT, m.a, m.b, m.c, m.d, m.e, m.f)
 
     /** Writes the copy to [out], the images replaced left out. */
     fun finish(out: File) {
@@ -125,8 +152,12 @@ internal class PdfCopy(private val work: File) : Closeable {
     /** Reads a page's content for its pictures (the operators that move them; nothing is drawn). */
     private class Walker(private val placing: CopyPlan.Placing, private val drawn: MutableList<Drawn>) : PDFProcessor() {
         private val resources = ArrayList<PDFObject>()
+        private var given = 0
 
-        override fun pushResources(res: PDFObject?) { if (res != null) resources.add(res) }
+        /** Pictures drawn that couldn't be followed to their image object, and why. */
+        val lost = ArrayList<String>()
+
+        override fun pushResources(res: PDFObject?) { given++; if (res != null && !res.isNull) resources.add(res) }
         override fun popResources() { if (resources.isNotEmpty()) resources.removeAt(resources.size - 1) }
         override fun op_q() = placing.save()
         override fun op_Q() = placing.restore()
@@ -134,14 +165,16 @@ internal class PdfCopy(private val work: File) : Closeable {
 
         // MuPDF decodes no image for a processor that doesn't ask (image is null): its size is read from its object
         override fun op_Do_image(name: String?, image: Image?) {
-            if (name == null) return
-            val ref = resources.lastOrNull()?.get("XObject")?.get(name) ?: return
-            if (ref.isNull || !ref.isIndirect) return
+            if (name == null) { lost += "a picture without a name"; return }
+            val pictures = resources.lastOrNull()?.get("XObject")
+            if (pictures == null || pictures.isNull) { lost += "$name (no pictures among the resources; given $given, kept ${resources.size})"; return }
+            val ref = pictures.get(name)
+            if (ref == null || ref.isNull || !ref.isIndirect) { lost += "$name (not an object of its own)"; return }
             val obj = ref.resolve()
             if (image?.imageMask ?: (obj.get("ImageMask")?.asBoolean() == true)) return
             val width = image?.width ?: obj.get("Width").asInteger()
             val height = image?.height ?: obj.get("Height").asInteger()
-            if (width <= 0 || height <= 0) return
+            if (width <= 0 || height <= 0) { lost += "$name (${width}×$height)"; return }
             drawn += Drawn(name, ref, ref.asIndirect(), width, height, placing.placed())
         }
 

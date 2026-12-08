@@ -81,6 +81,9 @@ class EnhanceCopyWorker(context: Context, params: WorkerParameters) : CoroutineW
             failed(book, e.message.orEmpty())
         } catch (e: CopyMaker.NothingToEnhance) {
             failed(book, e.message.orEmpty())
+        } catch (e: CopyMaker.NotMade) {
+            Log.w(Enhancement.TAG, "the enhanced copy of ${book.id} wasn't made", e)
+            failed(book, e.message.orEmpty())
         } catch (e: LinkageError) {
             Log.w(Enhancement.TAG, "no upscaling library", e)
             failed(book, "Pictures can't be enhanced on this phone")

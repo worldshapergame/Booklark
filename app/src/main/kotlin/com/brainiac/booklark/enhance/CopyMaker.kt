@@ -34,9 +34,15 @@ internal class CopyMaker(private val mu: MuBook, private val pictures: BookPictu
     /** Nothing in the book was worth enhancing with the model chosen. */
     class NothingToEnhance : Exception("None of its pictures needed enhancing: they are sharp enough already")
 
+    /** Pictures needed enhancing, but none of them made it into the copy; [why] says what went wrong first. */
+    class NotMade(why: String) : Exception("Its pictures couldn't be enhanced for the copy ($why)")
+
     /** Pages whose pictures couldn't be enhanced (too large for the phone's memory, say), kept as they were. */
     var skipped = 0
         private set
+
+    /** Why the first page kept as it was couldn't be enhanced. */
+    private var failure: String? = null
 
     /** The copy of the book [source] (its readable file) as [kind], telling [progress] (0..1) as it goes. */
     suspend fun make(kind: CopyPlan.Kind, source: File, progress: (Float) -> Unit): Made = when (kind) {
@@ -78,10 +84,12 @@ internal class CopyMaker(private val mu: MuBook, private val pictures: BookPictu
                 throw e
             } catch (e: OutOfMemoryError) {
                 skipped++
+                if (failure == null) failure = "page ${i + 1}: too large for the phone's memory"
                 return emptyList()
             } catch (e: Exception) {
                 Log.w(Enhancement.TAG, "page ${i + 1} wasn't enhanced for the copy", e)
                 skipped++
+                if (failure == null) failure = "page ${i + 1}: ${e.message ?: e.javaClass.simpleName}"
                 return emptyList()
             }
         }
@@ -104,7 +112,7 @@ internal class CopyMaker(private val mu: MuBook, private val pictures: BookPictu
             val copy = withContext(thread) { PdfCopy(work) }
             try {
                 eachPage(mu.pageCount(), progress) { i, made -> withContext(thread) { copy.put(i, made) } }
-                if (copy.count == 0) throw NothingToEnhance()
+                if (copy.count == 0) throw (copy.problem ?: failure)?.let(::NotMade) ?: NothingToEnhance()
                 withContext(thread) { copy.finish(out) }
                 return Made(out, copy.count)
             } finally {
@@ -146,7 +154,7 @@ internal class CopyMaker(private val mu: MuBook, private val pictures: BookPictu
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { writer?.close() }
             }
-            if (enhanced == 0) throw NothingToEnhance()
+            if (enhanced == 0) throw failure?.let(::NotMade) ?: NothingToEnhance()
             return Made(picture ?: out, enhanced)
         } catch (e: Throwable) {
             out.delete()
