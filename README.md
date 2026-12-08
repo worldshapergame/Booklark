@@ -96,7 +96,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Paragraphs already in the language chosen are left as they are, and a paragraph in another language than the book's is translated from its own language when there is a model for it. A paragraph is never translated twice.
 - **The original** of a passage: select it in a translated book and tap the compare button.
 - **Translate** on a passage selected in any book translates it here when the models are on the phone (they can be downloaded from there), else it goes to a translation app.
-- Reading aloud reads the original, and translated books don't show your highlights (they are kept on the original).
+- **Reading aloud** reads the book as it is shown: translated, in the voice of the language it was translated into, and side by side, each paragraph in its own language's voice. While the book is still being translated, the voice takes up the newer translation now and then, and the pages shown follow it. Pages with the translation drawn over them are read as they are. Translated books don't show your highlights (they are kept on the original).
 - **Voices and models > Translation** lists every language with each model's size, download and delete.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
@@ -104,7 +104,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Translated books read aloud, translated EPUB and PDF exports, and Gemini as a translator with your own key.
+1. Translated EPUB and PDF exports, and Gemini as a translator with your own key.
 2. Faithful upscaling, per page or the whole book.
 3. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
 4. A pass for slower phones.

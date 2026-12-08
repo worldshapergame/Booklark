@@ -211,8 +211,10 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     var hold by mutableStateOf(false)
     /** Pages turned, counted: a newer translation is shown at a turn, so the page being read doesn't change under the eyes. */
     var turns by mutableIntStateOf(0)
-    /** Reading aloud was asked for in the translated book: it starts once the book as it is is laid out. */
+    /** Reading aloud was asked for: it starts once the book is laid out anew (the newest copy of its translation). */
     var readAloudOnReturn = false
+    /** When the copy of the translated book shown was written. */
+    var shownWritten = 0L
     /** The job's problem already told. */
     var told: String? = null
 
@@ -246,6 +248,7 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     suspend fun showTranslated(translations: Translations, choice: Translations.Choice, writing: Boolean) {
         val view = translations.view(book, choice.target, choice.layout, whenStale = !writing)
         val m = MuBook.open(view.file, view.mime).also { it.origin = view.origin }
+        shownWritten = view.file.lastModified()
         synchronized(views) { views[m] = choice }
         shownView = m
         mu = m
@@ -416,7 +419,9 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             val version = job()?.version ?: 0
             s.translating = true
             try {
-                s.showTranslated(translations, choice, writing = job()?.running == true)
+                // (the copy the voice reads is shown as it is, not written anew)
+                val voiceReads = graph.narrator.state.value?.let { it.book == s.book.id && it.translated == choice } == true
+                s.showTranslated(translations, choice, writing = voiceReads || job()?.running == true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -430,8 +435,13 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             }
             shown = version
             val turns = s.turns
-            combine(translations.jobs, snapshotFlow { s.turns }) { jobs, t -> jobs[s.book.id]?.takeIf { it.target == choice.target } to t }
-                .first { (j, t) -> j != null && j.version != shown && (shown == 0 || t != turns || !j.running) }
+            // a newer copy: at a page turn; or, while the voice reads it, the copy the voice reads (so the pages are the same)
+            combine(translations.jobs, snapshotFlow { s.turns }, graph.narrator.state) { jobs, t, l ->
+                Triple(jobs[s.book.id]?.takeIf { it.target == choice.target }, t, l?.takeIf { it.book == s.book.id && it.translated == choice })
+            }.first { (j, t, voice) ->
+                if (voice != null) voice.written != null && voice.written != s.shownWritten
+                else j != null && j.version != shown && (shown == 0 || t != turns || !j.running)
+            }
         }
     }
     val reflow = s.mu.reflowable
@@ -667,8 +677,8 @@ private fun Pages(
     val listening by narrator.state.collectAsStateWithLifecycle()
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
     val reflowedNow = s.canReflow && mu.reflowable
-    // (read from the same pages as these: a PDF's own, or its text reflowed)
-    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow && overChoice == null }
+    // (read from the same pages as these: a PDF's own, its text reflowed, or the book translated)
+    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow && it.translated == shownAs && overChoice == null }
     val modelsWifiOnly by graph.settings.modelsWifiOnly.collectAsStateWithLifecycle(true)
     // the download of text recognition reading waits for, as it goes
     val fetchingPacks = here?.takeIf { it.fetching }?.needs?.missing.orEmpty()
@@ -723,16 +733,20 @@ private fun Pages(
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var askedNotify by rememberSaveable { mutableStateOf(false) }
     fun readAloud(page: Int, char: Int) {
-        // the voice reads the book as it is: back to it, reading from the same place once it is laid out (pages with
-        // the translation drawn over them are the same pages, read at once)
+        // pages with the translation drawn over them: the voice reads the pages as they are, so they are shown so
         if (overChoice != null) {
             s.translation = null
             graph.translations.choose(id, null)
-        } else if (translatedNow) {
-            s.readAloudOnReturn = true
-            s.translation = null
-            graph.translations.choose(id, null)
-            return
+        }
+        // the book translated is read in the language it was translated into: from the newest copy of it, shown first
+        // (the voice reads that one), from the same place once it is laid out
+        if (shownAs != null && here == null) {
+            val newest = runCatching { graph.translations.writtenAt(s.book, shownAs) }.getOrNull()
+            if (newest != null && newest != s.shownWritten) {
+                s.readAloudOnReturn = true
+                scope.launch { runCatching { s.showTranslated(graph.translations, shownAs, writing = true) } }
+                return
+            }
         }
         // the notification, with its buttons and the lock screen's, needs leave on Android 13 and later
         if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&
@@ -741,17 +755,19 @@ private fun Pages(
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (here != null) narrator.readFrom(page, char)
-        else narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(page, char))
+        else narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(page, char), shownAs)
     }
     ann.onReadAloud = ::readAloud
     // laid out anew (another type size, or reflowed): the voice's copy of the book follows, and carries on where it was
     LaunchedEffect(laid) {
-        // (the voice doesn't follow a translated book: it stops)
-        if (translatedNow) { if (narrator.state.value?.book == id) narrator.stop(); return@LaunchedEffect }
         if (s.readAloudOnReturn) { s.readAloudOnReturn = false; readAloud(turner.page, 0); return@LaunchedEffect }
         val l = narrator.state.value?.takeIf { it.book == id } ?: return@LaunchedEffect
-        if (l.reflowed != reflowedNow) narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(turner.page, 0))
-        else if (mu.reflowable) narrator.relayout(id, laid.layout)
+        // (pages with the translation drawn over them aren't read: the voice was put away)
+        if (overChoice != null) return@LaunchedEffect
+        // shown otherwise (reflowed, translated, or as it is again): the voice reads that, from here
+        if (l.reflowed != reflowedNow || l.translated != shownAs) {
+            narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(turner.page, 0), shownAs)
+        } else if (mu.reflowable) narrator.relayout(id, laid.layout)
     }
     // pages turned by hand: the voice doesn't turn them back for a while
     var turnedAt by remember { mutableLongStateOf(0L) }
@@ -762,7 +778,7 @@ private fun Pages(
         if (handTurns == 0) return@LaunchedEffect
         delay(TURN_SETTLE_MS)
         turner.list?.let { l -> snapshotFlow { l.isScrollInProgress }.first { !it } }
-        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow && overChoice == null } ?: return@LaunchedEffect
+        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow && it.translated == shownAs && overChoice == null } ?: return@LaunchedEffect
         // the voice's sentence on show (the voice turned to it, or it goes on over the page): it reads on
         val onShow = turner.list?.layoutInfo?.visibleItemsInfo?.map { it.index } ?: turner.shown
         val voiceOn = l.sentence.keys + listOfNotNull(l.page, l.utterance?.end?.page)

@@ -252,6 +252,21 @@ class Translations(
             }
         }
 
+    /**
+     * When [book] translated as [choice] says was last written (as [view] writes it); null when it hasn't been. The
+     * reader and the voice reading it aloud show the same copy of it.
+     */
+    fun writtenAt(book: BookEntity, choice: Choice): Long? {
+        val dir = when (source(book)) {
+            Source.EPUB, Source.DOCUMENT -> folder(storage, book)
+            Source.REFLOWED_PAGES, Source.REFLOWED -> Reflowed.folder(storage, book)
+            null -> return null
+        }
+        val stem = "translated-${choice.target}-${choice.layout.name.lowercase(Locale.ROOT)}."
+        return dir.listFiles { f -> f.name.startsWith(stem) && f.extension.isNotEmpty() && !f.name.endsWith(".part") }
+            ?.maxOfOrNull { it.lastModified() }
+    }
+
     /** The original of [selected], a passage of [book] read translated into [target]; null when it isn't found. */
     suspend fun original(book: BookEntity, target: String, selected: String): String? = withContext(Dispatchers.Default) {
         val key = book.id.toString() + ":" + target

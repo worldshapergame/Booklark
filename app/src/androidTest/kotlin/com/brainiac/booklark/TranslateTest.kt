@@ -1,8 +1,10 @@
 package com.brainiac.booklark
 
 import android.util.Log
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.translate.BergamotEngine
@@ -14,14 +16,18 @@ import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.ui.reader.OverDrawing
 import com.brainiac.booklark.ui.reader.OverPage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.xml.sax.InputSource
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
@@ -171,6 +177,70 @@ class TranslateTest {
             graph.library.deleteBooks(listOf(id))
             dir.deleteRecursively()
         }
+    }
+
+    /**
+     * A book read translated is read aloud translated: in Italian, with the Italian voice, from the translated book's
+     * pages (the copy of it the reader shows); side by side, each paragraph in its own language's voice.
+     */
+    @Test fun aTranslatedBookIsReadAloudInItsLanguage() = runBlocking<Unit> {
+        val graph = app.graph
+        val catalog = TranslationCatalog.BUILT_IN
+        val pack = catalog.pack(catalog.model("en", "it")!!)
+        models.downloader.fetch(pack, models.dir(pack))
+        val mods = graph.mods
+        mods.ready()
+        mods.install(mods.open(ByteArrayInputStream(Fixtures.humMod(msPerLetter = 10, languages = listOf("en", "it")))))
+        val before = graph.settings.listen.first()
+        graph.settings.updateListen { it.copy(voice = "hum:hum", detect = false) }
+        val dir = File(app.cacheDir, "translate-aloud").apply { deleteRecursively(); mkdirs() }
+        val id = graph.importer.importFile(Fixtures.storyEpub(File(dir, "story.epub")), "story.epub", null)!!
+        val book = graph.library.book(id)!!
+        val translations = graph.translations
+        translations.open(book).use { o -> translations.translation(book, o, "it").translate(BookTranslation.Place(0)) }
+        // the speaker is given to an app on screen
+        val shown = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val translated = Translations.Choice("it", Translator.Layout.TRANSLATED)
+            graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0), translated)
+            val heard = listen(id) { said -> said.any { it.second.contains("pescatore", ignoreCase = true) } }
+            Log.i(TAG, "translated: $heard")
+            val l = graph.narrator.state.value!!
+            assertEquals(translated, l.translated)
+            assertEquals("it", l.language)
+            assertEquals(translations.writtenAt(book, translated), l.written)
+            assertTrue("$heard", heard.all { it.first == "it" })
+            assertFalse("$heard", heard.any { it.second.contains("fisherman") })
+
+            val both = Translations.Choice("it", Translator.Layout.SIDE_BY_SIDE)
+            graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0), both)
+            val mixed = listen(id) { said -> said.any { it.first == "en" } && said.any { it.first == "it" } && said.size >= 4 }
+            Log.i(TAG, "side by side: $mixed")
+            assertTrue("$mixed", mixed.any { it.first == "en" && it.second.contains("fisherman") })
+            assertTrue("$mixed", mixed.any { it.first == "it" && it.second.contains("pescatore", ignoreCase = true) })
+        } finally {
+            graph.narrator.stop()
+            withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
+            graph.library.deleteBooks(listOf(id))
+            graph.settings.updateListen { before }
+            mods.remove("hum")
+            dir.deleteRecursively()
+            shown.close()
+        }
+    }
+
+    /** What is said aloud from [book] (language and text of each sentence) until [enough], within a minute. */
+    private suspend fun listen(book: Long, enough: (List<Pair<String, String>>) -> Boolean): List<Pair<String, String>> {
+        val said = ArrayList<Pair<String, String>>()
+        val done = withTimeoutOrNull(60_000) {
+            app.graph.narrator.state.first { l ->
+                val u = l?.takeIf { it.book == book }?.utterance
+                if (u != null && said.lastOrNull()?.second != u.text) said += u.language to u.text
+                enough(said)
+            }
+        }
+        assertNotNull("not enough said: $said (${app.graph.narrator.state.value})", done)
+        return said
     }
 
     private companion object {

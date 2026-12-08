@@ -15,6 +15,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.core.reading.Ribbon
@@ -37,6 +38,8 @@ import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.doc.TocEntry
 import com.brainiac.booklark.mods.ModVoiceProvider
 import com.brainiac.booklark.mods.Mods
+import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +113,10 @@ data class Listening(
     val fetching: Boolean = false,
     /** The page (from 0) whose text is being recognised. */
     val recognising: Int? = null,
+    /** Read from the book translated as this says: the pages are the translated book's. */
+    val translated: Translations.Choice? = null,
+    /** When the copy of the translated book the voice reads was written: the reader shows that one too. */
+    val written: Long? = null,
 )
 
 /**
@@ -129,6 +136,7 @@ class Narrator(
     private val supertonic: SupertonicVoices,
     private val piper: PiperVoices,
     private val recognition: Recognition,
+    private val translations: Translations,
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -161,7 +169,17 @@ class Narrator(
     private val backoff = Backoff(SystemClock::elapsedRealtime)
 
     /** The book being listened to, opened for the voice on its own (the reader has its own copy). */
-    private class Open(val entity: BookEntity, val mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, var language: String) {
+    private class Open(
+        val entity: BookEntity, var mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, var language: String,
+        /** Read translated as this says, from a copy of the translated book written at [written], the job's [version] of it. */
+        val translated: Translations.Choice? = null,
+    ) {
+        var written = 0L
+        var version = 0
+        /** When that copy was opened (the clock since the phone started). */
+        var openedAt = 0L
+        /** A newer copy is to be read from, once the sentence being heard has been said. */
+        @Volatile var newer = false
         /** The language its pages that are pictures are recognised in: the book's, when it is known. */
         var scanLanguage: String? = knownLanguageTag(entity.language)
         var toc: List<TocEntry> = emptyList()
@@ -224,17 +242,19 @@ class Narrator(
 
     /**
      * Starts reading [book] aloud from [from] (a letter of a page, as the reader has its pages: laid out at [layout] for
-     * a reflowable book, [reflowed] when a PDF is shown as flowing text).
+     * a reflowable book, [reflowed] when a PDF is shown as flowing text, [translated] when the book is shown translated:
+     * then it is the translated book that is read, in the language it was translated into).
      */
-    fun start(book: BookEntity, reflowed: Boolean, layout: Layout?, from: Mark) {
+    fun start(book: BookEntity, reflowed: Boolean, layout: Layout?, from: Mark, translated: Translations.Choice? = null) {
         scope.launch {
             lock.withLock {
                 voiceLists = emptyMap()
-                val o = openBook(book, reflowed, layout) ?: return@withLock
+                val o = openBook(book, reflowed, layout, translated) ?: return@withLock
                 heard = Heard()
                 _state.value = Listening(
                     book.id, book.title, book.author, playing = true, waiting = true, utterance = null,
                     sleep = _state.value?.takeIf { it.book == book.id }?.sleep, reflowed = reflowed, language = o.language,
+                    translated = translated, written = o.written.takeIf { translated != null },
                 )
                 begin(o, from)
             }
@@ -414,9 +434,9 @@ class Narrator(
 
     // ---- the book ----
 
-    private suspend fun openBook(book: BookEntity, reflowed: Boolean, layout: Layout?): Open? {
+    private suspend fun openBook(book: BookEntity, reflowed: Boolean, layout: Layout?, translated: Translations.Choice? = null): Open? {
         open?.let { o ->
-            if (o.entity.id == book.id && o.reflowed == reflowed) {
+            if (o.entity.id == book.id && o.reflowed == reflowed && o.translated == translated) {
                 if (layout != null && o.mu.reflowable && o.layout != layout) lay(o, layout)
                 return o
             }
@@ -426,9 +446,15 @@ class Narrator(
         placed.clear()
         open?.mu?.close()
         open = null
+        var view: Translations.View? = null
         val mu = try {
-            val m = MuBook.open(storage, book)
-            if (!reflowed) m else try { Reflowed.open(storage, book, m) } finally { m.close() }
+            if (translated != null) {
+                view = translations.view(book, translated.target, translated.layout, whenStale = !writing(book, translated))
+                MuBook.open(view.file, view.mime).also { it.origin = view.origin }
+            } else {
+                val m = MuBook.open(storage, book)
+                if (!reflowed) m else try { Reflowed.open(storage, book, m) } finally { m.close() }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -436,12 +462,71 @@ class Narrator(
             return null
         }
         val known = knownLanguageTag(book.language)
-        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null))
+        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null), translated = translated)
+        if (view != null) copied(o, view)
         if (mu.reflowable) lay(o, layout ?: Layout(360f, 600f, 16f, null, true)) else refresh(o)
-        // a book that doesn't say which language it is in: the language of its first pages, rather than the phone's
-        if (known == null) guessLanguage(o.mu, o.pages)?.let { o.language = it }
+        // translated, it is in the language it was translated into (side by side, in both: each paragraph is heard in
+        // its own); a book that doesn't say which language it is in: the language of its first pages, not the phone's
+        if (translated?.layout == Translator.Layout.TRANSLATED) o.language = translated.target
+        else if (known == null) guessLanguage(o.mu, o.pages)?.let { o.language = it }
         open = o
         return o
+    }
+
+    /** [o] now reads from [view], the translated book as written then. */
+    private fun copied(o: Open, view: Translations.View) {
+        o.written = view.file.lastModified()
+        o.version = translations.jobs.value[o.entity.id]?.takeIf { it.target == o.translated?.target }?.version ?: 0
+        o.openedAt = SystemClock.elapsedRealtime()
+        o.newer = false
+    }
+
+    /** A job is translating [book] as [choice] says, writing its translated book as it goes. */
+    private fun writing(book: BookEntity, choice: Translations.Choice) =
+        translations.jobs.value[book.id]?.let { it.target == choice.target && it.running } == true
+
+    /**
+     * When the book being read translated is written anew (a job translating it writes it as it goes), the voice reads
+     * on from the newer copy: once the job is done, or every few minutes until then, so that it doesn't come to parts
+     * its copy has untranslated; each time once the sentence being heard has been said.
+     */
+    private suspend fun watchTranslation(o: Open) {
+        val choice = o.translated ?: return
+        while (true) {
+            delay(WATCH_MS)
+            val written = translations.writtenAt(o.entity, choice) ?: continue
+            if (written == o.written) continue
+            if (!writing(o.entity, choice) || SystemClock.elapsedRealtime() - o.openedAt >= SWAP_EVERY_MS) {
+                o.newer = true
+                return
+            }
+        }
+    }
+
+    /** Reads on from a newer copy of [o]'s translated book, from [u] (the sentence just begun) on. */
+    private suspend fun swap(o: Open, u: Utterance) {
+        val choice = o.translated ?: return
+        if (open !== o) return
+        val before = u.at?.let { runCatching { o.mu.positionOf(it.page) }.getOrNull() }
+        val fresh = try {
+            val view = translations.view(o.entity, choice.target, choice.layout, whenStale = !writing(o.entity, choice))
+            MuBook.open(view.file, view.mime).also { it.origin = view.origin } to view
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "a newer copy of the translated book couldn't be opened", e)
+            o.newer = false
+            return
+        }
+        run?.cancelAndJoin()
+        val old = o.mu
+        o.mu = fresh.first
+        copied(o, fresh.second)
+        o.layout?.takeIf { o.mu.reflowable }?.let { lay(o, it) } ?: refresh(o)
+        old.close()
+        _state.value = _state.value?.copy(written = o.written)
+        val near = if (before != null) o.mu.pageOf(before) else (_state.value?.page ?: 0).coerceIn(0, o.pages - 1)
+        begin(o, find(o, u, near))
     }
 
     /** The language most of the first [pages] of [mu] are in; null when they have too little text to tell. */
@@ -514,6 +599,7 @@ class Narrator(
         run = scope.launch {
             launch { make(o, from, made) }
             launch(writer) { play(made) }
+            if (o.translated != null) launch { watchTranslation(o) }
             follow(o)
         }
         if (_state.value?.playing == true) { output.play(); awake(true) }
@@ -527,7 +613,7 @@ class Narrator(
     private suspend fun make(o: Open, from: Mark, out: Channel<Spoken>) {
         val settings = NarrationSettings(prefs.running, prefs.notes)
         // other languages told apart only when asked to; other alphabets always
-        val languages = Languages(o.language, if (prefs.detect) guesser else null)
+        val languages = Languages(o.language, if (prefs.detect || o.translated?.layout == Translator.Layout.SIDE_BY_SIDE) guesser else null)
         val pictures = recognition.pictures(o.entity, o.mu, { o.scanLanguage }) { page ->
             _state.value = _state.value?.copy(recognising = page)
         }
@@ -734,6 +820,11 @@ class Narrator(
                     if (now !== shown) synchronized(history) {
                         history += now.u
                         if (history.size > 300) history.subList(0, 100).clear()
+                    }
+                    // a sentence begun, and a newer copy of the translated book to read on from: from it
+                    if (now !== shown && o.newer) {
+                        o.newer = false
+                        scope.launch { lock.withLock { swap(o, now.u) } }
                     }
                     shown = now
                     shownWord = w
@@ -997,6 +1088,11 @@ class Narrator(
         /** A book that names no language: its first pages, up to this much text, tell which it is in. */
         private const val GUESS_PAGES = 40
         private const val GUESS_LETTERS = 6000
+        /** While a job translates the book read translated, how often the voice takes up a newer copy of it at most. */
+        private const val SWAP_EVERY_MS = 120_000L
+        /** How often it looks for a newer copy. */
+        private const val WATCH_MS = 10_000L
+        private const val TAG = "Narrator"
 
         /** A soft two-note chime, before a footnote. */
         fun chime(rate: Int): ShortArray {
