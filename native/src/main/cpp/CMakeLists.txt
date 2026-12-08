@@ -1,5 +1,6 @@
 # The app's own native code: language identification (CLD2), reading RAR archives (libarchive) and the phonemes Piper's
-# voices speak from (espeak-ng). Each comes from a git submodule in native/third_party, pinned to a commit.
+# voices speak from (espeak-ng), in booklark_native; translation (Bergamot), in booklark_translate (see translate/).
+# Each comes from a git submodule in native/third_party, pinned to a commit.
 cmake_minimum_required(VERSION 3.22)
 project(booklark_native C CXX)
 
@@ -79,3 +80,6 @@ target_compile_options(booklark_native PRIVATE -Wall -Werror)
 target_link_libraries(booklark_native PRIVATE cld2 archive_static espeak ucd)
 # keep only what is used; 16 KB pages (the default from NDK r28, stated so it stays true)
 target_link_options(booklark_native PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+
+# translation, in a library of its own, loaded only when something is translated
+add_subdirectory(translate)

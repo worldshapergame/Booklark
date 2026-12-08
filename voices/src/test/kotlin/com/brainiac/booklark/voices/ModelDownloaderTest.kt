@@ -114,6 +114,56 @@ class ModelDownloaderTest {
         assertTrue(e.toString(), e is ModelDownloadException && e.lasting)
     }
 
+    // a file the server sends packed with gzip, checked by what it unpacks to
+    private val packed = java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(big) } }.toByteArray()
+
+    private fun gzipPack(sha: String = sha(big)) = ModelPack(
+        "tr-en-xx", "English to Test", server.url("/m/").toString(),
+        listOf(ModelFile("model.bin", big.size.toLong(), sha, from = server.url("/store/model.bin.gz").toString(), gzip = packed.size.toLong())),
+        "MPL-2.0", null,
+    )
+
+    @Test fun aPackedFileIsUnpackedAndChecked() = runBlocking {
+        assertTrue("the test file packs smaller", packed.size < big.size)
+        server.enqueue(MockResponse.Builder().body(body(packed)).build())
+        val dir = tmp.newFolder("m")
+        val seen = ArrayList<Pair<Long, Long>>()
+        downloader.fetch(gzipPack(), dir) { done, total -> seen += done to total }
+        assertTrue(big.contentEquals(dir.resolve("model.bin").readBytes()))
+        assertTrue(downloader.installed(gzipPack(), dir))
+        assertEquals("progress counts what is downloaded", packed.size.toLong() to packed.size.toLong(), seen.last())
+        assertEquals(listOf("model.bin", ".complete"), dir.list()!!.sorted().reversed())
+        assertEquals("/store/model.bin.gz", server.takeRequest().target)
+    }
+
+    @Test fun aStoppedPackedDownloadGoesOn() = runBlocking {
+        val dir = tmp.newFolder("m")
+        dir.resolve("model.bin.gz.part").writeBytes(packed.copyOf(1000))
+        assertEquals(1000L, downloader.present(gzipPack(), dir))
+        server.enqueue(MockResponse.Builder().code(206).addHeader("Content-Range", "bytes 1000-${packed.size - 1}/${packed.size}")
+            .body(body(packed.copyOfRange(1000, packed.size))).build())
+        downloader.fetch(gzipPack(), dir)
+        assertEquals("bytes=1000-", server.takeRequest().headers["Range"])
+        assertTrue(big.contentEquals(dir.resolve("model.bin").readBytes()))
+        assertEquals(packed.size.toLong(), downloader.present(gzipPack(), dir))
+    }
+
+    @Test fun aPackedFileThatUnpacksWrongIsNeverKept() = runBlocking {
+        val dir = tmp.newFolder("m")
+        repeat(2) { server.enqueue(MockResponse.Builder().body(body(packed)).build()) }
+        val e = runCatching { downloader.fetch(gzipPack(sha = "0".repeat(64)), dir) }.exceptionOrNull()
+        assertTrue(e.toString(), e is ModelDownloadException && e.lasting)
+        assertEquals(emptyList<String>(), dir.list()!!.toList())
+    }
+
+    @Test fun aFileThatIsntGzipIsDamaged() = runBlocking {
+        val dir = tmp.newFolder("m")
+        repeat(2) { server.enqueue(MockResponse.Builder().body(body(big.copyOf(packed.size))).build()) }
+        val e = runCatching { downloader.fetch(gzipPack(), dir) }.exceptionOrNull()
+        assertTrue(e.toString(), e is ModelDownloadException && e.message!!.contains("damaged"))
+        assertFalse(dir.resolve("model.bin").exists())
+    }
+
     @Test fun theSupertonicListAddsUp() {
         val p = Packs.SUPERTONIC_3
         assertEquals(401_291_751L, p.size)

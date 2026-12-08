@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.brainiac.booklark.translate.TranslationCatalog
 import com.brainiac.booklark.voices.PiperCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,6 +127,9 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
                 textFor("Apache-2.0"), "https://huggingface.co/PaddlePaddle", note = "downloaded only when you choose to")
             credits += Credit("PaddleOCR, by PaddlePaddle", "", "Apache-2.0", textFor("Apache-2.0"),
                 "https://github.com/PaddlePaddle/PaddleOCR", note = "how its models are run, rewritten in Kotlin")
+            // the translation models, downloaded for the languages wanted (the translator itself is in the native list)
+            credits += Credit("Firefox Translations models, by Mozilla", TranslationCatalog.BUILT_IN.generated.take(10), "MPL-2.0",
+                textFor("MPL-2.0"), "https://github.com/mozilla/firefox-translations-models", note = "downloaded only when you choose to")
             val commit = read("about/build.json")?.let { json.parseToJsonElement(it).jsonObject.str("commit") } ?: "unknown"
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
             return AboutInfo(version, commit, credits.sortedBy { it.name.lowercase() }, read("about/notices.txt").orEmpty().trim())

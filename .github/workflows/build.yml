@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true  # the native libraries (native/third_party)
+      - name: Submodules of the native submodules
+        # only those the build uses (Firefox Translations has many more, for training models), shallow
+        run: python3 scripts/check-native-licenses.py --init
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,6 +72,31 @@ jobs:
           key: ocr-${{ hashFiles('vision/src/main/kotlin/com/brainiac/booklark/vision/OcrPacks.kt') }}-eslav-el-flatten
       - name: Text recognition models
         run: gradle --no-daemon -q :vision:fetchOcr -Pinto="$HOME/.cache/booklark/ocr" -Ppacks=ocr-eslav,ocr-el,ocr-flatten
+      # the translator built for this machine, for the tests that really translate: kept between runs while its
+      # sources (the submodules' commits and ours) stay the same
+      - name: Translation library key
+        id: translate-lib
+        run: echo "key=translate-lib-$(git rev-parse HEAD:native/third_party/translations HEAD:native/third_party/pcre2 | cut -c1-12 | tr '\n' '-')${{ hashFiles('native/src/main/cpp/translate/**', 'translate/build.gradle.kts') }}" >> "$GITHUB_OUTPUT"
+      - name: Translation library cache
+        id: translate-lib-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/translate-lib
+          key: ${{ steps.translate-lib.outputs.key }}
+      - name: Translation library
+        if: steps.translate-lib-cache.outputs.cache-hit != 'true'
+        run: |
+          gradle --no-daemon -q :translate:hostLibrary
+          mkdir -p "$HOME/.cache/booklark/translate-lib"
+          cp translate/build/host/libbooklark_translate.so "$HOME/.cache/booklark/translate-lib/"
+      # Mozilla's English-Italian, Italian-English and English-German models (25 MB each), the same way as the voices
+      - name: Translation model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/translate
+          key: translate-${{ hashFiles('translate/src/main/resources/translation-models.json') }}-en-it-it-en-en-de
+      - name: Translation models
+        run: gradle --no-daemon -q :translate:fetchModels -Pinto="$HOME/.cache/booklark/translate"
       # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
       # tests draw their pages in these fonts
       - name: ffprobe, poppler and fonts
@@ -82,7 +110,9 @@ jobs:
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
           export BOOKLARK_PIPER="$HOME/.cache/booklark/piper"
           export BOOKLARK_OCR="$HOME/.cache/booklark/ocr"
-          gradle --no-daemon :core:test :mods:test :voices:test :vision:test :app:testDebugUnitTest -Proborazzi.test.record=true
+          export BOOKLARK_TRANSLATE="$HOME/.cache/booklark/translate"
+          export BOOKLARK_TRANSLATE_LIB="$HOME/.cache/booklark/translate-lib/libbooklark_translate.so"
+          gradle --no-daemon :core:test :mods:test :voices:test :vision:test :translate:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,6 +132,7 @@ jobs:
             mods/build/reports/tests/
             voices/build/reports/tests/
             vision/build/reports/tests/
+            translate/build/reports/tests/
             app/build/reports/tests/
 
   device:
@@ -113,6 +144,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true  # the native libraries (native/third_party)
+      - name: Submodules of the native submodules
+        # only those the build uses (Firefox Translations has many more, for training models), shallow
+        run: python3 scripts/check-native-licenses.py --init
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -164,6 +198,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true  # the native libraries (native/third_party)
+      - name: Submodules of the native submodules
+        # only those the build uses (Firefox Translations has many more, for training models), shallow
+        run: python3 scripts/check-native-licenses.py --init
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

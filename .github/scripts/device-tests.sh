@@ -5,9 +5,9 @@
 # emulator down (the device vanishes, and adb then has nothing left to ask) still leaves a trace. Failures are
 # also printed to the job's log, since artifacts can't always be fetched.
 #
-# The tests run in four goes, each in a fresh app process: everything that only reads, writes and draws; then the
+# The tests run in five goes, each in a fresh app process: everything that only reads, writes and draws; then the
 # speaker on its own; then reading aloud with the app on screen; then scanning (the camera, and text recognition,
-# which holds a good deal of memory while it reads). Reading aloud passes in a process of its own, but
+# which holds a good deal of memory while it reads); then translating (a model downloaded and run, which does too). Reading aloud passes in a process of its own, but
 # twice took the whole emulator down (its host process died, nothing left in the device's log) when it ran after
 # the other twenty-odd tests in the same process: an emulator fault, which this keeps clear of. The first go's
 # results stand whatever happens after.
@@ -26,7 +26,7 @@ logcat=$!
 ) > "$out/memory.txt" 2>&1 &
 memory=$!
 
-loud=com.brainiac.booklark.SpeakerTest,com.brainiac.booklark.NarratorTest,com.brainiac.booklark.ScanTest
+loud=com.brainiac.booklark.SpeakerTest,com.brainiac.booklark.NarratorTest,com.brainiac.booklark.ScanTest,com.brainiac.booklark.TranslateTest
 status=0
 failed() {
   echo "=== $1 failed"
@@ -51,6 +51,7 @@ run "the quiet tests" -Pandroid.testInstrumentationRunnerArguments.notClass=$lou
 if here; then run "the speaker" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.SpeakerTest; fi
 if here; then run "reading aloud" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.NarratorTest; fi
 if here; then run "scanning" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.ScanTest; fi
+if here; then run "translating" -Pandroid.testInstrumentationRunnerArguments.class=com.brainiac.booklark.TranslateTest; fi
 if ! here; then
   echo "=== the emulator has gone"
   status=1

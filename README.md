@@ -101,10 +101,12 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 You need JDK 17, the Android SDK with `platforms;android-37.1`, `build-tools;36.1.0`, `ndk;29.0.14206865` and `cmake;4.1.2`, a C and C++ compiler for this machine (the build compiles eSpeak NG's data with it), Python 3, and Gradle 9.9.3. No wrapper jar is kept in the repository; CI installs Gradle with `gradle/actions/setup-gradle`.
 
-The native libraries come in as git submodules, so clone with them:
+The native libraries come in as git submodules. Firefox Translations has many submodules of its own (for training models), of which the app needs a few, so check out those alone:
 
 ```sh
-git clone --recursive https://github.com/worldshapergame/bookworm      # or, in a clone: git submodule update --init
+git clone https://github.com/worldshapergame/bookworm && cd bookworm
+git submodule update --init                          # the native libraries
+python3 scripts/check-native-licenses.py --init      # the few submodules of Firefox Translations the app is built from
 ```
 
 ```sh
@@ -115,6 +117,10 @@ gradle :voices:fetchSupertonic -Pinto=$HOME/supertonic-3    # the model (401 MB)
 gradle :voices:fetchPiper -Pinto=$HOME/piper                # one Piper voice (it_IT-paola-medium, 63 MB), the same way
 BOOKLARK_SUPERTONIC=$HOME/supertonic-3 BOOKLARK_PIPER=$HOME/piper gradle :voices:test   # ...then the tests that really speak run too
 gradle :voices:piperCatalog                          # read every Piper model card again and rewrite the list of voices offered
+gradle :translate:test                               # translation: blocks of a chapter, its markup, routing, the cache (plain JVM)
+gradle :translate:fetchModels -Pinto=$HOME/translate # Mozilla's en-it, it-en and en-de models (25 MB each), checked as the app checks them
+BOOKLARK_TRANSLATE=$HOME/translate gradle :translate:test   # ...then the translator is built for this machine and really translates
+gradle :translate:translationCatalog                 # read Mozilla's model registry again and rewrite the list of models offered
 gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI tests; screenshots in app/build/shots
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle :app:assembleRelease                          # the APK
@@ -124,9 +130,10 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 
 **Modules:**
 - `:core`: pure Kotlin. Library tree rules, reading positions and the ribbon, document converters, procedural textures.
-- `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes. Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
+- `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes, and, in a library of its own, Firefox's translator (Bergamot, with Marian). Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
 - `:voices`: pure Kotlin. Supertonic 3 and Piper on ONNX Runtime (text clean-up, phonemes to ids as Piper does them, word timing), the Piper voice list and its licence rule, and the checked, resumable model downloader.
+- `:translate`: pure Kotlin. Translating books on the phone with Mozilla's Firefox Translations models: the list of models (pivoting through English between two other languages), a chapter's blocks and their markup, which language each block is in, and a cache, so nothing is translated twice.
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI

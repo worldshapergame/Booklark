@@ -30,5 +30,253 @@
     "license": "COPYING",
     "marker": "GNU GENERAL PUBLIC LICENSE",
     "url": "https://github.com/espeak-ng/espeak-ng"
+  },
+  {
+    "name": "Firefox Translations (Bergamot translator)",
+    "path": "native/third_party/translations",
+    "commit": "69c16b73f5e907466799d79e14b8df2241479c41",
+    "version": "2026-11-18 (69c16b7), translator 0.6.0",
+    "spdx": "MPL-2.0",
+    "note": "Mozilla's on-device translation engine; only its inference folder is built. The translation models are downloaded when chosen, under the same licence.",
+    "license": "LICENSE",
+    "marker": "Mozilla Public License Version 2.0",
+    "url": "https://github.com/mozilla/translations"
+  },
+  {
+    "name": "Marian NMT (Mozilla's fork)",
+    "path": "native/third_party/translations/inference/marian-fork",
+    "bundled": true,
+    "version": "1.9.56",
+    "spdx": "MIT",
+    "note": "includes ExceptionWithCallStack from Microsoft's CNTK (MIT)",
+    "license": "LICENSE.md",
+    "marker": "MIT License",
+    "url": "https://github.com/marian-nmt/marian-dev"
+  },
+  {
+    "name": "ssplit-cpp",
+    "path": "native/third_party/translations/inference/3rd_party/ssplit-cpp",
+    "parent": "native/third_party/translations",
+    "commit": "a311f9865ade34db1e8e080e6cc146f55dafb067",
+    "version": "a311f98",
+    "spdx": "Apache-2.0",
+    "note": "only its C++ code is built; its non-breaking prefix lists (LGPL-2.1) are neither used nor shipped",
+    "license": "LICENSE.md",
+    "marker": "APACHE 2.0",
+    "url": "https://github.com/browsermt/ssplit-cpp"
+  },
+  {
+    "name": "PCRE2",
+    "path": "native/third_party/pcre2",
+    "commit": "6f9d7c1373262c541324a16a358785b33ef116cf",
+    "version": "10.49",
+    "spdx": "BSD-3-Clause WITH PCRE2-exception",
+    "note": "used by ssplit-cpp to split sentences",
+    "license": "LICENCE.md",
+    "marker": "PCRE2-exception",
+    "url": "https://github.com/PCRE2Project/pcre2"
+  },
+  {
+    "name": "SentencePiece",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/sentencepiece",
+    "parent": "native/third_party/translations",
+    "commit": "ae41b7740d7006596bb9257e83340b2620db9d00",
+    "version": "browsermt fork (ae41b77)",
+    "spdx": "Apache-2.0",
+    "license": "LICENSE",
+    "marker": "Apache License",
+    "url": "https://github.com/browsermt/sentencepiece"
+  },
+  {
+    "name": "Abseil (in SentencePiece)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/absl",
+    "bundled": true,
+    "spdx": "Apache-2.0",
+    "license": "LICENSE",
+    "marker": "Apache License",
+    "url": "https://github.com/abseil/abseil-cpp"
+  },
+  {
+    "name": "Protocol Buffers lite (in SentencePiece)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/protobuf-lite",
+    "bundled": true,
+    "spdx": "BSD-3-Clause",
+    "license": "LICENSE",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/protocolbuffers/protobuf"
+  },
+  {
+    "name": "Darts-clone (in SentencePiece)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/darts_clone",
+    "bundled": true,
+    "spdx": "BSD-3-Clause",
+    "license": "LICENSE",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/s-yata/darts-clone"
+  },
+  {
+    "name": "esaxx (in SentencePiece)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/sentencepiece/third_party/esaxx",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/hillbig/esaxx"
+  },
+  {
+    "name": "intgemm",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/intgemm",
+    "parent": "native/third_party/translations",
+    "commit": "f7401513da71758dacce52fed1c7855549abee59",
+    "version": "1.0",
+    "spdx": "MIT",
+    "note": "8-bit matrix products on x86",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/kpu/intgemm"
+  },
+  {
+    "name": "ruy",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/ruy",
+    "parent": "native/third_party/translations",
+    "commit": "2d950b3bfa7ebfbe7a97ecb44b1cc4da5ac1d6f0",
+    "version": "2d950b3",
+    "spdx": "Apache-2.0",
+    "note": "matrix products on ARM, and float ones on x86",
+    "license": "LICENSE",
+    "marker": "Apache License",
+    "url": "https://github.com/google/ruy"
+  },
+  {
+    "name": "cpuinfo",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/ruy/third_party/cpuinfo",
+    "parent": "native/third_party/translations/inference/marian-fork/src/3rd_party/ruy",
+    "commit": "5916273f79a21551890fd3d56fc5375a78d1598d",
+    "version": "5916273",
+    "spdx": "BSD-2-Clause",
+    "license": "LICENSE",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/pytorch/cpuinfo"
+  },
+  {
+    "name": "simd_utils",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/simd_utils",
+    "parent": "native/third_party/translations",
+    "commit": "d0793d86aea9036a5bc77b9ca7791dff024168ca",
+    "version": "browsermt's (d0793d8)",
+    "spdx": "BSD-2-Clause",
+    "license": "LICENSE",
+    "marker": "BSD 2-Clause License",
+    "url": "https://github.com/JishinMaster/simd_utils"
+  },
+  {
+    "name": "CLI11 (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/CLI",
+    "bundled": true,
+    "version": "1.6",
+    "spdx": "BSD-3-Clause",
+    "license": "LICENSE",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/CLIUtils/CLI11"
+  },
+  {
+    "name": "cnpy (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/cnpy",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/rogersce/cnpy"
+  },
+  {
+    "name": "Faiss (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/faiss",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/facebookresearch/faiss"
+  },
+  {
+    "name": "mio (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/mio",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/mandreyel/mio"
+  },
+  {
+    "name": "Pathie (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/pathie-cpp",
+    "bundled": true,
+    "spdx": "BSD-2-Clause",
+    "license": "LICENSE",
+    "marker": "Redistribution and use in source and binary forms",
+    "url": "https://github.com/Quintus/pathie-cpp"
+  },
+  {
+    "name": "phf (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/phf",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/wahern/phf"
+  },
+  {
+    "name": "spdlog (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/spdlog",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/gabime/spdlog"
+  },
+  {
+    "name": "yaml-cpp (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/yaml-cpp",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/jbeder/yaml-cpp"
+  },
+  {
+    "name": "zlib (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/zlib",
+    "bundled": true,
+    "spdx": "Zlib",
+    "license": "README",
+    "marker": "Permission is granted to anyone to use this software",
+    "url": "https://zlib.net"
+  },
+  {
+    "name": "zstr (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/zstr",
+    "bundled": true,
+    "spdx": "MIT",
+    "license": "LICENSE",
+    "marker": "Permission is hereby granted, free of charge",
+    "url": "https://github.com/mateidavid/zstr"
+  },
+  {
+    "name": "half_float (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party/half_float",
+    "bundled": true,
+    "spdx": "BSD-3-Clause",
+    "license": "umHalf.h",
+    "marker": "Redistribution and use of this software in source and binary forms",
+    "url": "https://github.com/marian-nmt/marian-dev/tree/master/src/3rd_party/half_float"
+  },
+  {
+    "name": "sse_mathfun (in Marian)",
+    "path": "native/third_party/translations/inference/marian-fork/src/3rd_party",
+    "bundled": true,
+    "spdx": "Zlib",
+    "note": "SIMD sine, cosine, exponent and logarithm by Julien Pommier",
+    "license": "sse_mathfun.h",
+    "marker": "Permission is granted to anyone to use this software",
+    "url": "http://gruntthepeon.free.fr/ssemath/"
   }
 ]

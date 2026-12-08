@@ -10,8 +10,8 @@ plugins {
 }
 
 // The app's own native code: CLD2 (language identification), libarchive (RAR) and espeak-ng (phonemes for Piper's
-// voices), from the git submodules in
-// third_party/. Built for the same ABIs as the app, with 16 KB pages.
+// voices) in booklark_native, and Firefox's translator (Bergamot, Marian) in booklark_translate, from the git
+// submodules in third_party/. Built for the same ABIs as the app, with 16 KB pages.
 android {
     namespace = "com.brainiac.booklark.nativelib"
     compileSdk {
@@ -23,7 +23,11 @@ android {
         minSdk = 26
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
-            cmake { arguments += listOf("-DANDROID_STL=c++_static") }
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_static")
+                // only the app's two libraries, not the programs some third-party folders define (SentencePiece's)
+                targets += listOf("booklark_native", "booklark_translate")
+            }
         }
     }
 

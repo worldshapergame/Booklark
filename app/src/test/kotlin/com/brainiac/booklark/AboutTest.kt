@@ -65,6 +65,15 @@ class AboutTest {
         assertEquals("Apache-2.0", ocr.licence)
         assertEquals("licenses/Apache-2.0.txt", ocr.text)
         assertEquals("licenses/Apache-2.0.txt", info.credits.single { it.name == "PaddleOCR, by PaddlePaddle" }.text)
+        // translation: Mozilla's models (MPL-2.0), its translator, Marian and the code they carry, each with its own text
+        val translations = info.credits.single { it.name == "Firefox Translations models, by Mozilla" }
+        assertEquals("MPL-2.0", translations.licence)
+        assertEquals("licenses/MPL-2.0.txt", translations.text)
+        val bergamot = info.credits.single { it.name.startsWith("Firefox Translations (Bergamot") }
+        assertTrue(context.assets.open(bergamot.text!!).use { it.readBytes().toString(Charsets.UTF_8) }.contains("Mozilla Public License Version 2.0"))
+        for (name in listOf("Marian NMT", "SentencePiece", "intgemm", "ruy", "cpuinfo", "simd_utils", "ssplit-cpp", "PCRE2", "yaml-cpp (in Marian)")) {
+            assertTrue(name, info.credits.any { it.name.startsWith(name) && it.text != null })
+        }
         // the source code of exactly this build
         assertTrue(info.commit, info.commit.length >= 7)
         assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)

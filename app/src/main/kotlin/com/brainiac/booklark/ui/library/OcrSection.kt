@@ -76,7 +76,7 @@ internal fun OcrSection(
 /** A text recognition model's download, or that it is here. */
 @Composable
 private fun OcrState(pack: ModelPack, state: VoiceModels.State?, onDownload: (ModelPack) -> Unit, onStop: (ModelPack) -> Unit, onDelete: (ModelPack) -> Unit) {
-    val total = pack.size
+    val total = pack.download
     @Composable fun progress(done: Long) = LinearProgressIndicator({ (done.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
     @Composable fun note(text: String, error: Boolean = false) = Text(text, style = MaterialTheme.typography.bodySmall,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

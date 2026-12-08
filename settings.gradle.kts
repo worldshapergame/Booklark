@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "booklark"
-include(":core", ":native", ":mods", ":voices", ":vision", ":app")
+include(":core", ":native", ":mods", ":voices", ":vision", ":translate", ":app")

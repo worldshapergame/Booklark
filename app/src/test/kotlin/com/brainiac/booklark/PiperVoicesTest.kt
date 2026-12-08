@@ -42,9 +42,10 @@ class PiperVoicesTest {
     @Test fun everyVoiceCanBeDownloaded() {
         val models = VoiceModels(context, OkHttpClient(), tmp.newFolder("models"))
         val catalog = PiperCatalog.BUILT_IN
-        // Supertonic, every Piper voice, and text recognition with a recogniser for each other alphabet
+        // Supertonic, every Piper voice, text recognition with a recogniser for each other alphabet, and translation
         val ocr = 1 + com.brainiac.booklark.vision.OcrPacks.SCRIPTS.size
-        assertEquals(1 + catalog.voices.size + ocr, models.packs.size)
+        val translation = com.brainiac.booklark.translate.TranslationCatalog.BUILT_IN.models.size
+        assertEquals(1 + catalog.voices.size + ocr + translation, models.packs.size)
         for (v in catalog.voices) assertEquals(catalog.pack(v), models.pack(PiperCatalog.PACK_PREFIX + v.key))
         assertEquals("Paola (Piper)", models.pack("piper-it_IT-paola-medium")!!.name)
     }

@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.brainiac.booklark.translate.TranslationCatalog
 import com.brainiac.booklark.vision.OcrPacks
 import com.brainiac.booklark.voices.ModelDownloader
 import com.brainiac.booklark.voices.ModelPack
@@ -31,18 +32,23 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The models that are downloaded when wanted (Supertonic 3, each of Piper's voices in [piper], and text recognition's): where each is
- * kept, whether it is all there, its download (a [ModelWorker], which goes on with the app closed and picks up where it stopped), and how fast
- * it speaks on this phone. Models are kept out of backups: they are large, and can be downloaded again.
+ * The models that are downloaded when wanted (Supertonic 3, each of Piper's voices in [piper], text recognition's, and the translation
+ * models in [translations]): where each is kept, whether it is all there, its download (a [ModelWorker], which goes on with the app closed
+ * and picks up where it stopped), and how fast it speaks on this phone. Models are kept out of backups: they are large, and can be
+ * downloaded again.
  */
 class VoiceModels(
     private val context: Context,
     http: OkHttpClient,
     val root: File = File(context.noBackupFilesDir, "models"),
     val piper: PiperCatalog = PiperCatalog.BUILT_IN,
+    val translations: TranslationCatalog = TranslationCatalog.BUILT_IN,
 ) {
     val downloader = ModelDownloader(http)
-    val packs: List<ModelPack> by lazy { listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) + OcrPacks.TEXT + OcrPacks.SCRIPTS.map { it.pack } }
+    val packs: List<ModelPack> by lazy {
+        listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) + OcrPacks.TEXT + OcrPacks.SCRIPTS.map { it.pack } +
+            translations.models.map(translations::pack)
+    }
     private val byId by lazy { packs.associateBy { it.id } }
 
     fun pack(id: String?): ModelPack? = id?.let(byId::get)
@@ -95,8 +101,8 @@ class VoiceModels(
         }
     }
 
-    /** Whether [pack] is a voice, which is timed on this phone once downloaded (text recognition's models aren't). */
-    fun speaks(pack: ModelPack) = !pack.id.startsWith(OCR_PREFIX)
+    /** Whether [pack] is a voice, which is timed on this phone once downloaded (text recognition's and translation's models aren't). */
+    fun speaks(pack: ModelPack) = !pack.id.startsWith(OCR_PREFIX) && !pack.id.startsWith(TranslationCatalog.PACK_PREFIX)
 
     // ---- downloading ----
 
@@ -133,7 +139,7 @@ class VoiceModels(
             WorkInfo.State.RUNNING -> {
                 if (info.progress.getString(ModelWorker.PHASE) == ModelWorker.TIMING) return State.Timing
                 val done = info.progress.getLong(ModelWorker.DONE, -1)
-                return State.Fetching(if (done >= 0) done else present, pack.size)
+                return State.Fetching(if (done >= 0) done else present, pack.download)
             }
             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
                 return State.Waiting(present, info.constraints.requiredNetworkType == NetworkType.UNMETERED, info.runAttemptCount > 0)

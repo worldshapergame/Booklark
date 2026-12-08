@@ -177,6 +177,8 @@ dependencies {
     implementation(project(":voices"))
     // text recognition, for reading aloud the pages that are pictures
     implementation(project(":vision"))
+    // translation on the phone: Firefox's models, run by Bergamot (its library is built by :native)
+    implementation(project(":translate"))
     // on-device voices: Supertonic's models run on ONNX Runtime
     implementation(libs.onnxruntime.android)
     // scanning pages with the camera

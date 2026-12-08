@@ -7,3 +7,9 @@
 [submodule "native/third_party/espeak-ng"]
 	path = native/third_party/espeak-ng
 	url = https://github.com/espeak-ng/espeak-ng
+[submodule "native/third_party/translations"]
+	path = native/third_party/translations
+	url = https://github.com/mozilla/translations
+[submodule "native/third_party/pcre2"]
+	path = native/third_party/pcre2
+	url = https://github.com/PCRE2Project/pcre2

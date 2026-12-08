@@ -34,11 +34,12 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         // room for what is still to come, and some to spare
         models.root.mkdirs()
         val free = models.root.usableSpace
-        val need = pack.size - have
+        // (what is fetched packed needs room for itself too while it is unpacked)
+        val need = (pack.size - have).coerceAtLeast(0) + (pack.files.filter { it.gzip > 0 }.maxOfOrNull { it.gzip } ?: 0)
         if (!models.installed(pack) && free < need + SPARE) {
             return Result.failure(workDataOf(MESSAGE to "Not enough space: ${pack.name} needs ${size(need + SPARE)} free, and the phone has ${size(free)}"))
         }
-        foreground(info(pack, have, pack.size))
+        foreground(info(pack, have, pack.download))
         var shown = 0L
         try {
             models.downloader.fetch(pack, dir) { done, total ->
@@ -58,7 +59,7 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (!models.speaks(pack)) return Result.success()
         // how fast it is here, so it is used only where it keeps up with the listener
         setProgress(workDataOf(PHASE to TIMING))
-        if (inForeground) foreground(info(pack, pack.size, pack.size, timing = true))
+        if (inForeground) foreground(info(pack, pack.download, pack.download, timing = true))
         runCatching { graph.time(pack) }
         return Result.success()
     }

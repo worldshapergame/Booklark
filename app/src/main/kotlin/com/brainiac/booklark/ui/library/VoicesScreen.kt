@@ -229,7 +229,7 @@ fun VoicesScreen(
 
 @Composable
 internal fun ModelState(pack: ModelPack, state: VoiceModels.State?, onDownload: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit, onTime: () -> Unit) {
-    val total = pack.size
+    val total = pack.download
     @Composable fun progress(done: Long) = LinearProgressIndicator({ (done.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 4.dp))
     @Composable fun note(text: String, error: Boolean = false) = Text(text, style = MaterialTheme.typography.bodyMedium,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)

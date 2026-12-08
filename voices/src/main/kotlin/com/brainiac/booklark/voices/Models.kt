@@ -9,13 +9,19 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 import kotlin.coroutines.coroutineContext
 
 /**
  * A file of a model: where it goes in the model's folder, how big it is and what its SHA-256 is. [from] is where it
  * comes from when that isn't the pack's base followed by [path] (a model made of files kept in several places).
+ * [gzip], when not 0, is the size of the file as the server sends it, packed with gzip: it is unpacked once it is
+ * here, and [size] and [sha256] are those of what it unpacks to.
  */
-data class ModelFile(val path: String, val size: Long, val sha256: String, val from: String? = null)
+data class ModelFile(val path: String, val size: Long, val sha256: String, val from: String? = null, val gzip: Long = 0) {
+    /** How many bytes are fetched for it. */
+    val download: Long get() = if (gzip > 0) gzip else size
+}
 
 /**
  * A model downloaded on first use: its files are fetched from [base] (a fixed revision, so they never change under
@@ -26,11 +32,18 @@ data class ModelPack(
     val name: String,
     val base: String,
     val files: List<ModelFile>,
-    /** The licence of the model's weights, as its SPDX-like name, and the file of [files] that holds its text. */
+    /**
+     * The licence of the model's weights, as its SPDX-like name, and the file of [files] that holds its text (null
+     * when it isn't among them: the app has the text).
+     */
     val licence: String,
-    val licenceFile: String,
+    val licenceFile: String?,
 ) {
+    /** Its size once it is here. */
     val size: Long get() = files.sumOf { it.size }
+
+    /** How many bytes are fetched for it: less than [size] when some of its files come packed. */
+    val download: Long get() = files.sumOf { it.download }
 }
 
 object Packs {
@@ -84,41 +97,87 @@ class ModelDownloader(private val client: OkHttpClient) {
         return pack.files.all { File(dir, it.path).length() == it.size }
     }
 
-    /** How many bytes of [pack] are already in [dir], fetched or partly fetched. */
+    /** How many bytes of [pack]'s download are already in [dir], fetched or partly fetched. */
     fun present(pack: ModelPack, dir: File): Long = pack.files.sumOf { f ->
         val done = File(dir, f.path)
-        if (done.length() == f.size) f.size else File(dir, f.path + PART).length().coerceAtMost(f.size)
+        if (done.length() == f.size) f.download else fetching(dir, f).length().coerceAtMost(f.download)
     }
 
     /**
-     * Fetches what of [pack] isn't in [dir] yet; [progress] hears the bytes there so far out of the whole. Throws
-     * [ModelDownloadException] when it can't, keeping what it has for next time.
+     * Fetches what of [pack] isn't in [dir] yet; [progress] hears the bytes fetched so far out of its whole
+     * [ModelPack.download]. Throws [ModelDownloadException] when it can't, keeping what it has for next time.
      */
     suspend fun fetch(pack: ModelPack, dir: File, progress: (done: Long, total: Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
-        if (installed(pack, dir)) { progress(pack.size, pack.size); return@withContext }
+        val total = pack.download
+        if (installed(pack, dir)) { progress(total, total); return@withContext }
         dir.mkdirs()
         File(dir, MARKER).delete()
         var before = 0L
         for (f in pack.files) {
             val target = File(dir, f.path)
-            if (target.length() == f.size && sha256(target) == f.sha256) { before += f.size; progress(before, pack.size); continue }
+            if (target.length() == f.size && sha256(target) == f.sha256) { before += f.download; progress(before, total); continue }
             var tries = 0
             while (true) {
                 coroutineContext.ensureActive()
-                val part = File(dir, f.path + PART)
-                download(f.from ?: (pack.base + f.path), part, f.size) { got -> progress(before + got, pack.size) }
-                if (sha256(part) == f.sha256) {
+                val part = fetching(dir, f)
+                download(f.from ?: (pack.base + f.path), part, f.download) { got -> progress(before + got, total) }
+                val kept = if (f.gzip > 0) unpack(part, f, target) else part.takeIf { sha256(it) == f.sha256 }
+                if (kept != null) {
                     target.delete()
-                    if (!part.renameTo(target)) throw ModelDownloadException("Couldn't save ${f.path}", lasting = true)
+                    if (!kept.renameTo(target)) throw ModelDownloadException("Couldn't save ${f.path}", lasting = true)
+                    part.delete()
                     break
                 }
                 part.delete()
                 if (++tries >= 2) throw ModelDownloadException("${pack.name} came down damaged (${f.path}); try again later", lasting = true)
             }
-            before += f.size
+            before += f.download
         }
         File(dir, MARKER).writeText(stamp(pack))
-        progress(pack.size, pack.size)
+        progress(total, total)
+    }
+
+    /** Where [f] is put while it comes down: packed, when the server packs it. */
+    private fun fetching(dir: File, f: ModelFile) = File(dir, f.path + (if (f.gzip > 0) ".gz" else "") + PART)
+
+    /**
+     * Unpacks the fetched [packed] copy of [f] beside [target], checking what comes out against [f]'s size and
+     * SHA-256: that file, or null when it came down damaged.
+     */
+    private suspend fun unpack(packed: File, f: ModelFile, target: File): File? {
+        val out = File(target.path + PART)
+        val md = MessageDigest.getInstance("SHA-256")
+        var count = 0L
+        try {
+            GZIPInputStream(packed.inputStream().buffered(1 shl 16), 1 shl 16).use { input ->
+                out.outputStream().buffered(1 shl 16).use { output ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        count += n
+                        if (count > f.size) break
+                        md.update(buf, 0, n)
+                        try {
+                            output.write(buf, 0, n)
+                        } catch (e: IOException) {
+                            throw ModelDownloadException("The phone is out of space", e, lasting = true)
+                        }
+                    }
+                }
+            }
+        } catch (e: ModelDownloadException) {
+            out.delete()
+            throw e
+        } catch (e: IOException) {
+            // not gzip, or cut short: damaged like a wrong checksum
+            out.delete()
+            return null
+        }
+        if (count == f.size && md.digest().joinToString("") { "%02x".format(it) } == f.sha256) return out
+        out.delete()
+        return null
     }
 
     /** Removes [pack] from [dir], fetched or partly fetched. */

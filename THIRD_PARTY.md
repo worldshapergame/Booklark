@@ -4,13 +4,26 @@ Booklark (AGPL-3.0-or-later) is built with the software below. The app's About s
 Booklark) lists every library in the build with its version and licence text, generated at build time by
 [licensee](https://github.com/cashapp/licensee), and shows the NOTICE files of the Apache-licensed ones.
 
-## Native code (git submodules in `native/third_party`)
+## Native code (git submodules in `native/third_party`, and the code they carry)
+
+Firefox Translations has submodules of its own; only those the app is built from are checked out
+(`python3 scripts/check-native-licenses.py --init`), and each is listed in `native/third_party/licenses.json` with its
+licence text, which the About screen shows.
 
 | Component | Licence | Used for |
 |---|---|---|
 | [CLD2](https://github.com/CLD2Owners/cld2) (Compact Language Detector 2) | Apache-2.0 | telling which language a passage is in, so it is read by the right voice |
 | [libarchive](https://github.com/libarchive/libarchive) 3.8.9 | BSD-2-Clause (a few files BSD-3-Clause, public domain, or CC0-1.0 / Apache-2.0) | opening RAR comics (CBR) |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0.1 (724808c, as Piper 1.9 uses it) | GPL-3.0-or-later | the phonemes Piper's voices speak from; its data is compiled at build time |
+| [Firefox Translations](https://github.com/mozilla/translations), Mozilla's translation engine (Bergamot translator, its `inference` folder only) | MPL-2.0 | translating on the phone |
+| [Marian NMT](https://github.com/marian-nmt/marian-dev), Mozilla's fork inside Firefox Translations | MIT (with ExceptionWithCallStack from Microsoft's CNTK, MIT) | running the translation models |
+| [SentencePiece](https://github.com/browsermt/sentencepiece) (browsermt's fork), with the Abseil (Apache-2.0), Protocol Buffers lite (BSD-3-Clause), Darts-clone (BSD-3-Clause) and esaxx (MIT) code it carries | Apache-2.0 | cutting text into the pieces the translation models know |
+| [intgemm](https://github.com/kpu/intgemm) 1.0 | MIT | 8-bit matrix products on x86 |
+| [ruy](https://github.com/google/ruy), with [cpuinfo](https://github.com/pytorch/cpuinfo) (BSD-2-Clause) | Apache-2.0 | matrix products on ARM, and float ones on x86 |
+| [simd_utils](https://github.com/JishinMaster/simd_utils) (browsermt's) | BSD-2-Clause | Intel vector code turned into ARM's |
+| [ssplit-cpp](https://github.com/browsermt/ssplit-cpp) | Apache-2.0 (its non-breaking prefix lists, LGPL-2.1, are neither used nor shipped) | splitting text into sentences |
+| [PCRE2](https://github.com/PCRE2Project/pcre2) 10.49 | BSD-3-Clause WITH PCRE2-exception | the regular expressions ssplit-cpp splits with |
+| Code Marian carries: CLI11 (BSD-3-Clause), cnpy, Faiss, mio, phf, spdlog, yaml-cpp and zstr (MIT), Pathie (BSD-2-Clause), half_float (BSD-3-Clause), zlib and sse_mathfun (Zlib) | as named | Marian's options, files and maths |
 
 `native/third_party/licenses.json` records each one's commit and licence; `scripts/check-native-licenses.py` checks it.
 
@@ -42,6 +55,7 @@ Booklark) lists every library in the build with its version and licence text, ge
 |---|---|---|
 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), by Supertone | OpenRAIL-M, with use restrictions shown before download | on-device voices in 31 languages |
 | [Piper voices](https://huggingface.co/rhasspy/piper-voices) | each its own: only CC0, public domain, CC BY, CC BY-SA, Apache-2.0, MIT, Unlicense or GPL voices are offered, and only when the voice they were finetuned from qualifies too | on-device voices in 40 languages; each voice's makers and data are credited in the app |
+| [Firefox Translations models](https://github.com/mozilla/firefox-translations-models), by Mozilla | MPL-2.0 | translating on the phone, one pair of languages at a time (about 25 MB each; between two languages other than English, through English) |
 
-Only these licences are accepted by the build: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib,
+Only these licences are accepted by the build: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause (also with PCRE2's exception), 0BSD, ISC, Zlib,
 MPL-2.0, CC0-1.0, Unlicense, and the GNU AGPL, GPL (v3, or v2 "or later") and LGPL.
