@@ -89,6 +89,22 @@ jobs:
           gradle --no-daemon -q :translate:hostLibrary
           mkdir -p "$HOME/.cache/booklark/translate-lib"
           cp translate/build/host/libbooklark_translate.so "$HOME/.cache/booklark/translate-lib/"
+      # the picture enhancer (ncnn, with glslang) built for this machine, for the tests that really enhance, the same way
+      - name: Upscaling library key
+        id: upscale-lib
+        run: echo "key=upscale-lib-$(git rev-parse HEAD:native/third_party/ncnn | cut -c1-12)-${{ hashFiles('native/src/main/cpp/upscale/**', 'vision/build.gradle.kts') }}" >> "$GITHUB_OUTPUT"
+      - name: Upscaling library cache
+        id: upscale-lib-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/booklark/upscale-lib
+          key: ${{ steps.upscale-lib.outputs.key }}
+      - name: Upscaling library
+        if: steps.upscale-lib-cache.outputs.cache-hit != 'true'
+        run: |
+          gradle --no-daemon -q :vision:hostLibrary
+          mkdir -p "$HOME/.cache/booklark/upscale-lib"
+          cp vision/build/host/libbooklark_upscale.so "$HOME/.cache/booklark/upscale-lib/"
       # Mozilla's English-Italian, Italian-English and English-German models (25 MB each), the same way as the voices
       - name: Translation model cache
         uses: actions/cache@v4
@@ -112,6 +128,9 @@ jobs:
           export BOOKLARK_OCR="$HOME/.cache/booklark/ocr"
           export BOOKLARK_TRANSLATE="$HOME/.cache/booklark/translate"
           export BOOKLARK_TRANSLATE_LIB="$HOME/.cache/booklark/translate-lib/libbooklark_translate.so"
+          # Real-ESRGAN's models, made by :native:upscaleModels for the app, and the enhancer built above
+          export BOOKLARK_UPSCALE=1
+          export BOOKLARK_UPSCALE_LIB="$HOME/.cache/booklark/upscale-lib/libbooklark_upscale.so"
           gradle --no-daemon :core:test :mods:test :voices:test :vision:test :translate:test :app:testDebugUnitTest -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()

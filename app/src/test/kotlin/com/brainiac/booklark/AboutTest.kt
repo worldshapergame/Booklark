@@ -74,6 +74,11 @@ class AboutTest {
         for (name in listOf("Marian NMT", "SentencePiece", "intgemm", "ruy", "cpuinfo", "simd_utils", "ssplit-cpp", "PCRE2", "yaml-cpp (in Marian)")) {
             assertTrue(name, info.credits.any { it.name.startsWith(name) && it.text != null })
         }
+        // making pictures larger: Real-ESRGAN's models (BSD-3-Clause, with their copyright), and ncnn and glslang to run them
+        val esrgan = info.credits.single { it.name.startsWith("Real-ESRGAN models") }
+        assertEquals("BSD-3-Clause", esrgan.licence)
+        assertTrue(context.assets.open(esrgan.text!!).use { it.readBytes().toString(Charsets.UTF_8) }.contains("Copyright (c) 2021, Xintao Wang"))
+        for (name in listOf("ncnn", "glslang")) assertTrue(name, info.credits.any { it.name.startsWith(name) && it.text != null })
         // the source code of exactly this build
         assertTrue(info.commit, info.commit.length >= 7)
         assertEquals("${AboutInfo.REPOSITORY}/tree/${info.commit}", info.sourceUrl)

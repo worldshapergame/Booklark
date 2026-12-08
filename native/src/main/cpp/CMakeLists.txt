@@ -1,5 +1,6 @@
 # The app's own native code: language identification (CLD2), reading RAR archives (libarchive) and the phonemes Piper's
-# voices speak from (espeak-ng), in booklark_native; translation (Bergamot), in booklark_translate (see translate/).
+# voices speak from (espeak-ng), in booklark_native; translation (Bergamot), in booklark_translate (see translate/);
+# making pictures larger (ncnn), in booklark_upscale (see upscale/).
 # Each comes from a git submodule in native/third_party, pinned to a commit.
 cmake_minimum_required(VERSION 3.22)
 project(booklark_native C CXX)
@@ -83,3 +84,6 @@ target_link_options(booklark_native PRIVATE -Wl,--gc-sections -Wl,-z,max-page-si
 
 # translation, in a library of its own, loaded only when something is translated
 add_subdirectory(translate)
+
+# making pictures larger, in a library of its own, loaded only when pictures are enhanced
+add_subdirectory(upscale)

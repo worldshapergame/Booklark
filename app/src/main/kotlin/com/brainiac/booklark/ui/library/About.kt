@@ -130,6 +130,9 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
             // the translation models, downloaded for the languages wanted (the translator itself is in the native list)
             credits += Credit("Firefox Translations models, by Mozilla", TranslationCatalog.BUILT_IN.generated.take(10), "MPL-2.0",
                 textFor("MPL-2.0"), "https://github.com/mozilla/firefox-translations-models", note = "downloaded only when you choose to")
+            // the picture models, in the app (ncnn, which runs them, is in the native list)
+            credits += Credit("Real-ESRGAN models, by Xintao Wang", "v0.2.5.0", "BSD-3-Clause", textFor("real-esrgan"),
+                "https://github.com/xinntao/Real-ESRGAN", note = "realesr-animevideov3 and realesr-general-x4v3, for making pictures larger")
             val commit = read("about/build.json")?.let { json.parseToJsonElement(it).jsonObject.str("commit") } ?: "unknown"
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
             return AboutInfo(version, commit, credits.sortedBy { it.name.lowercase() }, read("about/notices.txt").orEmpty().trim())

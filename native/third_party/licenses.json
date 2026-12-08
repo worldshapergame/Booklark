@@ -278,5 +278,28 @@
     "license": "sse_mathfun.h",
     "marker": "Permission is granted to anyone to use this software",
     "url": "http://gruntthepeon.free.fr/ssemath/"
+  },
+  {
+    "name": "ncnn",
+    "path": "native/third_party/ncnn",
+    "commit": "7e36d25cb153092ba87a60530455c7376fedf452",
+    "version": "20261020",
+    "spdx": "BSD-3-Clause",
+    "note": "Tencent's neural network runner, for making pictures larger; its SIMD maths headers are zlib and a few parts BSD-2-Clause, see the licence text",
+    "license": "LICENSE.txt",
+    "marker": "BSD 3-Clause License",
+    "url": "https://github.com/Tencent/ncnn"
+  },
+  {
+    "name": "glslang (ncnn's copy)",
+    "path": "native/third_party/ncnn/glslang",
+    "parent": "native/third_party/ncnn",
+    "commit": "780b6a209132dc74e99458f62ebe5fa7e57c41cf",
+    "version": "780b6a2",
+    "spdx": "BSD-3-Clause",
+    "note": "turns ncnn's GPU shaders into SPIR-V on the phone; parts are BSD-2-Clause, MIT and Apache-2.0, its Bison-made parser GPL-3.0 with Bison's exception, and its preprocessor carries NVIDIA's notice, see the licence text",
+    "license": "LICENSE.txt",
+    "marker": "3-Clause BSD License",
+    "url": "https://github.com/nihui/glslang"
   }
 ]

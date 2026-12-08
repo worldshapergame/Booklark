@@ -13,3 +13,6 @@
 [submodule "native/third_party/pcre2"]
 	path = native/third_party/pcre2
 	url = https://github.com/PCRE2Project/pcre2
+[submodule "native/third_party/ncnn"]
+	path = native/third_party/ncnn
+	url = https://github.com/Tencent/ncnn

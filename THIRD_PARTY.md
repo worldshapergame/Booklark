@@ -6,7 +6,7 @@ Booklark) lists every library in the build with its version and licence text, ge
 
 ## Native code (git submodules in `native/third_party`, and the code they carry)
 
-Firefox Translations has submodules of its own; only those the app is built from are checked out
+Firefox Translations and ncnn have submodules of their own; only those the app is built from are checked out
 (`python3 scripts/check-native-licenses.py --init`), and each is listed in `native/third_party/licenses.json` with its
 licence text, which the About screen shows.
 
@@ -24,6 +24,8 @@ licence text, which the About screen shows.
 | [ssplit-cpp](https://github.com/browsermt/ssplit-cpp) | Apache-2.0 (its non-breaking prefix lists, LGPL-2.1, are neither used nor shipped) | splitting text into sentences |
 | [PCRE2](https://github.com/PCRE2Project/pcre2) 10.49 | BSD-3-Clause WITH PCRE2-exception | the regular expressions ssplit-cpp splits with |
 | Code Marian carries: CLI11 (BSD-3-Clause), cnpy, Faiss, mio, phf, spdlog, yaml-cpp and zstr (MIT), Pathie (BSD-2-Clause), half_float (BSD-3-Clause), zlib and sse_mathfun (Zlib) | as named | Marian's options, files and maths |
+| [ncnn](https://github.com/Tencent/ncnn) 20261020, by Tencent | BSD-3-Clause (its SIMD maths headers Zlib, a few parts BSD-2-Clause) | running the picture models, on the phone's GPU through Vulkan or on its CPU |
+| [glslang](https://github.com/nihui/glslang) (ncnn's copy) | BSD-3-Clause (parts BSD-2-Clause, MIT and Apache-2.0; its Bison-made parser GPL-3.0 with Bison's exception; NVIDIA's notice on its preprocessor) | turning ncnn's GPU shaders into SPIR-V on the phone |
 
 `native/third_party/licenses.json` records each one's commit and licence; `scripts/check-native-licenses.py` checks it.
 
@@ -41,6 +43,12 @@ licence text, which the About screen shows.
 | [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) | Apache-2.0 | 7-Zip and tar comics |
 | [XZ for Java](https://tukaani.org/xz/java.html) | 0BSD | 7-Zip comics |
 | Protocol Buffers (in DataStore) | BSD-3-Clause | settings storage |
+
+## Models in the app
+
+| Component | Licence | Used for |
+|---|---|---|
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) v0.2.5.0 models, by Xintao Wang: realesr-animevideov3 and realesr-general-x4v3 | BSD-3-Clause | making pictures larger (faithful and sharp); turned into ncnn's format at build time by `scripts/real-esrgan-to-ncnn.py` |
 
 ## Code the app follows
 

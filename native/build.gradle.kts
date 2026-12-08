@@ -2,6 +2,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.URI
 import java.security.MessageDigest
 import javax.inject.Inject
 
@@ -10,8 +11,9 @@ plugins {
 }
 
 // The app's own native code: CLD2 (language identification), libarchive (RAR) and espeak-ng (phonemes for Piper's
-// voices) in booklark_native, and Firefox's translator (Bergamot, Marian) in booklark_translate, from the git
-// submodules in third_party/. Built for the same ABIs as the app, with 16 KB pages.
+// voices) in booklark_native, Firefox's translator (Bergamot, Marian) in booklark_translate, and ncnn running
+// Real-ESRGAN's models in booklark_upscale, from the git submodules in third_party/. Built for the same ABIs as the
+// app, with 16 KB pages.
 android {
     namespace = "com.brainiac.booklark.nativelib"
     compileSdk {
@@ -25,8 +27,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static")
-                // only the app's two libraries, not the programs some third-party folders define (SentencePiece's)
-                targets += listOf("booklark_native", "booklark_translate")
+                // only the app's three libraries, not the programs some third-party folders define (SentencePiece's)
+                targets += listOf("booklark_native", "booklark_translate", "booklark_upscale")
             }
         }
     }
@@ -112,6 +114,71 @@ abstract class EspeakData : DefaultTask() {
     }
 }
 
+/**
+ * Real-ESRGAN's compact models (BSD-3-Clause, from the assets of its release v0.2.5.0) for making pictures larger:
+ * each `.pth` downloaded once, checked against its SHA-256, and turned into ncnn's format by
+ * `scripts/real-esrgan-to-ncnn.py`, which reads it without torch (so nothing in it can run). [assets] gets them in half
+ * precision, as `upscale/<name>.param` and `.bin`, for the app; [reference] in single precision, for the tests.
+ */
+abstract class UpscaleModels : DefaultTask() {
+    /** name -> "url sha256" */
+    @get:Input abstract val models: MapProperty<String, String>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val script: RegularFileProperty
+    @get:Input abstract val python: Property<String>
+    @get:Internal abstract val downloads: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:OutputDirectory abstract val reference: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+
+    @TaskAction fun run() {
+        val got = downloads.get().asFile.apply { mkdirs() }
+        val out = File(assets.get().asFile.apply { deleteRecursively() }, "upscale").apply { mkdirs() }
+        val fp32 = reference.get().asFile.apply { deleteRecursively(); mkdirs() }
+        for ((name, source) in models.get()) {
+            val (url, sha) = source.split(" ")
+            val file = File(got, url.substringAfterLast('/'))
+            if (!file.isFile || sha256(file) != sha) {
+                val part = File(got, file.name + ".part")
+                URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                val found = sha256(part)
+                if (found != sha) {
+                    part.delete()
+                    throw GradleException("$url: SHA-256 $found, expected $sha")
+                }
+                part.renameTo(file)
+            }
+            exec.exec { commandLine(python.get(), "-I", script.get().asFile.path, file.path, File(out, name).path) }
+            exec.exec { commandLine(python.get(), "-I", script.get().asFile.path, file.path, File(fp32, name).path, "--fp32") }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+val upscaleModels = tasks.register<UpscaleModels>("upscaleModels") {
+    group = "build"
+    description = "Fetches Real-ESRGAN's compact models and turns them into ncnn's format"
+    val release = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0"
+    models.put("faithful", "$release/realesr-animevideov3.pth b8a8376811077954d82ca3fcf476f1ac3da3e8a68a4f4d71363008000a18b75d")
+    models.put("sharp", "$release/realesr-general-x4v3.pth 8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292")
+    script.set(rootProject.layout.projectDirectory.file("scripts/real-esrgan-to-ncnn.py"))
+    python.set("python3")
+    downloads.set(layout.buildDirectory.dir("upscale/downloads"))
+    assets.set(layout.buildDirectory.dir("upscale/assets"))
+    reference.set(layout.buildDirectory.dir("upscale/fp32"))
+}
+
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
@@ -127,5 +194,6 @@ androidComponents {
             ninja.set(File(sdk, "cmake/4.1.2/bin/ninja").path)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, EspeakData::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(upscaleModels, UpscaleModels::assets)
     }
 }
