@@ -114,19 +114,21 @@ jobs:
           key: translate-${{ hashFiles('translate/src/main/resources/translation-models.json') }}-en-it-it-en-en-de
       - name: Translation models
         run: gradle --no-daemon -q :translate:fetchModels -Pinto="$HOME/.cache/booklark/translate"
-      # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
-      # tests draw their pages in these fonts. Their packages are kept between runs (per runner image, starting from
-      # the last one's): Ubuntu's mirror has crawled at a package a minute, past the step's time
+      # poppler reads back the scanned PDFs, the text recognition tests draw their pages in these fonts, and ffprobe
+      # checks the audiobooks the tests write. Ubuntu's mirror has crawled at half a minute a package, even small ones,
+      # so: IPv4 only, the packages kept between runs (per runner image, saved once ffmpeg's are all there), and
+      # ffmpeg's eighty-odd packages on their own, whose failure only leaves the ffprobe checks out
       - name: Package cache key
         id: debs
         run: echo "key=debs-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Package cache
-        uses: actions/cache@v4
+        id: debs-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/debs
           key: ${{ steps.debs.outputs.key }}
           restore-keys: debs-
-      - name: ffprobe, poppler and fonts
+      - name: Poppler and fonts
         # once sat for over 50 minutes: the image's man-db trigger is slow, and a stuck mirror would wait for hours
         timeout-minutes: 10
         run: |
@@ -135,13 +137,31 @@ jobs:
           mkdir -p "$debs"
           # apt takes a kept package whose version is still the one it wants, and fetches only the others
           if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
-          sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=30
-          sudo apt-get install -y -q --no-install-recommends -o APT::Keep-Downloaded-Packages=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30 ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
+          apt=(-q -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30)
+          sudo apt-get update "${apt[@]}"
+          sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true "${apt[@]}" poppler-utils fonts-dejavu-core fonts-liberation
+      - name: ffmpeg
+        id: ffmpeg
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          apt=(-q -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30)
+          sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true "${apt[@]}" ffmpeg
+          echo "BOOKLARK_FFPROBE=/usr/bin/ffprobe" >> "$GITHUB_ENV"
+          debs="$HOME/.cache/booklark/debs"
           if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then rm -f "$debs"/*.deb; cp /var/cache/apt/archives/*.deb "$debs/"; fi
+      - name: Without ffmpeg
+        if: steps.ffmpeg.outcome != 'success'
+        run: echo "::warning::ffmpeg couldn't be installed in time, so the audiobooks the tests write aren't checked by ffprobe in this run"
+      - name: Package cache saved
+        if: steps.ffmpeg.outcome == 'success' && steps.debs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/booklark/debs
+          key: ${{ steps.debs.outputs.key }}
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
-          BOOKLARK_FFPROBE: /usr/bin/ffprobe
           BOOKLARK_PDFTOTEXT: /usr/bin/pdftotext
         run: |
           export BOOKLARK_SUPERTONIC="$HOME/.cache/booklark/supertonic-3"
