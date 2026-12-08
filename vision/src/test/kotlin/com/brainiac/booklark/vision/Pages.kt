@@ -105,6 +105,24 @@ internal object Pages {
     }
 
     /**
+     * Where the corners of a [pw]×[ph] page (in any unit) lie in a [w]×[h] photo taken by a camera with a [focal]
+     * length (in the photo's pixels), the page tilted away by [tilt] degrees and turned by [turn], filling most of it.
+     */
+    fun projected(pw: Double, ph: Double, tilt: Double, turn: Double, w: Int, h: Int, focal: Double): Quad {
+        val a = Math.toRadians(turn)
+        val t = Math.toRadians(tilt)
+        val d = 1.9 * focal * maxOf(pw / w, ph / h)
+        fun project(x0: Double, y0: Double): Point {
+            val x1 = x0 * kotlin.math.cos(a) - y0 * kotlin.math.sin(a)
+            val y1 = x0 * kotlin.math.sin(a) + y0 * kotlin.math.cos(a)
+            val y2 = y1 * kotlin.math.cos(t)
+            val z2 = y1 * kotlin.math.sin(t) + d
+            return Point((focal * x1 / z2 + w / 2.0).toFloat(), (focal * y2 / z2 + h / 2.0).toFloat())
+        }
+        return PageFinder.clockwise(listOf(project(-pw / 2, -ph / 2), project(pw / 2, -ph / 2), project(pw / 2, ph / 2), project(-pw / 2, ph / 2)))
+    }
+
+    /**
      * [page] photographed lying on a table: its corners at [corners] in a [w]×[h] photo, the light falling off by
      * [dim] towards the left, with a little grain. The table is [table] at each pixel.
      */

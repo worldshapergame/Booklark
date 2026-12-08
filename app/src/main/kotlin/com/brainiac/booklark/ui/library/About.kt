@@ -120,8 +120,9 @@ data class AboutInfo(val version: String, val commit: String, val credits: List<
                 "https://huggingface.co/rhasspy/piper-voices", note = "downloaded only when you choose to",
                 inline = "Each Piper voice is shared by its makers under the licence named below, and was trained on the " +
                     "data named. Those downloaded come with their model cards.\n\n" + piper.credits())
-            // the text recognition models, downloaded when a book's pages are pictures, and the code ours follows
-            credits += Credit("PaddleOCR text recognition models, by PaddlePaddle", "PP-OCRv6, PP-OCRv5", "Apache-2.0",
+            // the text recognition models (and page flattening, for scans), downloaded when a book's pages are pictures,
+            // and the code ours follows
+            credits += Credit("PaddleOCR text recognition models, by PaddlePaddle", "PP-OCRv6, PP-OCRv5, UVDoc", "Apache-2.0",
                 textFor("Apache-2.0"), "https://huggingface.co/PaddlePaddle", note = "downloaded only when you choose to")
             credits += Credit("PaddleOCR, by PaddlePaddle", "", "Apache-2.0", textFor("Apache-2.0"),
                 "https://github.com/PaddlePaddle/PaddleOCR", note = "how its models are run, rewritten in Kotlin")

@@ -43,8 +43,9 @@ internal fun OcrSection(
             Text("PaddleOCR's models, by PaddlePaddle · Apache-2.0 licence", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Reads the text of pages that are pictures (scanned books, PDFs of page images), on this phone, so that " +
-                    "they can be read aloud. Booklark asks for what a book needs when the voice reaches such a page.",
+                "Reads the text of pages that are pictures (scanned books, PDFs of page images) and of pages you scan with " +
+                    "the camera, on this phone, so that they can be searched and read aloud. Booklark asks for what a book " +
+                    "needs when the voice reaches such a page, or when a scan is made into a book.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             val main = OcrPacks.TEXT
@@ -52,6 +53,12 @@ internal fun OcrSection(
             Text("Languages written in the Latin alphabet, Chinese and Japanese; needed for every language",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OcrState(main, state(main), onDownload, onStop, onDelete)
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            val flatten = OcrPacks.FLATTEN
+            Text("Page flattening · ${size(flatten.size)}", style = MaterialTheme.typography.titleSmall)
+            Text("Makes the curved pages of books scanned with the camera flat. PaddleOCR's UVDoc model, after the method of Verhoeven, Magne and Sorkine-Hornung",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OcrState(flatten, state(flatten), onDownload, onStop, onDelete)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             Text("Other alphabets", style = MaterialTheme.typography.titleMedium)
             for (s in OcrPacks.SCRIPTS) {

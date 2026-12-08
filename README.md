@@ -76,17 +76,25 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Every file and description says it is read by a machine voice and names it, as the voice's licence asks (OpenRAIL-M for Supertonic). A Piper voice's licence and makers are credited.
 - Make and share audiobooks only of books you may share: out of copyright, your own, or with the rights holder's leave.
 
+**Scanning:** the + button > **Scan pages with the camera**, or **Make a book from photos** (up to 200 at a time, from the phone's photo picker, with no permission asked).
+- The camera looks for the page as you hold the phone over it and outlines it: white while it looks, amber once it has the page, filling green while you hold still. With **Take by itself** on, it takes the page once it is still, and again only when you turn the page. The button takes it whenever you like. The camera permission is asked for when the camera is first used, and if it is refused, the photo picker is offered instead.
+- Each photo is made into its page on the phone: the page is found and cut out, set straight, its light evened out so the paper is white, and a two-page spread split in two.
+  - Curved pages (an open book) are flattened by PaddleOCR's UVDoc model, downloaded once (32 MB) under **Voices and models**.
+- Before the book is made, the pages can be put in order, taken out, turned, cut out again by dragging their corners (with a magnifier), kept as taken rather than cleaned, or split or not.
+- **Make the book:** its title (read from the first page's heading when left empty), the folder it goes in and the language of its text. It is made in the background, with its progress in a notification and above the library, and the scanned PDF has its text in it, so it can be searched, selected and read aloud.
+- **Adding pages later:** select the book and choose **Add scanned pages**. Only the new pages are read; the photos and what was recognised stay with the book (out of backups) until the book is deleted.
+- If the app is closed while scanning, the pages taken are offered back next time.
+
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Scan to PDF: the camera finds the page and flattens it, and the PDF carries the recognised text.
-2. Translation (live, on the page, read aloud).
-3. Faithful upscaling, per page or the whole book.
-4. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
-5. A pass for slower phones.
-6. Google Play.
+1. Translation (live, on the page, read aloud).
+2. Faithful upscaling, per page or the whole book.
+3. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+4. A pass for slower phones.
+5. Google Play.
 
 ## Building
 

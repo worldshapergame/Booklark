@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- scanning pages: asked for only when pages are scanned; phones without a camera can still make books from photos -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- downloading a voice model (hundreds of megabytes) in the background, shown in the notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

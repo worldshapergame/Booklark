@@ -146,7 +146,8 @@ jobs:
           cores: 4
           disk-size: 3000M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
+          # the back camera is the emulator's pretend one, so scanning's camera can be tried
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -no-metrics
           script: bash .github/scripts/device-tests.sh
       - uses: actions/upload-artifact@v4
         if: always()

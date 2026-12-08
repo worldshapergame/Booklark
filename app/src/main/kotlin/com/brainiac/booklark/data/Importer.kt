@@ -12,6 +12,8 @@ import com.brainiac.booklark.core.meta.BookMeta
 import com.brainiac.booklark.core.meta.TitleGuess
 import com.brainiac.booklark.doc.Conversions
 import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.speech.Recognition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,6 +104,44 @@ class Importer(
         lock.withLock {
             begin(1)
             importOne(name, folder) { file.inputStream() }.also { finish(null) }
+        }
+    }
+
+    /**
+     * Puts the book file [file] in the place of book [id]'s, keeping the book itself (its place in the library, its
+     * notes, where it was being read): pages were added to a scanned book. False when the book is gone or the file
+     * isn't one this app knows.
+     */
+    suspend fun replace(id: Long, file: File): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val book = db.books().get(id) ?: return@withLock false
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { inp ->
+                val buf = ByteArray(1 shl 16)
+                while (true) { val n = inp.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            val format = BookFormat.detect(file.name, readHead(file, 1 shl 16)) ?: return@withLock false
+            val key = hash.take(20)
+            val stored = "$key.${format.extensions.first()}"
+            file.copyTo(storage.book(stored), overwrite = true)
+            val info = try {
+                inspect(storage.book(stored), format, key)
+            } catch (e: Throwable) {
+                if (stored != book.fileName) storage.book(stored).delete()
+                Log.w("Importer", "the new file of book $id couldn't be opened", e)
+                return@withLock false
+            }
+            db.books().update(book.copy(
+                fileName = stored, openName = stored, size = storage.book(stored).length(), contentHash = hash,
+                pageCount = info.pages, coverFile = info.cover ?: book.coverFile,
+            ))
+            if (book.fileName != stored) storage.book(book.fileName).delete()
+            if (book.openName != book.fileName && book.openName != stored) storage.book(book.openName).delete()
+            book.coverFile?.takeIf { it != info.cover && info.cover != null }?.let { storage.cover(it).delete() }
+            Reflowed.forget(storage, book)
+            Recognition.forget(storage, book)
+            true
         }
     }
 

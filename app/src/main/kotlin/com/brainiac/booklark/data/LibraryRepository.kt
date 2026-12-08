@@ -8,6 +8,7 @@ import com.brainiac.booklark.core.library.MoveProblem
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
+import com.brainiac.booklark.scan.ScanStore
 import com.brainiac.booklark.speech.Recognition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -182,5 +183,6 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
         b.pageCoverFile?.let { storage.cover(it).delete() }
         Reflowed.forget(storage, b)
         Recognition.forget(storage, b)
+        ScanStore(storage.scans).forget(b.id)
     }
 }

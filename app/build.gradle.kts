@@ -179,6 +179,12 @@ dependencies {
     implementation(project(":vision"))
     // on-device voices: Supertonic's models run on ONNX Runtime
     implementation(libs.onnxruntime.android)
+    // scanning pages with the camera
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.exifinterface)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

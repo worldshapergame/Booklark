@@ -17,6 +17,8 @@ import com.brainiac.booklark.speech.EspeakPhonemizer
 import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.Recognition
+import com.brainiac.booklark.scan.ScanMaker
+import com.brainiac.booklark.scan.Scans
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
 import com.brainiac.booklark.voices.ModelPack
@@ -76,6 +78,10 @@ class AppGraph(app: Application) {
     /** Audiobooks made from books, and those being made. */
     val audiobooks = Audiobooks(app)
     val audiobookMaker by lazy { AudiobookMaker(narrator, storage, recognition) }
+
+    /** Books scanned with the camera or made from photos, and the job making them. */
+    val scans by lazy { Scans(app, storage.scans, models, recognition) }
+    val scanMaker by lazy { ScanMaker(scans.store, scans.scanner, models, importer, library, storage) }
 }
 
 class BooklarkApp : Application() {

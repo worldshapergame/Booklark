@@ -18,6 +18,9 @@ class Storage(context: Context) {
     /** The text recognised on books' pages that are pictures, a folder a book: kept out of backups, as it can be read again. */
     val recognised = File(context.noBackupFilesDir, "recognised")
 
+    /** Books being scanned, and the scans of books made so (photos, pages, what was read): kept out of backups too. */
+    val scans = File(context.noBackupFilesDir, "scans")
+
     fun book(name: String) = File(books, name)
     fun cover(name: String) = File(covers, name)
 

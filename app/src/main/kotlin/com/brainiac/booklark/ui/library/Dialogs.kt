@@ -80,7 +80,7 @@ fun DeleteDialog(books: Int, folders: Int, onDismiss: () -> Unit, onDelete: (wit
 
 /** Pick a folder to move things into. Folders being moved (and everything inside them) can't be chosen. */
 @Composable
-fun MoveDialog(library: Library, moving: Set<Long>, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
+fun MoveDialog(library: Library, moving: Set<Long>, onDismiss: () -> Unit, title: String = "Move to", onPick: (Long?) -> Unit) {
     val rows = remember(library) {
         val out = ArrayList<Pair<Long, Int>>()
         fun walk(parent: Long?, depth: Int) {
@@ -91,7 +91,7 @@ fun MoveDialog(library: Library, moving: Set<Long>, onDismiss: () -> Unit, onPic
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move to") },
+        title = { Text(title) },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 item {
