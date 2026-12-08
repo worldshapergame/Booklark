@@ -39,7 +39,7 @@ licence text, which the About screen shows.
 | [Coil](https://coil-kt.github.io/coil/) | Apache-2.0 | covers |
 | [OkHttp](https://square.github.io/okhttp/) | Apache-2.0 | network |
 | [LuaJ](https://github.com/luaj/luaj) 3.0.1 | MIT | running mods |
-| [ONNX Runtime](https://onnxruntime.ai) 1.32.0: its Java API from Maven Central; its library built from source by `native/onnxruntime/build.sh`, with only the operators our models use and without telemetry, from ONNX Runtime and the code it carries (Abseil, RE2, Protocol Buffers, date, Boost.Mp11, nlohmann/json, cpuinfo, GSL, SafeInt, FlatBuffers, ONNX, Eigen, and KleidiAI on arm64) at the commits its 1.32.0 release names | MIT (Eigen MPL-2.0; the others Apache-2.0, BSD, Boost or MIT; all in its third-party notices, which the app shows) | running the on-device voices, text recognition and page flattening |
+| [ONNX Runtime](https://onnxruntime.ai) 1.32.0: its Java classes from Maven Central; its library and JNI library built from source by `native/onnxruntime/build.sh`, with only the operators our models use and without telemetry, from ONNX Runtime and the code it carries (Abseil, RE2, Protocol Buffers, date, Boost.Mp11, nlohmann/json, cpuinfo, GSL, SafeInt, FlatBuffers, ONNX, Eigen, and KleidiAI on arm64) at the commits its 1.32.0 release names | MIT (Eigen MPL-2.0; the others Apache-2.0, BSD, Boost or MIT; all in its third-party notices, which the app shows) | running the on-device voices, text recognition and page flattening |
 | [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) | Apache-2.0 | 7-Zip and tar comics |
 | [XZ for Java](https://tukaani.org/xz/java.html) | 0BSD | 7-Zip comics |
 | Protocol Buffers (in DataStore) | BSD-3-Clause | settings storage |

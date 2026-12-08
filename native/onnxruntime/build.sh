@@ -4,9 +4,10 @@
 #
 #   build.sh <arm64-v8a|x86_64|host> <work dir> <out dir>
 #
-# The phone libraries replace the Maven package's libonnxruntime.so (its Java classes and JNI library, of the same
-# release, stay); the host one lets the JVM tests run the models on what the phones get. Needs git, curl, patch,
-# python3 and, from the Android SDK (ANDROID_HOME), CMake 4.1.2 with its Ninja and NDK 29.0.14206865.
+# The phone libraries replace the Maven package's libonnxruntime.so and its JNI library, libonnxruntime4j_jni.so (built
+# here from the same source, against this runtime: jni/CMakeLists.txt); the package's Java classes, of the same
+# release, stay. The host one lets the JVM tests run the models on what the phones get. Needs git, curl, patch,
+# python3, a JDK (javac) and, from the Android SDK (ANDROID_HOME), CMake 4.1.2 with its Ninja and NDK 29.0.14206865.
 #
 # ONNX Runtime fetches its dependencies as GitHub archives checked by SHA-1 (cmake/deps.txt). Those archives can't
 # be fetched everywhere this is built, so each comes from git at the commit its archive was made of (the commit is
@@ -125,7 +126,25 @@ lib=$(find "$work/$target/build/Release" -maxdepth 1 -name 'libonnxruntime.so*' 
 if [ "$target" = host ]; then
   cp "$lib" "$out/libonnxruntime.so"
   strip --strip-unneeded "$out/libonnxruntime.so"
-else
-  "$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded -o "$out/libonnxruntime.so" "$lib"
+  ls -l "$out/libonnxruntime.so"
+  exit 0
 fi
-ls -l "$out/libonnxruntime.so"
+ndk_bin=$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin
+"$ndk_bin/llvm-strip" --strip-unneeded -o "$out/libonnxruntime.so" "$lib"
+
+# the JNI library: its headers from the same checkout's Java classes (javac -h), then built against this runtime
+jni=$work/$target/jni
+rm -rf "$jni"
+mkdir -p "$jni/classes" "$jni/headers"
+javac=javac
+if [ -n "${JAVA_HOME:-}" ]; then javac=$JAVA_HOME/bin/javac; fi
+mapfile -t java_sources < <(find "$ort/java/src/main/java" "$ort/java/src/main/jvm" -name '*.java' | sort)
+"$javac" -nowarn -h "$jni/headers" -d "$jni/classes" "${java_sources[@]}"
+"$cmake_bin/cmake" -S "$here/jni" -B "$jni/build" -G Ninja -DCMAKE_MAKE_PROGRAM="$cmake_bin/ninja" \
+  -DCMAKE_TOOLCHAIN_FILE="$sdk/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI="$target" -DANDROID_PLATFORM="android-$ANDROID_API" -DCMAKE_BUILD_TYPE=Release \
+  -DORT_SOURCE="$ort" -DORT_BUILD="$work/$target/build/Release" -DORT_LIBRARY="$out/libonnxruntime.so" \
+  -DJNI_HEADERS="$jni/headers"
+"$cmake_bin/cmake" --build "$jni/build"
+"$ndk_bin/llvm-strip" --strip-unneeded -o "$out/libonnxruntime4j_jni.so" "$jni/build/libonnxruntime4j_jni.so"
+ls -l "$out/libonnxruntime.so" "$out/libonnxruntime4j_jni.so"

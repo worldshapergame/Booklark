@@ -22,7 +22,7 @@ env:
 
 jobs:
   # Booklark's own ONNX Runtime (native/onnxruntime: the operators our models use, no telemetry), built from source for
-  # the phone, the emulator and this machine's tests. About 20 minutes each on 4 cores; kept between runs until its
+  # the phone and the emulator (each with its JNI library) and this machine's tests. About 20 minutes each on 4 cores; kept between runs until its
   # script or operator list changes.
   onnxruntime:
     name: ONNX Runtime (${{ matrix.target }})
@@ -38,12 +38,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/booklark/onnxruntime/${{ matrix.target }}
-          key: onnxruntime-${{ matrix.target }}-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-${{ matrix.target }}-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
       - name: Android SDK packages
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "cmake;4.1.2" > /dev/null
+      - uses: actions/setup-java@v4  # javac, for the JNI library's headers
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: native/onnxruntime/build.sh ${{ matrix.target }} "$RUNNER_TEMP/onnxruntime" "$HOME/.cache/booklark/onnxruntime/${{ matrix.target }}"
@@ -191,7 +196,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/onnxruntime/host
-          key: onnxruntime-host-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-host-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
       - name: Unit and screenshot tests
         env:
@@ -270,13 +275,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/onnxruntime/arm64-v8a
-          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
       - name: ONNX Runtime for the emulator
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/onnxruntime/x86_64
-          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
       - name: Booklark's ONNX Runtime, for every Gradle run below (the tests' too)
         run: echo "ORG_GRADLE_PROJECT_booklarkOnnxRuntime=$HOME/.cache/booklark/onnxruntime" >> "$GITHUB_ENV"
@@ -342,13 +347,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/onnxruntime/arm64-v8a
-          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-arm64-v8a-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
       - name: ONNX Runtime for the emulator
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/booklark/onnxruntime/x86_64
-          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config') }}
+          key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
       - name: Build APK
         env:
