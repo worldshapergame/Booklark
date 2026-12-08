@@ -25,11 +25,7 @@ import java.util.Random
 class Supertonic(private val dir: File, threads: Int = defaultThreads()) : AutoCloseable {
     // no telemetry to Microsoft (the app also sets ORT_DISABLE_TELEMETRY before ONNX Runtime starts)
     private val env = OrtEnvironment.getEnvironment().also { runCatching { it.setTelemetry(false) } }
-    private val options = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        setInterOpNumThreads(1)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-    }
+    private val sessions = OrtSessions(env, threads)
     private val json = Json { ignoreUnknownKeys = true }
 
     val sampleRate: Int
@@ -56,7 +52,7 @@ class Supertonic(private val dir: File, threads: Int = defaultThreads()) : AutoC
             .let { a -> IntArray(a.size) { a[it].jsonPrimitive.int } }
     }
 
-    private fun session(path: String) = env.createSession(File(dir, path).path, options)
+    private fun session(path: String) = sessions.open(File(dir, path).path)
 
     /** A voice's style: who is speaking. */
     private class Style(val ttl: OnnxTensor, val dp: OnnxTensor) : AutoCloseable {
@@ -159,7 +155,7 @@ class Supertonic(private val dir: File, threads: Int = defaultThreads()) : AutoC
         styles.values.forEach { it.close() }
         styles.clear()
         duration.close(); encoder.close(); estimator.close(); vocoder.close()
-        options.close()
+        sessions.close()
     }
 
     companion object {

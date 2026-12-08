@@ -8,3 +8,5 @@ captures/
 .cxx/
 *.keystore
 *.jks
+# Booklark's ONNX Runtime, as native/onnxruntime/build.sh leaves it for the app
+native/onnxruntime/out/
