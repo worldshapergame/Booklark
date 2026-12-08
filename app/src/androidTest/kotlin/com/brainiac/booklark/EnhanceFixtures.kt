@@ -27,13 +27,19 @@ internal object EnhanceFixtures {
         "   A. Dickens, 1859",
     )
 
-    /** Type set in a picture [w]×[h] pixels (the same lines at any size). */
+    /**
+     * Type set in a picture [w]×[h] pixels: the same lines at any size, each letter where it is at every other size
+     * (letters placed between pixels and spaced as the font says, not fitted to this size's pixels), as a page is
+     * printed once and scanned at one resolution or another.
+     */
     fun typePicture(w: Int = TYPE_W, h: Int = TYPE_H): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.drawColor(0xFFF6F2E8.toInt())
         val k = w / TYPE_W.toFloat()
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E1E1E.toInt(); typeface = Typeface.SERIF; textSize = 15f * k }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+            color = 0xFF1E1E1E.toInt(); typeface = Typeface.SERIF; textSize = 15f * k
+        }
         var y = 28f * k
         for (line in LINES) {
             c.drawText(line, 14f * k, y, p)

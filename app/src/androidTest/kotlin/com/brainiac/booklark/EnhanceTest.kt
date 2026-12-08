@@ -34,7 +34,7 @@ import kotlin.math.abs
 class EnhanceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test fun picturesOfTypeAreDrawnSharperAndNothingElseChanges() = runBlocking {
+    @Test fun picturesOfTypeAreDrawnSharperAndNothingElseChanges() = runBlocking<Unit> {
         val dir = File(context.cacheDir, "enhance-test").apply { deleteRecursively(); mkdirs() }
         val pdf = page(File(dir, "scan.pdf"))
         val storage = Storage(context)
@@ -82,15 +82,17 @@ class EnhanceTest {
             for (r in listOf(area(90f, 690f, 400f, 740f), area(90f, 630f, 410f, 670f), area(110f, 460f, 290f, 590f))) {
                 assertEquals("$r unchanged", 0.0, difference(plain, enhanced, r), 0.0)
             }
-            // the type picture: closer to the page as printed (drawn sharp at this size)
+            // the type picture: closer in its shapes to the page as printed (drawn sharp at this size). Likeness of
+            // structure, not the pixels' mean difference, which a blur wins wherever a letter's edge is half a pixel out
             val box = area(100f, 100f, 500f, 400f)
             val printed = Bitmap.createScaledBitmap(EnhanceFixtures.typePicture(TYPE_W * 4, TYPE_H * 4), box.width(), box.height(), true)
             val atPlace = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(printed, box.left.toFloat(), box.top.toFloat(), null) }
             val inner = android.graphics.Rect(box.left + 6, box.top + 6, box.right - 6, box.bottom - 6)
-            val was = difference(plain, atPlace, inner)
-            val now = difference(enhanced, atPlace, inner)
-            Log.i(TAG, "away from the printed picture: %.2f as it was, %.2f enhanced".format(was, now))
-            assertTrue("enhanced %.2f against %.2f".format(now, was), now < was * 0.9)
+            val was = likeness(plain, atPlace, inner)
+            val now = likeness(enhanced, atPlace, inner)
+            val on = enhancement.runsOn()?.ifEmpty { "the CPU" }
+            Log.i(TAG, "likeness to the printed picture: %.3f as it was, %.3f enhanced (on %s)".format(was, now, on))
+            assertTrue("enhanced %.3f against %.3f, on %s".format(now, was, on), now > was + 0.03)
 
             // the swap holds whatever the zoom and the part of the page drawn (a close-up of the picture's corner)
             val close = mu.renderArea(0, bounds, 6f, (100 * 6), ((PAGE_H - 400) * 6).toInt(), 400, 300).bitmap
@@ -103,6 +105,40 @@ class EnhanceTest {
             mu.swaps = null
         }
         Enhancement.forget(storage, book)
+    }
+
+    /**
+     * The structural likeness (SSIM) of [a]'s and [b]'s brightness in [r], averaged over 8×8 windows 4 pixels apart:
+     * 1 for the same picture, lower as shapes differ.
+     */
+    private fun likeness(a: Bitmap, b: Bitmap, r: android.graphics.Rect): Double {
+        fun light(bitmap: Bitmap): DoubleArray {
+            val px = IntArray(r.width() * r.height())
+            bitmap.getPixels(px, 0, r.width(), r.left, r.top, r.width(), r.height())
+            return DoubleArray(px.size) { val p = px[it]; ((p shr 16 and 0xFF) * 299 + (p shr 8 and 0xFF) * 587 + (p and 0xFF) * 114) / 1000.0 }
+        }
+        val la = light(a)
+        val lb = light(b)
+        val c1 = (0.01 * 255) * (0.01 * 255)
+        val c2 = (0.03 * 255) * (0.03 * 255)
+        var total = 0.0
+        var count = 0
+        for (y0 in 0..r.height() - 8 step 4) for (x0 in 0..r.width() - 8 step 4) {
+            var sa = 0.0; var sb = 0.0; var saa = 0.0; var sbb = 0.0; var sab = 0.0
+            for (y in y0 until y0 + 8) for (x in x0 until x0 + 8) {
+                val p = la[y * r.width() + x]
+                val q = lb[y * r.width() + x]
+                sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q
+            }
+            val ma = sa / 64
+            val mb = sb / 64
+            val va = saa / 64 - ma * ma
+            val vb = sbb / 64 - mb * mb
+            val cov = sab / 64 - ma * mb
+            total += (2 * ma * mb + c1) * (2 * cov + c2) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
+            count++
+        }
+        return total / count
     }
 
     /** Mean difference of the pixels of [a] and [b] in [r], over the three colours. */

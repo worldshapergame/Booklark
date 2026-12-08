@@ -69,7 +69,7 @@ class EnhanceCopyTest {
         }
     }
 
-    @Test fun aPdfKeepsEverythingButItsPictureOfType() = runBlocking {
+    @Test fun aPdfKeepsEverythingButItsPictureOfType() = runBlocking<Unit> {
         val pdf = twoPages(File(dir, "scan.pdf"))
         val (made, book) = copy(pdf, "PDF", CopyPlan.Kind.PDF)
         try {
@@ -125,7 +125,7 @@ class EnhanceCopyTest {
         }
     }
 
-    @Test fun aComicBecomesACbzWithItsPhotographKept() = runBlocking {
+    @Test fun aComicBecomesACbzWithItsPhotographKept() = runBlocking<Unit> {
         val photo = EnhanceFixtures.png(EnhanceFixtures.photo())
         val cbz = File(dir, "comic.cbz")
         ZipOutputStream(cbz.outputStream()).use { z ->
@@ -166,7 +166,7 @@ class EnhanceCopyTest {
         }
     }
 
-    @Test fun nothingWorthEnhancingMakesNoCopy() = runBlocking {
+    @Test fun nothingWorthEnhancingMakesNoCopy() = runBlocking<Unit> {
         val pdf = File(dir, "photo.pdf")
         val doc = PDFDocument()
         try {
