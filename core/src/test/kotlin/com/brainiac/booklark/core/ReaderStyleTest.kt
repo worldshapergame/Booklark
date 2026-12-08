@@ -59,6 +59,22 @@ class ReaderStyleTest {
         assertTrue("@page{margin:0 !important}" in css)
     }
 
+    @Test fun translationsSideBySideAreInASofterInk() {
+        for (t in ReaderTheme.entries) {
+            val css = ReaderCss.build(TypeSettings(), t)
+            val rule = Regex("""span\.booklark-tr,span\.booklark-tr \*\{color:#([0-9a-f]{6}) !important\}""").find(css)
+            assertTrue(rule != null, "$t: $css")
+            val soft = rule.groupValues[1].toInt(16) or (0xFF shl 24)
+            // between the ink and the paper, nearer the ink
+            for (shift in listOf(16, 8, 0)) {
+                val i = t.ink shr shift and 0xFF; val p = t.paper shr shift and 0xFF; val c = soft shr shift and 0xFF
+                assertTrue(c in minOf(i, p)..maxOf(i, p), "$t")
+                assertTrue(abs(c - i) <= abs(c - p) + 1, "$t")
+            }
+            assertTrue(soft != t.ink || t.ink == t.paper, "$t")
+        }
+    }
+
     @Test fun booksOwnFontIsKept() {
         val css = ReaderCss.build(TypeSettings(font = ReaderFont.BOOK), ReaderTheme.DAY)
         assertFalse("font-family" in css)

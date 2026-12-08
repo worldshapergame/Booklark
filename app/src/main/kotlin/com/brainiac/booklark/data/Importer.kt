@@ -14,6 +14,7 @@ import com.brainiac.booklark.doc.Conversions
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.speech.Recognition
+import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,6 +142,7 @@ class Importer(
             book.coverFile?.takeIf { it != info.cover && info.cover != null }?.let { storage.cover(it).delete() }
             Reflowed.forget(storage, book)
             Recognition.forget(storage, book)
+            Translations.forget(storage, book)
             true
         }
     }

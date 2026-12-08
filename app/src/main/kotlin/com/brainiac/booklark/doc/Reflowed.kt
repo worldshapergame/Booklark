@@ -38,7 +38,7 @@ object Reflowed {
     /** The PDF has no text to reflow: its pages are pictures (a scan without OCR). */
     class NoText : Exception("This PDF's pages are pictures without text, so there is nothing to reflow.")
 
-    private const val XHTML = "book.xhtml"
+    internal const val XHTML = "book.xhtml"
     private const val PAGES = "pages"
 
     /** The folder [book]'s reflowed text and pictures are kept in. */
@@ -58,12 +58,20 @@ object Reflowed {
      * along it is (0..1). Throws [NoText] for a PDF without any.
      */
     suspend fun open(storage: Storage, book: BookEntity, pdf: MuBook, progress: (Float) -> Unit = {}): MuBook {
+        val origin = prepare(storage, book, pdf, progress)
+        return MuBook.open(File(folder(storage, book), XHTML), "application/xhtml+xml").also { it.origin = origin }
+    }
+
+    /**
+     * Makes [book]'s reflowed text (in [folder], as [XHTML]) if that hasn't been done, and says how its pages answer
+     * to the book's. [pdf] can be any book MuPDF lays out: one laid out for the screen is reflowed from its pages.
+     */
+    suspend fun prepare(storage: Storage, book: BookEntity, pdf: MuBook, progress: (Float) -> Unit = {}): Origin {
         val dir = folder(storage, book)
         // one at a time: a reflow given up on (the switch turned off and on again) finishes clearing up first
         making.withLock { if (!File(dir, XHTML).isFile || !File(dir, PAGES).isFile) make(storage, book, pdf, dir, progress) }
         val anchored = File(dir, PAGES).readText().split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
-        val origin = Origin(anchored, pdf.pageCount(), runCatching { pdf.outline() }.getOrDefault(emptyList()))
-        return MuBook.open(File(dir, XHTML), "application/xhtml+xml").also { it.origin = origin }
+        return Origin(anchored, pdf.pageCount(), runCatching { pdf.outline() }.getOrDefault(emptyList()))
     }
 
     private val making = Mutex()

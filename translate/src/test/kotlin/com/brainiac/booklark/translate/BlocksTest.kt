@@ -95,6 +95,33 @@ class BlocksTest {
         assertEquals(listOf("One", "two"), runs("<p>One <!-- a note --> two</p>"))
     }
 
+    @Test fun aFictionBookIsReadByItsSectionsTitlesAndVerses() {
+        val fb2 = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+            <description><title-info><book-title>The Book</book-title><annotation><p>About it.</p></annotation><lang>en</lang></title-info></description>
+            <body>
+            <title><p>Chapter One</p></title>
+            <section>
+            <epigraph><p>Be brave.</p><text-author>Somebody Wise</text-author></epigraph>
+            <p>It was <emphasis>cold</emphasis><a l:href="#n1" type="note">[1]</a>.</p>
+            <empty-line/>
+            <poem><stanza><v>Roses are red,</v><v>violets are blue</v></stanza></poem>
+            <image l:href="#pic"/>
+            </section>
+            </body>
+            <binary id="pic" content-type="image/png">iVBORw0KGgo</binary>
+            </FictionBook>
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "Chapter One", "Be brave.", "Somebody Wise", "It was <emphasis>cold</emphasis><a l:href=\"#n1\" type=\"note\">[1]</a>.",
+                "Roses are red,", "violets are blue",
+            ),
+            runs(fb2),
+        )
+    }
+
     @Test fun aFragmentWithoutBodyStillHasRuns() {
         assertEquals(listOf("Plain words", "More"), runs("Plain words<p>More</p>"))
     }

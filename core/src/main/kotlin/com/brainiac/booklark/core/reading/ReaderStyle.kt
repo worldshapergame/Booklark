@@ -70,10 +70,23 @@ object ReaderCss {
         // headings and centred lines keep their own alignment
         append("h1,h2,h3,h4,h5,h6{text-indent:0 !important;hyphens:manual}")
         append("img,svg{max-width:100% !important}")
+        // a book translated side by side: each translation under its original, in a softer ink
+        // (what is inside it too, as the theme's ink is given to every element above)
+        append("span.").append(TRANSLATION_CLASS).append(",span.").append(TRANSLATION_CLASS).append(" *{color:")
+            .append(css(mix(theme.ink, theme.paper, 0.62f))).append(" !important}")
     }
+
+    /** The class of the translation under each passage of a book translated side by side. */
+    const val TRANSLATION_CLASS = "booklark-tr"
 
     /** `#rrggbb` for an ARGB colour. */
     fun css(argb: Int): String = "#%06x".format(argb and 0xFFFFFF)
+
+    /** [a] and [b] mixed, [share] of [a]. */
+    fun mix(a: Int, b: Int, share: Float): Int {
+        fun ch(shift: Int) = ((a shr shift and 0xFF) * share + (b shr shift and 0xFF) * (1 - share)).roundToInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
 }
 
 /**

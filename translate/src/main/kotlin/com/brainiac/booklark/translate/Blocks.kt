@@ -14,6 +14,9 @@ data class Block(val start: Int, val end: Int)
  * inline element would be cut in two (a link around a paragraph). Nothing is taken from the head, scripts, styles,
  * pictures drawn in SVG, MathML, preformatted text, ruby's readings, or anything marked `translate="no"`; a run with
  * no letters (a page number, a row of stars) is left alone.
+ *
+ * FictionBook (FB2) books are read the same way: their sections, titles, verses and the like are blocks, and their
+ * description (the book's details) and binaries (pictures, as text) are left alone.
  */
 object Blocks {
     private val BLOCK = setOf(
@@ -22,10 +25,15 @@ object Blocks {
         "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "main", "menu", "nav", "ol",
         "optgroup", "option", "p", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
         "audio", "video", "canvas", "picture", "select",
+        // FictionBook's (its <title> is a chapter's heading; XHTML's is in the head, which is left alone)
+        "fictionbook", "title", "subtitle", "epigraph", "poem", "stanza", "v", "cite", "text-author", "annotation", "empty-line",
+        "date",
     )
     private val SKIP = setOf(
         "head", "script", "style", "svg", "math", "pre", "textarea", "template", "noscript", "object", "iframe", "rt",
-        "rp", "title",
+        "rp",
+        // FictionBook's
+        "description", "binary", "stylesheet",
     )
 
     fun split(xhtml: String): List<Block> {

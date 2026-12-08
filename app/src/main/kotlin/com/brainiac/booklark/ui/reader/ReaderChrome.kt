@@ -2,6 +2,7 @@ package com.brainiac.booklark.ui.reader
 
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.filled.PlayArrow
@@ -103,6 +104,8 @@ internal fun ReaderTopBar(
     /** For a PDF: whether its text is shown reflowed (null for books that can't be). */
     reflowText: Boolean? = null, onReflowText: (Boolean) -> Unit = {},
     onAudiobook: () -> Unit = {},
+    /** Translating the book, for books that can be (null for the rest). */
+    onTranslate: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -125,6 +128,9 @@ internal fun ReaderTopBar(
                     if (reflowText != null) DropdownMenuItem(
                         { Text(if (reflowText) "Show the pages" else "Reflow the text") }, { menu = false; onReflowText(!reflowText) },
                         leadingIcon = { Icon(if (reflowText) Icons.Outlined.Description else Icons.AutoMirrored.Outlined.WrapText, null) },
+                    )
+                    if (onTranslate != null) DropdownMenuItem(
+                        { Text("Translate…") }, { menu = false; onTranslate() }, leadingIcon = { Icon(Icons.Outlined.Translate, null) },
                     )
                     DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
                     DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
@@ -179,14 +180,18 @@ internal enum class SelectionAction(val label: String, val icon: ImageVector) {
     TRANSLATE("Translate", Icons.Outlined.Translate),
     SEARCH("Search the book", Icons.Outlined.Search),
     READ_ALOUD("Read aloud from here", Icons.Outlined.RecordVoiceOver),
+    ORIGINAL("The original", Icons.Outlined.Compare),
 }
 
-/** The bar over a selection: a colour marks the passage, the rest act on it. */
+/**
+ * The bar over a selection: a colour marks the passage, the rest act on it. In a book shown [translated], passages
+ * aren't marked or read aloud (they are the book's own words that are), and the original of one can be looked up.
+ */
 @Composable
-internal fun SelectionBar(onColor: (Int) -> Unit, onAction: (SelectionAction) -> Unit, modifier: Modifier = Modifier) {
+internal fun SelectionBar(onColor: (Int) -> Unit, onAction: (SelectionAction) -> Unit, modifier: Modifier = Modifier, translated: Boolean = false) {
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = Chrome, contentColor = ChromeInk, shadowElevation = 8.dp) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-            Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!translated) Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (c in MarkColors) Box(
                     Modifier.size(28.dp).clip(CircleShape).background(Color(c)).border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                         .clickable { onColor(c) },
@@ -195,8 +200,11 @@ internal fun SelectionBar(onColor: (Int) -> Unit, onAction: (SelectionAction) ->
                 for (a in listOf(SelectionAction.UNDERLINE, SelectionAction.STRIKE, SelectionAction.NOTE)) BarIcon(a, onAction)
             }
             Row {
-                for (a in listOf(SelectionAction.COPY, SelectionAction.SHARE, SelectionAction.QUOTE_IMAGE, SelectionAction.DEFINE,
-                    SelectionAction.WIKIPEDIA, SelectionAction.TRANSLATE, SelectionAction.SEARCH, SelectionAction.READ_ALOUD)) BarIcon(a, onAction)
+                val actions = if (translated) listOf(SelectionAction.ORIGINAL, SelectionAction.COPY, SelectionAction.SHARE, SelectionAction.QUOTE_IMAGE,
+                    SelectionAction.DEFINE, SelectionAction.WIKIPEDIA, SelectionAction.SEARCH)
+                else listOf(SelectionAction.COPY, SelectionAction.SHARE, SelectionAction.QUOTE_IMAGE, SelectionAction.DEFINE,
+                    SelectionAction.WIKIPEDIA, SelectionAction.TRANSLATE, SelectionAction.SEARCH, SelectionAction.READ_ALOUD)
+                for (a in actions) BarIcon(a, onAction)
             }
         }
     }

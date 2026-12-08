@@ -26,9 +26,42 @@ internal class Token(
 internal class Encoded(val html: String, val tags: List<String>, private val ends: Map<String, String>, val plain: String) {
     /**
      * Bergamot's [translation] of [html] with the tags put back as they were written: null when it can't be (a tag
-     * that isn't one of ours, or markup that doesn't nest).
+     * that isn't one of ours, or markup that doesn't nest). What it left out that something may point to comes back
+     * all the same (see [kept]).
      */
-    fun decode(translation: String): String? {
+    fun decode(translation: String): String? = decodeTags(translation)?.let(::tidy)?.let(::kept)
+
+    /**
+     * [text] without a stop or comma Bergamot wrote twice beside a stand-in ("1. . Suo padre" for "1. His father"),
+     * unless the run has one twice too (a spaced ellipsis).
+     */
+    private fun tidy(text: String): String =
+        if (DOUBLED.containsMatchIn(plain)) text else DOUBLED.replace(text) { it.groupValues[1] }
+
+    /**
+     * [text] (this run translated) with what it lost put back: an element that went in whole (a note's number) or a
+     * picture at the end, and an element carrying an id (where a link lands, a page's start) as an empty one at the
+     * start. Only a link around words can't come back this way. [words]: [text] is the translation of [plain], which
+     * has the words of elements that went in whole (code), so those aren't put back twice.
+     */
+    fun kept(text: String, words: Boolean = false): String {
+        var before = ""
+        var after = ""
+        for (tag in tags) {
+            if (text.contains(tag)) continue
+            val tokens = Markup.tokens(tag)
+            val first = tokens.firstOrNull()?.takeIf { it.kind == Token.Kind.OPEN } ?: continue
+            when {
+                first.name == "img" || first.name == "image" -> after += tag
+                tokens.size > 1 -> if (!words || Markup.plain(tag).none(Char::isLetter)) after += tag
+                ID.containsMatchIn(tag) ->
+                    before += if (first.selfClosing || first.name in Markup.VOID) tag else tag.removeSuffix(">") + "></" + first.qname + ">"
+            }
+        }
+        return before + text + after
+    }
+
+    private fun decodeTags(translation: String): String? {
         val out = StringBuilder(translation.length + tags.sumOf { it.length })
         for (t in Markup.tokens(translation)) {
             when (t.kind) {
@@ -46,6 +79,8 @@ internal class Encoded(val html: String, val tags: List<String>, private val end
 
     private companion object {
         val STAND_IN = Regex("""\sx="(\d+)"""")
+        val DOUBLED = Regex("""([.,;:])[ \u00A0]+\1(?![.,;:])""")
+        val ID = Regex("""\sid\s*=\s*["']""")
     }
 }
 
@@ -160,7 +195,8 @@ internal object Markup {
                     if (whole >= 0) {
                         tags += run.substring(t.start, tokens[whole].end)
                         html.append("<img x=\"").append(k).append("\">")
-                        plain.append(plain(tags[k]))
+                        // code's words, not a note's number
+                        plain(tags[k]).let { if (it.any(Char::isLetter)) plain.append(it) }
                         i = whole + 1
                         continue
                     }
@@ -208,6 +244,23 @@ internal object Markup {
         }
         return -1
     }
+
+    /** [html] with the ids taken off its start tags: for a copy of markup that is in the document already. */
+    fun withoutIds(html: String): String {
+        val out = StringBuilder(html.length)
+        var at = 0
+        for (t in tokens(html)) {
+            if (t.kind != Token.Kind.OPEN) continue
+            val tag = html.substring(t.start, t.end)
+            val bare = ID_ATTRIBUTE.replace(tag, "")
+            if (bare == tag) continue
+            out.append(html, at, t.start).append(bare)
+            at = t.end
+        }
+        return out.append(html, at, html.length).toString()
+    }
+
+    private val ID_ATTRIBUTE = Regex("""\s(?:xml:)?id\s*=\s*(?:"[^"]*"|'[^']*')""")
 
     /** The text of [run] without its tags, its character references spelled out. */
     fun plain(run: String): String = buildString {

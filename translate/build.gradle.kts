@@ -86,6 +86,8 @@ tasks.test {
     // Inputs, so the tests run again when they are given or taken away.
     val models = System.getenv("BOOKLARK_TRANSLATE").orEmpty()
     inputs.property("BOOKLARK_TRANSLATE", models)
+    // where a book translated for real is left to look at, when wanted
+    System.getenv("BOOKLARK_TRANSLATE_OUT")?.let { environment("BOOKLARK_TRANSLATE_OUT", it) }
     if (models.isNotEmpty()) {
         environment("BOOKLARK_TRANSLATE", models)
         val given = System.getenv("BOOKLARK_TRANSLATE_LIB")

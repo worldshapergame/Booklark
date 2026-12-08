@@ -309,6 +309,31 @@ object Fixtures {
     }
 
     /**
+     * A short English story in two chapters with a picture in the first and its contents: a book to translate. Its
+     * sentences are plain, so a model gets their key words right.
+     */
+    fun storyEpub(f: File): File {
+        fun page(title: String, body: String) = """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en"><head><title>$title</title><link rel="stylesheet" href="style.css"/></head><body>$body</body></html>"""
+        val one = page("The harbour", "<h1>The harbour</h1><p>The old fisherman walked slowly to the harbour.</p>" +
+            """<p><img src="boat.png" alt="A boat"/></p><p>He looked at the grey sea for a long time.</p>""" +
+            "<p>The sea was calm and the sky was clear.</p>".repeat(4))
+        val two = page("The storm", "<h1>The storm</h1>" + "<p>In the evening the wind came and the rain fell on the sea.</p>".repeat(6))
+        return zip(f, linkedMapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""".toByteArray(),
+            "content.opf" to """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:31415</dc:identifier><dc:title>The Grey Sea</dc:title><dc:creator>Ada Lane</dc:creator><dc:language>en</dc:language></metadata>
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="style.css" media-type="text/css"/><item id="boat" href="boat.png" media-type="image/png"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>""".toByteArray(),
+            "nav.xhtml" to """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">The harbour</a></li><li><a href="c2.xhtml">The storm</a></li></ol></nav></body></html>""".toByteArray(),
+            "style.css" to "p { margin: 0 0 0.5em 0 } img { width: 60% }".toByteArray(),
+            "boat.png" to png(2),
+            "c1.xhtml" to one.toByteArray(),
+            "c2.xhtml" to two.toByteArray(),
+        ), stored = setOf("mimetype"))
+    }
+
+    /**
      * A mod with a voice that needs nothing ("hum:hum", English): it hums each thing it is given, [msPerLetter]
      * milliseconds a letter, as 16-bit PCM at 16 kHz.
      */

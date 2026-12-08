@@ -52,13 +52,13 @@ internal fun OcrSection(
             Text("${main.name} · ${size(main.size)}", style = MaterialTheme.typography.titleSmall)
             Text("Languages written in the Latin alphabet, Chinese and Japanese; needed for every language",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OcrState(main, state(main), onDownload, onStop, onDelete)
+            PackState(main, state(main), onDownload, onStop, onDelete)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             val flatten = OcrPacks.FLATTEN
             Text("Page flattening · ${size(flatten.size)}", style = MaterialTheme.typography.titleSmall)
             Text("Makes the curved pages of books scanned with the camera flat. PaddleOCR's UVDoc model, after the method of Verhoeven, Magne and Sorkine-Hornung",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OcrState(flatten, state(flatten), onDownload, onStop, onDelete)
+            PackState(flatten, state(flatten), onDownload, onStop, onDelete)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             Text("Other alphabets", style = MaterialTheme.typography.titleMedium)
             for (s in OcrPacks.SCRIPTS) {
@@ -66,16 +66,16 @@ internal fun OcrSection(
                 Text("${p.name} · ${size(p.size)}", style = MaterialTheme.typography.titleSmall)
                 Text(s.languages.map(::languageName).sortedBy { it.lowercase() }.joinToString(", "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OcrState(p, state(p), onDownload, onStop, onDelete)
+                PackState(p, state(p), onDownload, onStop, onDelete)
             }
             TextButton(onLicence) { Text("Licence") }
         }
     }
 }
 
-/** A text recognition model's download, or that it is here. */
+/** A model's download (text recognition, translation), or that it is here. */
 @Composable
-private fun OcrState(pack: ModelPack, state: VoiceModels.State?, onDownload: (ModelPack) -> Unit, onStop: (ModelPack) -> Unit, onDelete: (ModelPack) -> Unit) {
+internal fun PackState(pack: ModelPack, state: VoiceModels.State?, onDownload: (ModelPack) -> Unit, onStop: (ModelPack) -> Unit, onDelete: (ModelPack) -> Unit) {
     val total = pack.download
     @Composable fun progress(done: Long) = LinearProgressIndicator({ (done.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
     @Composable fun note(text: String, error: Boolean = false) = Text(text, style = MaterialTheme.typography.bodySmall,

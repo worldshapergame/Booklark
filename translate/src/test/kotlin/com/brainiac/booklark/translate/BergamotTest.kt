@@ -65,6 +65,63 @@ class BergamotTest {
         assertEquals("the head is untouched", chapter.substringBefore("<body>"), doc.xhtml.substringBefore("<body>"))
     }
 
+    @Test fun aReflowedPageKeepsWherePagesBeginSideBySideToo() {
+        // as Reflow writes a fixed-page book: each page's first word carries the page's id
+        val book = """
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Book</title></head><body>
+            <h1><span id="p0">Chapter</span> one</h1>
+            <p><span id="p1">The</span> old fisherman walked slowly towards the harbour, where his boat was waiting.</p>
+            <p>It was <i>early</i> in the morning<sup>2</sup> and <span id="p2">the</span> sea was calm.</p>
+            </body></html>
+        """.trimIndent()
+        val translator = Translator(engine, Routing(catalog) { null })
+        for (layout in Translator.Layout.entries) {
+            val doc = translator.translate(book, "it", "en", layout = layout)
+            println("$layout: ${doc.xhtml.substringAfter("<body>")}")
+            assertEquals(3, doc.translated)
+            for (page in 0..2) assertEquals("p$page once in $layout", 1, Regex("id=\"p$page\"").findAll(doc.xhtml).count())
+            assertTrue(doc.xhtml, doc.xhtml.contains("mare", ignoreCase = true))
+            if (layout == Translator.Layout.SIDE_BY_SIDE) assertTrue(doc.xhtml.contains("The</span> old fisherman walked slowly"))
+        }
+    }
+
+    @Test fun aWholeEpubSideBySide() {
+        fun page(title: String, body: String) =
+            """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en"><head><title>$title</title></head><body>$body</body></html>"""
+        val picture = ByteArray(64) { it.toByte() }
+        val book = tmp.newFile("story.epub")
+        java.util.zip.ZipOutputStream(book.outputStream()).use { z ->
+            fun put(name: String, text: String) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() }
+            put("mimetype", "application/epub+zip")
+            put("META-INF/container.xml", """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+            put("content.opf", """<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>The Grey Sea</dc:title><dc:language>en</dc:language></metadata><manifest><item id="boat" href="boat.png" media-type="image/png"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>""")
+            z.putNextEntry(java.util.zip.ZipEntry("boat.png")); z.write(picture); z.closeEntry()
+            put("c1.xhtml", page("The harbour", "<h1>The harbour</h1><p>The old fisherman walked slowly to the harbour, where his <i>little</i> boat was waiting.</p>" +
+                """<p><img src="boat.png" alt="A boat"/></p><p>He looked at the grey sea for a long time<a href="#n1" id="r1"><sup>1</sup></a>.</p>""" +
+                "<p>The sea was calm and the sky was clear, but the gulls were crying over the water.</p>" +
+                """<p id="n1"><a href="#r1">1</a>. His father had been a fisherman too.</p>"""))
+        }
+        val out = File(tmp.root, "story-it.epub")
+        EpubText(book).use { text ->
+            val t = BookTranslation(text, Translator(engine, Routing(catalog) { null }, TranslationCache(tmp.newFile("it.cache"))), "it", "en")
+            val outcome = t.translate(BookTranslation.Place(0))
+            assertTrue("$outcome", outcome.translated >= 5)
+            t.write(out, Translator.Layout.SIDE_BY_SIDE)
+        }
+        java.util.zip.ZipFile(out).use { z ->
+            val c1 = z.getInputStream(z.getEntry("c1.xhtml")).readBytes().toString(Charsets.UTF_8)
+            println(c1)
+            assertTrue(c1, c1.contains("The old fisherman walked slowly") && c1.contains("pescatore", ignoreCase = true))
+            assertTrue(c1, c1.contains("""<img src="boat.png" alt="A boat"/>"""))
+            assertEquals("the note's mark and its way back are kept once each", 1, Regex("id=\"r1\"").findAll(c1).count())
+            assertTrue(c1, c1.contains("lang=\"it\""))
+            assertTrue("no stop twice", !c1.contains(". ."))
+            assertTrue(picture.contentEquals(z.getInputStream(z.getEntry("boat.png")).readBytes()))
+        }
+        // to look at (BOOKLARK_TRANSLATE_OUT)
+        System.getenv("BOOKLARK_TRANSLATE_OUT")?.takeIf { it.isNotEmpty() }?.let { out.copyTo(File(it, out.name), overwrite = true) }
+    }
+
     @Test fun twoHundredSentencesAtOnce() {
         val subjects = listOf("The farmer", "A young doctor", "My sister", "The old teacher", "Our neighbour")
         val verbs = listOf("reads a long letter", "walks to the station", "buys fresh bread", "writes a short story", "waits for the train")

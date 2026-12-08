@@ -49,6 +49,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translate.TranslationCatalog
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.Packs
 import com.brainiac.booklark.voices.PiperLicences
@@ -144,6 +145,20 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
                         },
                     )
                 },
+                translation = {
+                    TranslationSection(
+                        models.translations, installed, open, { open = it },
+                        state = { p -> remember(p.id) { models.state(p) }.collectAsStateWithLifecycle(null).value },
+                        onDownload = ::download,
+                        onStop = models::stop,
+                        onDelete = { deleting = it },
+                        onLicence = {
+                            scope.launch {
+                                reading = "Translation: Mozilla Public License 2.0" to withContext(Dispatchers.IO) { asset(MPL_LICENCE) }
+                            }
+                        },
+                    )
+                },
             )
         }
         if (agreeing) LicenceAgreement(pack, licence, onRead = { agreeing = false; reading = "${pack.name}: ${pack.licence}" to licence },
@@ -157,6 +172,7 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
                 text = {
                     val what = when {
                         p == pack -> "Its voices go"
+                        p.id.startsWith(TranslationCatalog.PACK_PREFIX) -> "Books it translated stay as they are, but no more can be"
                         !models.speaks(p) -> "Pages that are pictures can't be read aloud without it"
                         else -> "The voice goes"
                     }
@@ -183,6 +199,7 @@ fun VoicesScreen(
     onLicence: () -> Unit = {},
     piper: @Composable () -> Unit = {},
     ocr: @Composable () -> Unit = {},
+    translation: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Voices and models") }, navigationIcon = { IconButton(onClose) { Icon(Icons.Default.Close, "Close") } }) },
@@ -218,6 +235,7 @@ fun VoicesScreen(
             }
             piper()
             ocr()
+            translation()
             Text(
                 "A download goes on with Booklark closed, and picks up where it stopped. Once downloaded, a voice is tried " +
                     "on this phone: it is used only if it speaks faster than you listen.",

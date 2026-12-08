@@ -12,8 +12,10 @@ class TranslatorTest {
     @get:Rule val tmp = TemporaryFolder()
     private val catalog = testCatalog()
 
-    private fun translator(engine: Engine, cache: TranslationCache? = null, installed: (TranslationModel) -> Boolean = { true }, languages: Map<String, String> = emptyMap()) =
-        Translator(engine, Routing(catalog) { text -> languages.entries.firstOrNull { text.startsWith(it.key) }?.value }, cache, installed)
+    private fun translator(
+        engine: Engine, cache: TranslationCache? = null, installed: (TranslationModel) -> Boolean = { true },
+        languages: Map<String, String> = emptyMap(), batch: Int = 24,
+    ) = Translator(engine, Routing(catalog) { text -> languages.entries.firstOrNull { text.startsWith(it.key) }?.value }, cache, installed, batch)
 
     private val page = """
         <html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head>
@@ -77,6 +79,48 @@ class TranslatorTest {
         val engine = FakeEngine(breaks = { true })
         val doc = translator(engine).translate("<p>Plain <b>bold</b> words.</p><p>A <a href=\"#n\">link</a>.</p>", "it", "en")
         assertEquals("<p>PLAIN BOLD WORDS.!</p><p>A <a href=\"#n\">link</a>.</p>", doc.xhtml)
+    }
+
+    @Test fun theWordsAloneKeepWhereLinksLandNotesAndPictures() {
+        val engine = FakeEngine(breaks = { true })
+        val doc = translator(engine).translate(
+            """<p><span id="p5">First</span> words<a href="#n1"><sup>1</sup></a> <img src="a.png" alt=""/>here.</p>""", "it", "en",
+        )
+        assertEquals("""<p><span id="p5"></span>FIRST WORDS HERE.!<a href="#n1"><sup>1</sup></a><img src="a.png" alt=""/></p>""", doc.xhtml)
+        // FictionBook's links are links too
+        val fb2 = translator(FakeEngine(breaks = { true })).translate("""<p>A <a l:href="#x">link</a>.</p>""", "it", "en")
+        assertEquals("""<p>A <a l:href="#x">link</a>.</p>""", fb2.xhtml)
+    }
+
+    @Test fun sideBySideKeepsEachRunWithItsTranslationUnderIt() {
+        val doc = translator(FakeEngine()).translate(
+            """<h1><span id="p3">Chapter</span> one</h1><p>Words<a href="#n1" id="r1"><sup>1</sup></a>.</p>""", "it", "en",
+            layout = Translator.Layout.SIDE_BY_SIDE,
+        )
+        assertEquals(
+            """<h1><span id="p3">Chapter</span> one<br class="booklark-tr"/><span class="booklark-tr" lang="it"><span>CHAPTER</span> ONE</span></h1>""" +
+                """<p>Words<a href="#n1" id="r1"><sup>1</sup></a>.<br class="booklark-tr"/><span class="booklark-tr" lang="it">WORDS<a href="#n1"><sup>1</sup></a>.</span></p>""",
+            doc.xhtml,
+        )
+        assertEquals(listOf("CHAPTER ONE" to "Chapter one", "WORDS1." to "Words."), doc.pairs)
+    }
+
+    @Test fun withoutFreshOnlyWhatTheCacheHasIsPutIn() {
+        val cache = TranslationCache(tmp.root.resolve("it.cache"))
+        translator(FakeEngine(), cache).translate("<p>Known.</p>", "it", "en")
+        translator(FakeEngine(breaks = { true }), cache).translate("<p>Broken <b>once</b>.</p>", "it", "en")
+        val engine = FakeEngine()
+        val doc = translator(engine, cache).translate("<p>Known.</p><p>New.</p><p>Broken <b>once</b>.</p>", "it", "en", fresh = false)
+        assertEquals("<p>KNOWN.</p><p>New.</p><p>BROKEN ONCE.!</p>", doc.xhtml)
+        assertEquals(2, doc.translated)
+        assertTrue("nothing went to the engine", engine.calls.isEmpty())
+    }
+
+    @Test fun runsFromThePlaceOnGoFirstThenThoseBefore() {
+        val engine = FakeEngine()
+        val xhtml = "<p>One.</p><p>Two.</p><p>Three.</p><p>Four.</p>"
+        translator(engine, batch = 2).translate(xhtml, "it", "en", startAt = xhtml.indexOf("<p>Three"))
+        assertEquals(listOf(listOf("Three.", "Four."), listOf("One.", "Two.")), engine.calls.map { it.texts })
     }
 
     @Test fun aBatchRefusedIsTriedOneRunAtATime() {

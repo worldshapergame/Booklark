@@ -13,7 +13,7 @@ class MarkupTest {
     @Test fun tagsGoAsNumberedStandInsAndReferencesAsCharacters() {
         val e = Markup.encode(run)
         assertEquals("""He said “<i x="0">hi</i>” &amp; left<img x="1"><br x="2">next — été""", e.html)
-        assertEquals("He said “hi” & left1 next — été", e.plain)
+        assertEquals("a note's number isn't in the words", "He said “hi” & left next — été", e.plain)
         assertEquals(listOf("""<i class="x">""", """<a href="#n1" id="r1"><sup>1</sup></a>""", "<br/>"), e.tags)
     }
 
@@ -40,6 +40,35 @@ class MarkupTest {
         val e = Markup.encode("""Text<a id="p5"/> more""")
         assertEquals("""Text<img x="0"> more""", e.html)
         assertEquals("""Testo<a id="p5"/> altro""", e.decode("""Testo<img x="0"> altro"""))
+    }
+
+    @Test fun whatSomethingPointsToComesBackWhenTheTranslationLostIt() {
+        val e = Markup.encode("""<span id="p5">First</span> words<a href="#n1"><sup>1</sup></a> <code>x</code><img src="a.png" alt=""/> <b>end</b>""")
+        // the page's start as an empty element where the run starts, the note's number and the picture at its end
+        assertEquals(
+            """<span id="p5"></span>PRIME PAROLE x FINE<a href="#n1"><sup>1</sup></a><img src="a.png" alt=""/>""",
+            e.kept("PRIME PAROLE x FINE", words = true),
+        )
+        // translated as markup, code that went missing comes back too; what is there stays where it is
+        assertEquals(
+            """<span id="p5">Prime</span> parole<a href="#n1"><sup>1</sup></a> fine<code>x</code><img src="a.png" alt=""/>""",
+            e.decode("""<span x="0">Prime</span> parole<img x="1"> fine"""),
+        )
+    }
+
+    @Test fun aStopWrittenTwiceBesideANotesNumberIsWrittenOnce() {
+        val e = Markup.encode("""<a href="#r1">1</a>. His father had been a fisherman too.""")
+        assertEquals("""<a href="#r1">1</a>. Anche suo padre era un pescatore.""", e.decode("""<img x="0">. . Anche suo padre era un pescatore."""))
+        // a spaced ellipsis in the book stays
+        val dots = Markup.encode("""Wait. . . and see<a href="#n1"><sup>1</sup></a>.""")
+        assertEquals("""Aspetta. . . e vedi<a href="#n1"><sup>1</sup></a>.""", dots.decode("""Aspetta. . . e vedi<img x="0">."""))
+    }
+
+    @Test fun aCopyOfMarkupLosesItsIds() {
+        assertEquals(
+            """<span>Uno</span> <a href="#n1"><sup>1</sup></a> <i class="x">due</i><a/>""",
+            Markup.withoutIds("""<span id="p5">Uno</span> <a href="#n1" id='r1'><sup>1</sup></a> <i class="x" xml:id="q">due</i><a id="z"/>"""),
+        )
     }
 
     @Test fun whatCantBePutBackIsRefused() {

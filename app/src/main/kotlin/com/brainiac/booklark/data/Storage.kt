@@ -21,6 +21,9 @@ class Storage(context: Context) {
     /** Books being scanned, and the scans of books made so (photos, pages, what was read): kept out of backups too. */
     val scans = File(context.noBackupFilesDir, "scans")
 
+    /** Books' translations: what was translated, and the translated books made from it. Out of backups: made again. */
+    val translations = File(context.noBackupFilesDir, "translations")
+
     fun book(name: String) = File(books, name)
     fun cover(name: String) = File(covers, name)
 

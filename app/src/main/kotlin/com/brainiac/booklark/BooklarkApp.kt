@@ -21,6 +21,7 @@ import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.PiperCatalog
 import java.io.File
@@ -82,6 +83,9 @@ class AppGraph(app: Application) {
     /** Books scanned with the camera or made from photos, and the job making them. */
     val scans by lazy { Scans(app, storage.scans, models, recognition) }
     val scanMaker by lazy { ScanMaker(scans.store, scans.scanner, models, importer, library, storage) }
+
+    /** Books translated on the phone, and the jobs translating them. */
+    val translations by lazy { Translations(app, models, storage, scope) }
 }
 
 class BooklarkApp : Application() {

@@ -117,6 +117,12 @@ internal class Annotator(
     var recognise: suspend (index: Int) -> PageText? = { snackbar.showSnackbar(NO_TEXT); null }
     /** Reads the book aloud from letter `char` of page `page`. */
     var onReadAloud: (page: Int, char: Int) -> Unit = { _, _ -> }
+    /** The book is shown translated into this language (a tag): its passages aren't marked, their originals are shown. */
+    var translated: String? = null
+    /** A passage to translate here, on the phone; null hands it to another app. */
+    var onTranslate: ((String) -> Unit)? = null
+    /** A passage of the translated book whose original is wanted. */
+    var onOriginal: (String) -> Unit = {}
     var lastColor = MarkColors[0]
 
     /** The end of the selection that stays put while the other is moved. */
@@ -126,7 +132,7 @@ internal class Annotator(
     val busy get() = selected != null || open != null || searching != null || lookup != null || note != null
 
     /** The book's language as a two-letter code, for dictionaries and Wikipedia. */
-    val language: String get() = twoLetter(book.language) ?: Locale.getDefault().language
+    val language: String get() = twoLetter(translated ?: book.language) ?: Locale.getDefault().language
 
     fun clear() {
         selected = null
@@ -276,8 +282,11 @@ internal class Annotator(
             SelectionAction.WIKIPEDIA -> { lookup = LookupKind.WIKIPEDIA to text; clear() }
             SelectionAction.TRANSLATE -> {
                 clear()
-                if (!Sharing.translate(context, text)) scope.launch { snackbar.showSnackbar("No translation app is installed") }
+                val here = onTranslate
+                if (here != null) here(text)
+                else if (!Sharing.translate(context, text)) scope.launch { snackbar.showSnackbar("No translation app is installed") }
             }
+            SelectionAction.ORIGINAL -> { clear(); onOriginal(text) }
             SelectionAction.SEARCH -> { searching = text; clear() }
             SelectionAction.READ_ALOUD -> { selected?.let { onReadAloud(it.page, it.range.first) }; clear() }
         }
@@ -376,7 +385,8 @@ internal fun SelectionLayer(a: Annotator) {
         SelectionBar(
             onColor = { c -> a.lastColor = c; a.mark(com.brainiac.booklark.data.MarkKind.HIGHLIGHT, c) },
             onAction = { a.act(it, context) },
-            Modifier
+            translated = a.translated != null,
+            modifier = Modifier
                 .offset {
                     // above the passage when there is room, otherwise under it (and its handles)
                     val above = top - gap - barSize.height

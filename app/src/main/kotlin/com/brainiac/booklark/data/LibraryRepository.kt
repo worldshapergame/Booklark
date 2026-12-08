@@ -10,6 +10,7 @@ import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.scan.ScanStore
 import com.brainiac.booklark.speech.Recognition
+import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -183,6 +184,7 @@ class LibraryRepository(private val db: AppDatabase, private val storage: Storag
         b.pageCoverFile?.let { storage.cover(it).delete() }
         Reflowed.forget(storage, b)
         Recognition.forget(storage, b)
+        Translations.forget(storage, b)
         ScanStore(storage.scans).forget(b.id)
     }
 }

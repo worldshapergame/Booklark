@@ -59,6 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translation.Translations
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -170,11 +173,13 @@ private fun openSpeechSettings(context: android.content.Context) {
 private val naturalFormats = setOf(BookFormat.CBZ.name, BookFormat.CBR.name, BookFormat.CB7.name, BookFormat.CBT.name, BookFormat.IMAGE.name)
 
 /** An open book, and what the reader keeps about it from one layout to the next. */
-private class Session(val book: BookEntity, private val pdf: MuBook) {
-    /** What is being read: the book as it is, or a PDF's text reflowed. */
+private class Session(val book: BookEntity, private val pdf: MuBook, translation: Translations.Choice? = null) {
+    /** What is being read: the book as it is, a PDF's text reflowed, or the book translated. */
     var mu by mutableStateOf(pdf)
         private set
     private var reflowed: MuBook? = null
+    /** The book as it is: its own pages, or a PDF's text reflowed ([mu] when it isn't shown translated). */
+    private var base: MuBook = pdf
     /** A PDF (not a comic) whose text can be reflowed, and whether it is shown that way. */
     val canReflow = !pdf.reflowable && book.format !in naturalFormats
     var reflow by mutableStateOf(canReflow && book.reflow)
@@ -186,6 +191,23 @@ private class Session(val book: BookEntity, private val pdf: MuBook) {
     var ready by mutableStateOf(!reflow)
         private set
 
+    /** The book shown translated, as this says (null: as it is). */
+    var translation by mutableStateOf(translation)
+    /** The translated books opened, and how each is translated; those no longer shown are closed once nothing draws them. */
+    private val views = HashMap<MuBook, Translations.Choice>()
+    private var shownView: MuBook? = null
+    /** A translated book is being written or opened. */
+    var translating by mutableStateOf(false)
+    var translationProblem by mutableStateOf<String?>(null)
+    /** Something is open over the page (a selection, a sheet, a dialog): a newer translation waits until it is put away. */
+    var hold by mutableStateOf(false)
+    /** Pages turned, counted: a newer translation is shown at a turn, so the page being read doesn't change under the eyes. */
+    var turns by mutableIntStateOf(0)
+    /** Reading aloud was asked for in the translated book: it starts once the book as it is is laid out. */
+    var readAloudOnReturn = false
+    /** The job's problem already told. */
+    var told: String? = null
+
     /** Where the reader is, in a form that finds the same text after a relayout. */
     var anchor: ReadingPosition? = ReadingPosition.parse(book.position)
     var ribbon: ReadingPosition? = ReadingPosition.parse(book.ribbon)
@@ -196,13 +218,40 @@ private class Session(val book: BookEntity, private val pdf: MuBook) {
     /** Shows the PDF's pages, or its text reflowed (reflowing it first if that hasn't been done). */
     suspend fun show(storage: Storage, reflow: Boolean) {
         try {
-            mu = if (!reflow) pdf else reflowed ?: run {
+            base = if (!reflow) pdf else reflowed ?: run {
                 reflowing = 0f
                 try {
                     Reflowed.open(storage, book, pdf) { p -> if (p >= 1f || p - (reflowing ?: 0f) >= 0.01f) reflowing = p }
                 } finally { reflowing = null }
             }.also { reflowed = it }
+            if (shownView == null) mu = base
         } finally { ready = true }
+    }
+
+    /** How [m] is translated, when it is a translated book. */
+    fun shownAs(m: MuBook): Translations.Choice? = synchronized(views) { views[m] }
+
+    /**
+     * Shows the book translated as [choice] says, with what has been translated so far (written first if more has been
+     * since it was last; not while a job translating it is [writing] it).
+     */
+    suspend fun showTranslated(translations: Translations, choice: Translations.Choice, writing: Boolean) {
+        val view = translations.view(book, choice.target, choice.layout, whenStale = !writing)
+        val m = MuBook.open(view.file, view.mime).also { it.origin = view.origin }
+        synchronized(views) { views[m] = choice }
+        shownView = m
+        mu = m
+    }
+
+    fun showOriginal() {
+        shownView = null
+        mu = base
+    }
+
+    /** Closes the translated books shown before [now] (laid out and drawn instead of them by now). */
+    fun closeHidden(now: MuBook) {
+        val gone = synchronized(views) { views.keys.filter { it !== now && it !== shownView }.onEach { views.remove(it) } }
+        for (m in gone) m.close()
     }
 
     /**
@@ -222,6 +271,7 @@ private class Session(val book: BookEntity, private val pdf: MuBook) {
     fun close() {
         pdf.close()
         reflowed?.close()
+        synchronized(views) { views.keys.toList().also { views.clear() } }.forEach { it.close() }
     }
 }
 
@@ -268,7 +318,12 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
                 val book = graph.library.book(bookId) ?: error("This book is no longer in the library")
                 val m = MuBook.open(graph.storage, book).also { mu = it }
                 graph.library.opened(bookId)
-                Session(book, m).also { made = it }
+                val translations = graph.translations
+                // shown translated as last chosen, unless its original is being read aloud (opened from the voice's
+                // notification, say): then as it is, this time, so the voice goes on
+                val listening = graph.narrator.state.value?.book == bookId
+                val translated = translations.choice(bookId)?.takeIf { translations.canTranslate(book) && !listening }
+                Session(book, m, translated).also { made = it }
             }
             awaitDispose { made?.close() ?: mu?.close() }
         }
@@ -328,6 +383,36 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             graph.library.setReflow(s.book.id, false)
         }
     }
+    // the book translated: shown when chosen, and again as more of it is translated (at a page turn, or at once while
+    // nothing of it was shown yet), keeping the place
+    LaunchedEffect(s.translation) {
+        val choice = s.translation ?: run { s.showOriginal(); return@LaunchedEffect }
+        val translations = graph.translations
+        fun job() = translations.jobs.value[s.book.id]?.takeIf { it.target == choice.target }
+        var shown = -1
+        while (true) {
+            snapshotFlow { s.hold }.first { !it }
+            val version = job()?.version ?: 0
+            s.translating = true
+            try {
+                s.showTranslated(translations, choice, writing = job()?.running == true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                s.translationProblem = (e as? Reflowed.NoText)?.let { "This book's pages are pictures without text." }
+                    ?: "The translation couldn't be shown (${e.message ?: e.javaClass.simpleName})."
+                s.translation = null
+                translations.choose(s.book.id, null)
+                return@LaunchedEffect
+            } finally {
+                s.translating = false
+            }
+            shown = version
+            val turns = s.turns
+            combine(translations.jobs, snapshotFlow { s.turns }) { jobs, t -> jobs[s.book.id]?.takeIf { it.target == choice.target } to t }
+                .first { (j, t) -> j != null && j.version != shown && (shown == 0 || t != turns || !j.running) }
+        }
+    }
     val reflow = s.mu.reflowable
     val tone = !reflow && prefs.toneFixedPages && s.book.format !in naturalFormats
     val ld = LocalLayoutDirection.current
@@ -360,8 +445,12 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             if (!s.ready) return@LaunchedEffect
             if (laid != null) delay(120) // a burst of changes lays out once
             busy = true
-            laid = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            val l = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            laid = l
             busy = false
+            // translated books shown before this one: closed once nothing draws them any more
+            delay(3000)
+            s.closeHidden(l.mu)
         }
 
         val l = laid
@@ -379,7 +468,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             )
         }
         s.reflowing?.let { p -> ReflowingCard(p, Modifier.align(Alignment.Center)) }
-        if (busy && l != null) CircularProgressIndicator(
+        if ((busy || s.translating) && l != null) CircularProgressIndicator(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(18.dp),
             color = Color(prefs.theme.ink).copy(alpha = 0.5f), strokeWidth = 2.dp,
         )
@@ -393,6 +482,14 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         }
     }
 
+    s.translationProblem?.let { problem ->
+        AlertDialog(
+            onDismissRequest = { s.translationProblem = null },
+            confirmButton = { TextButton({ s.translationProblem = null }) { Text("OK") } },
+            title = { Text("The translation can't be shown") },
+            text = { Text(problem) },
+        )
+    }
     s.reflowProblem?.let { problem ->
         AlertDialog(
             onDismissRequest = { s.reflowProblem = null },
@@ -456,6 +553,9 @@ private fun Pages(
     val mu = laid.mu
     val id = s.book.id
     val theme = prefs.theme
+    // the book translated (its passages aren't marked, nor read aloud: the original is)
+    val shownAs = s.shownAs(mu)
+    val translatedNow = shownAs != null
     // two pages side by side when there is room; printed books and comics keep the cover on its own, so the pages that
     // face each other in print face each other here
     val spreads = Spreads(laid.pages, double = frame.twoUp, coverAlone = !mu.reflowable)
@@ -491,7 +591,9 @@ private fun Pages(
     ann.theme = theme
     ann.haptic = LocalHapticFeedback.current
     ann.slackPx = with(density0) { 10.dp.toPx() }
+    ann.translated = shownAs?.target
     LaunchedEffect(notes, notePages) {
+        if (translatedNow) return@LaunchedEffect
         snapshotFlow { turner.page }.collectLatest { ann.onPages = ann.places.around(it, notes, notePages) }
     }
     LaunchedEffect(ann) {
@@ -543,7 +645,7 @@ private fun Pages(
     val listen by graph.settings.listen.collectAsStateWithLifecycle(ListenPrefs())
     val reflowedNow = s.canReflow && mu.reflowable
     // (read from the same pages as these: a PDF's own, or its text reflowed)
-    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow }
+    val here = listening?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow }
     val modelsWifiOnly by graph.settings.modelsWifiOnly.collectAsStateWithLifecycle(true)
     // the download of text recognition reading waits for, as it goes
     val fetchingPacks = here?.takeIf { it.fetching }?.needs?.missing.orEmpty()
@@ -598,6 +700,13 @@ private fun Pages(
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var askedNotify by rememberSaveable { mutableStateOf(false) }
     fun readAloud(page: Int, char: Int) {
+        // the voice reads the book as it is: back to it, reading from the same place once it is laid out
+        if (translatedNow) {
+            s.readAloudOnReturn = true
+            s.translation = null
+            graph.translations.choose(id, null)
+            return
+        }
         // the notification, with its buttons and the lock screen's, needs leave on Android 13 and later
         if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -610,6 +719,9 @@ private fun Pages(
     ann.onReadAloud = ::readAloud
     // laid out anew (another type size, or reflowed): the voice's copy of the book follows, and carries on where it was
     LaunchedEffect(laid) {
+        // (the voice doesn't follow a translated book: it stops)
+        if (translatedNow) { if (narrator.state.value?.book == id) narrator.stop(); return@LaunchedEffect }
+        if (s.readAloudOnReturn) { s.readAloudOnReturn = false; readAloud(turner.page, 0); return@LaunchedEffect }
         val l = narrator.state.value?.takeIf { it.book == id } ?: return@LaunchedEffect
         if (l.reflowed != reflowedNow) narrator.start(s.book, reflowedNow, if (mu.reflowable) laid.layout else null, Mark(turner.page, 0))
         else if (mu.reflowable) narrator.relayout(id, laid.layout)
@@ -623,7 +735,7 @@ private fun Pages(
         if (handTurns == 0) return@LaunchedEffect
         delay(TURN_SETTLE_MS)
         turner.list?.let { l -> snapshotFlow { l.isScrollInProgress }.first { !it } }
-        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow } ?: return@LaunchedEffect
+        val l = narrator.state.value?.takeIf { it.book == id && it.reflowed == reflowedNow && !translatedNow } ?: return@LaunchedEffect
         // the voice's sentence on show (the voice turned to it, or it goes on over the page): it reads on
         val onShow = turner.list?.layoutInfo?.visibleItemsInfo?.map { it.index } ?: turner.shown
         val voiceOn = l.sentence.keys + listOfNotNull(l.page, l.utterance?.end?.page)
@@ -649,6 +761,68 @@ private fun Pages(
     LifecycleStartEffect(clock) {
         clock.resume(SystemClock.elapsedRealtime())
         onStopOrDispose { clock.pause(SystemClock.elapsedRealtime()); flush() }
+    }
+
+    // translating: the book (in the background, from the page being read on), and passages selected
+    val translations = graph.translations
+    val canTranslate = remember { translations.canTranslate(s.book) }
+    var translateAsked by remember { mutableStateOf(false) }
+    var translateTo by remember { mutableStateOf<String?>(null) }
+    val jobs by translations.jobs.collectAsStateWithLifecycle()
+    val job = jobs[id]
+    var selectionTranslated by remember { mutableStateOf<Translated?>(null) }
+    var original by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var lookingUp by remember { mutableStateOf(false) }
+    // a job that failed says so, once
+    LaunchedEffect(job?.problem) {
+        val problem = job?.problem ?: return@LaunchedEffect
+        if (s.told == problem) return@LaunchedEffect
+        s.told = problem
+        snackbar.showSnackbar(problem)
+    }
+    fun translateSelection(text: String, from: String, to: String) {
+        selectionTranslated = Translated.Working(text, from, to)
+        scope.launch {
+            val r = translations.translateText(text, from, to)
+            if ((selectionTranslated as? Translated.Working)?.text == text) selectionTranslated = Translated.Done(text, from, to, r)
+        }
+    }
+    fun otherApp(text: String) {
+        if (!Sharing.translate(context, text)) scope.launch { snackbar.showSnackbar("No translation app is installed") }
+    }
+    // a passage is translated here, into the language books are translated into, when there are models for it
+    ann.onTranslate = { text ->
+        val to = translations.suggestedTarget(s.book)
+        val from = translations.detect(text) ?: knownLanguageTag(s.book.language)
+        when {
+            from == null || Translations.sameLanguage(from, to) || translations.packs(from, to) == null -> otherApp(text)
+            else -> translations.missing(from, to).let { missing ->
+                if (missing.isEmpty()) translateSelection(text, from, to) else selectionTranslated = Translated.Needs(text, from, to, missing)
+            }
+        }
+    }
+    fun downloadThenTranslate(n: Translated.Needs) {
+        for (p in n.missing) graph.models.download(p, modelsWifiOnly)
+        selectionTranslated = Translated.Working(n.text, n.from, n.to)
+        scope.launch {
+            val states = combine(n.missing.map { graph.models.state(it) }) { it.toList() }
+                .first { all -> all.all { it is VoiceModels.State.Ready } || all.any { it is VoiceModels.State.Failed } }
+            if ((selectionTranslated as? Translated.Working)?.text != n.text) return@launch
+            if (states.all { it is VoiceModels.State.Ready }) translateSelection(n.text, n.from, n.to)
+            else selectionTranslated = Translated.Done(n.text, n.from, n.to, null)
+        }
+    }
+    // a passage of the translated book: what it was
+    ann.onOriginal = { text ->
+        val target = shownAs?.target
+        if (target != null) {
+            original = text to null
+            lookingUp = true
+            scope.launch {
+                val found = runCatching { translations.original(s.book, target, text) }.getOrNull()
+                if (original?.first == text) { original = text to found; lookingUp = false }
+            }
+        }
     }
 
     // pages turning, or the book scrolling, by themselves
@@ -701,6 +875,12 @@ private fun Pages(
         else turner.go(by)
     }
 
+    // a newer translation waits while something is open over the page
+    SideEffect {
+        s.hold = ann.busy || ann.selecting || sheet || markDialog != null || goTo || stats || translateAsked || original != null ||
+            selectionTranslated != null || linkedNote != null
+    }
+
     PageKeys(enabled = !chrome && !sheet && markDialog == null && !ann.busy && !goTo, volumeKeys = prefs.volumeKeys, onForward = { turn(1) }, onBack = { turn(-1) })
 
     // remember where we are, and carry the ribbon along while reading on from it
@@ -724,6 +904,7 @@ private fun Pages(
             prev = cur
             if (!following) { turnedAt = SystemClock.elapsedRealtime(); handTurns++ }
             save(cur)
+            s.turns++
         }
     }
 
@@ -887,7 +1068,8 @@ private fun Pages(
                 onStats = { stats = true },
                 onAudiobook = { makeAudiobook = true },
                 autoLabel = if (prefs.turn.paged) "Turn pages by themselves" else "Scroll by itself",
-                reflowText = if (s.canReflow) s.reflow else null,
+                reflowText = if (s.canReflow && !translatedNow) s.reflow else null,
+                onTranslate = if (canTranslate) ({ onChrome(false); translateAsked = true }) else null,
                 onReflowText = { on -> s.reflow = on; scope.launch { graph.library.setReflow(id, on) } },
                 onAuto = { auto = true; autoPaused = false; onChrome(false) },
                 onBookmark = {
@@ -971,6 +1153,12 @@ private fun Pages(
             )
         }
 
+        // the book being translated: how far it has got
+        val working = job?.takeIf { it.running }
+        if (working != null && !chrome) TranslatingChip(
+            working, onClick = { translateAsked = true }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
+        )
+
         AnimatedVisibility(justJumped && !chrome && here == null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = 40.dp),
             enter = fadeIn(), exit = fadeOut()) {
             BackChip(backTo ?: 0, onBack = { back() })
@@ -996,6 +1184,46 @@ private fun Pages(
         onExport = { ann.export(context, notes, notePages, laid.toc) },
     )
     AnnotationSheets(ann, mu, laid.pages, onGo = { onChrome(false); go(it) })
+    if (translateAsked) {
+        val target = translateTo ?: s.translation?.target ?: translations.suggestedTarget(s.book)
+        val from = knownLanguageTag(s.book.language)
+        val installed by remember { graph.models.installedIds() }.collectAsStateWithLifecycle(emptySet())
+        val missing = remember(target, from, installed) { if (from == null) emptyList() else translations.packs(from, target)?.filterNot(graph.models::installed) }
+        TranslateDialog(
+            TranslateState(from, remember { translations.targets() }, target, s.translation, missing, modelsWifiOnly, job),
+            onTarget = { translateTo = it },
+            onShow = { layout ->
+                translateAsked = false
+                translateTo = null
+                if (layout == null) {
+                    s.translation = null
+                    translations.choose(id, null)
+                } else {
+                    val choice = Translations.Choice(target, layout)
+                    translations.choose(id, choice)
+                    s.translation = choice
+                    // translated from the page being read on, unless it is all translated already
+                    if (!translations.finished(s.book, target)) scope.launch {
+                        translations.start(s.book, target, mu.positionOf(turner.page), modelsWifiOnly)
+                    }
+                }
+            },
+            onStop = { translations.stop(id) },
+            onDismiss = { translateAsked = false; translateTo = null },
+        )
+    }
+    selectionTranslated?.let { t ->
+        TranslatedDialog(
+            t,
+            onCopy = { Sharing.copy(context, it); selectionTranslated = null },
+            onDownload = { (t as? Translated.Needs)?.let(::downloadThenTranslate) },
+            onOtherApp = { otherApp(t.text); selectionTranslated = null },
+            onDismiss = { selectionTranslated = null },
+        )
+    }
+    original?.let { (selected, found) ->
+        OriginalDialog(selected, found, lookingUp, onCopy = { Sharing.copy(context, it); original = null }, onDismiss = { original = null; lookingUp = false })
+    }
     if (makeAudiobook) MakeAudiobookDialog(graph, s.book, onClose = { makeAudiobook = false }, onMade = { makeAudiobook = false; audiobooks = true })
     if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
     if (stats) StatsSheet(days, LocalDate.now().toEpochDay(), chapterLeft, laid.pages - current - 1, onDismiss = { stats = false })
