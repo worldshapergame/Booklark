@@ -88,9 +88,12 @@ class TranslationCache(private val file: File) : Closeable {
             const val SIZE = 16
 
             /** The key of [text] translated along [route], as HTML or not. */
-            fun of(route: Route, html: Boolean, text: String): Key {
+            fun of(route: Route, html: Boolean, text: String): Key = of(route.key, html, text)
+
+            /** The key of [text] translated by what [by] names (a route's models, or a translator off the phone). */
+            fun of(by: String, html: Boolean, text: String): Key {
                 val md = MessageDigest.getInstance("SHA-256")
-                md.update(route.key.toByteArray(Charsets.UTF_8))
+                md.update(by.toByteArray(Charsets.UTF_8))
                 md.update(if (html) 1 else 0)
                 md.update(text.toByteArray(Charsets.UTF_8))
                 return Key(md.digest().copyOf(SIZE))

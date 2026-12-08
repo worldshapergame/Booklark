@@ -111,7 +111,9 @@ class CopyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val language = knownLanguageTag(book.language)
                 ?: translations.detect(BookTranslation.sample(o.text))?.also { graph.library.setLanguage(book.id, it) }
             val known = book.copy(language = language ?: book.language)
-            language?.let { l ->
+            // with Gemini, the models are fetched only for what it doesn't translate (it failing, say)
+            val gemini = translations.geminiTranslates
+            if (!gemini) language?.let { l ->
                 val packs = translations.packs(l, target)
                     ?: throw CopyException("There are no models to translate ${Translations.name(l)} into ${Translations.name(target)}")
                 if (!fetch(packs.filterNot(translations.models::installed))) throw CopyException("The translation models couldn't be downloaded")
@@ -120,17 +122,19 @@ class CopyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             // passages in other languages whose models aren't here: those too, once
             val more = outcome.missing.map(translations.catalog::pack).filterNot(translations.models::installed)
             if (more.isNotEmpty() && fetch(more)) outcome = translate(known, o)
+            val geminiProblem = if (gemini) outcome.remoteProblem ?: translations.geminiProblem() else null
             if (outcome.translated == 0 && outcome.runs > 0) {
                 val from = (outcome.unsupported.firstOrNull() ?: language)?.let(Translations::name)
-                throw CopyException(
-                    when {
-                        outcome.missing.isNotEmpty() -> "The translation models couldn't be downloaded"
-                        from != null && outcome.unsupported.isNotEmpty() -> "There are no models to translate $from into ${Translations.name(target)}"
-                        else -> "It is in ${Translations.name(target)} already"
-                    },
-                )
+                val why = when {
+                    outcome.missing.isNotEmpty() -> "The translation models couldn't be downloaded"
+                    from != null && outcome.unsupported.isNotEmpty() -> "There are no models to translate $from into ${Translations.name(target)}"
+                    else -> "It is in ${Translations.name(target)} already"
+                }
+                throw CopyException(geminiProblem?.let { "$it ${why.replace("The translation models", "The models for this phone")}." } ?: why)
             }
-            if (outcome.missing.isEmpty()) translations.markFinished(known, target)
+            if (outcome.missing.isEmpty()) {
+                translations.markFinished(known, target, if (gemini && geminiProblem == null) translations.engineId(known, target) else Translations.MODELS)
+            }
             report(Phase.SAVING)
             val t = translations.translation(known, o, target)
             val scratch = graph.storage.scratch

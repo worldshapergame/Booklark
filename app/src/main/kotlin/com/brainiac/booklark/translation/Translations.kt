@@ -19,13 +19,16 @@ import com.brainiac.booklark.translate.BergamotEngine
 import com.brainiac.booklark.translate.BookText
 import com.brainiac.booklark.translate.BookTranslation
 import com.brainiac.booklark.translate.Engine
+import com.brainiac.booklark.translate.GeminiRemote
 import com.brainiac.booklark.translate.EpubText
 import com.brainiac.booklark.translate.OneDocument
 import com.brainiac.booklark.translate.Originals
+import com.brainiac.booklark.translate.Remote
 import com.brainiac.booklark.translate.Route
 import com.brainiac.booklark.translate.Routing
 import com.brainiac.booklark.translate.TranslationCache
 import com.brainiac.booklark.translate.TranslationCatalog
+import com.brainiac.booklark.translate.Term
 import com.brainiac.booklark.translate.TranslationModel
 import com.brainiac.booklark.translate.Translator
 import com.brainiac.booklark.voices.ModelPack
@@ -45,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /**
  * Books translated on the phone, with Firefox's models: the engine (loaded when first needed and let go when unused),
@@ -56,6 +60,8 @@ class Translations(
     val models: VoiceModels,
     private val storage: Storage,
     private val scope: CoroutineScope,
+    /** The reader's own Gemini key, when they gave one: then Gemini translates first, the models here what it doesn't. */
+    val gemini: GeminiSettings,
 ) {
     val catalog: TranslationCatalog get() = models.translations
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -216,7 +222,8 @@ class Translations(
 
     private fun cacheFile(book: BookEntity, target: String) = File(folder(storage, book), "$target.cache")
 
-    fun translator(book: BookEntity, target: String) = Translator(engineShared, routing(), cache(book, target), installed = ::installed)
+    fun translator(book: BookEntity, target: String) =
+        Translator(engineShared, routing(), cache(book, target), installed = ::installed, remote = remote(book, target))
 
     fun translation(book: BookEntity, opened: Opened, target: String) =
         BookTranslation(opened.text, translator(book, target), target, knownLanguageTag(book.language))
@@ -281,8 +288,99 @@ class Translations(
      * couldn't be.
      */
     suspend fun translateText(text: String, from: String, to: String): String? = withContext(Dispatchers.Default) {
-        val t = Translator(engineShared, Routing(catalog) { null }, installed = ::installed)
+        val t = Translator(engineShared, Routing(catalog) { null }, installed = ::installed, remote = remote(null, to))
         runCatching { t.translateTexts(listOf(text), to, from).translations.single() }.getOrNull()
+    }
+
+    // ---- Gemini ----
+
+    /** Gemini let go after failing with the settings of [version]: not asked again until [until] (or they change). */
+    private class Down(val version: Int, val until: Long, val why: String)
+
+    @Volatile private var down: Down? = null
+
+    /** Why Gemini last stopped translating (the key refused, its limit reached…), while it isn't asked again. */
+    fun geminiProblem(): String? =
+        down?.takeIf { it.version == gemini.state.value.version && System.currentTimeMillis() < it.until }?.why
+
+    /** Whether Gemini translates books now (set up, and not let go for a while after failing). */
+    val geminiTranslates: Boolean get() = gemini.active && geminiProblem() == null
+
+    /**
+     * The translator off the phone for [book] into [target]: Gemini with the book's glossary, asked first, when it is
+     * set up; when it isn't (or was let go for a while), only what it translated of the book before, read from the
+     * book's translations. Null when there is neither.
+     */
+    fun remote(book: BookEntity?, target: String): Remote? {
+        val s = gemini.state.value
+        val glossary = book?.let { glossary(it, target) }.orEmpty()
+        if (s.active) {
+            val model = s.model ?: return null
+            book?.let { usedGemini(it, target, model) }
+            val client = if (geminiProblem() == null) gemini.client() else null
+            val remote = GeminiRemote(client, model, glossary)
+            return if (client == null) remote else Watched(remote, s.version)
+        }
+        val model = book?.let { geminiUsed(it, target) } ?: return null
+        return GeminiRemote(null, model, glossary)
+    }
+
+    /** Gemini, let go for a while when it fails (each page or book asking it again would wait for it again). */
+    private inner class Watched(private val inner: GeminiRemote, private val version: Int) : Remote by inner {
+        override fun translate(texts: List<String>, from: String?, to: String, html: Boolean, before: List<String>): List<String?> =
+            try {
+                inner.translate(texts, from, to, html, before)
+            } catch (e: java.io.IOException) {
+                down = Down(version, System.currentTimeMillis() + DOWN_MS, e.message ?: e.javaClass.simpleName)
+                throw e
+            }
+    }
+
+    private fun geminiFile(book: BookEntity, target: String) = File(folder(storage, book), "$target.gemini")
+
+    /** The Gemini model that translated [book] into [target] last, when one did. */
+    private fun geminiUsed(book: BookEntity, target: String): String? =
+        runCatching { geminiFile(book, target).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+
+    private fun usedGemini(book: BookEntity, target: String, model: String) {
+        if (geminiUsed(book, target) == model) return
+        runCatching { geminiFile(book, target).apply { parentFile?.mkdirs() }.writeText(model) }
+    }
+
+    private fun glossaryFile(book: BookEntity, target: String) = File(folder(storage, book), "$target.glossary.json")
+
+    /** [book]'s names and terms and how Gemini is to translate them into [target]. */
+    fun glossary(book: BookEntity, target: String): List<Term> = runCatching {
+        glossaryFile(book, target).takeIf { it.isFile }?.readText()?.let { GLOSSARY.decodeFromString<List<Term>>(it) }
+    }.getOrNull().orEmpty()
+
+    fun setGlossary(book: BookEntity, target: String, terms: List<Term>) {
+        val clean = terms.map { Term(it.term.trim(), it.translation.trim()) }.filter { it.term.isNotEmpty() && it.translation.isNotEmpty() }
+            .distinctBy { it.term.lowercase(Locale.ROOT) }
+        val file = glossaryFile(book, target)
+        if (clean.isEmpty()) { file.delete(); return }
+        file.parentFile?.mkdirs()
+        val part = File(file.path + ".part")
+        part.writeText(GLOSSARY.encodeToString(clean))
+        if (!part.renameTo(file)) part.delete()
+    }
+
+    /** Names and terms for [book]'s glossary into [target], as Gemini finds them in its first pages. */
+    suspend fun suggestTerms(book: BookEntity, target: String): List<Term> = withContext(Dispatchers.IO) {
+        val client = gemini.client() ?: throw java.io.IOException("Give Booklark your Gemini key first, in Voices and models")
+        val model = gemini.state.value.model ?: throw java.io.IOException("Choose a Gemini model first, in Voices and models")
+        val sample = open(book).use { BookTranslation.sample(it.text, SAMPLE) }
+        GeminiRemote(client, model).suggest(sample, knownLanguageTag(book.language), target)
+    }
+
+    /**
+     * What [book] into [target] is translated with now: the models here, or Gemini with its model and the book's
+     * glossary. A book translated all through with one isn't with another.
+     */
+    fun engineId(book: BookEntity, target: String): String {
+        val s = gemini.state.value
+        val model = s.model
+        return if (s.active && model != null) GeminiRemote(null, model, glossary(book, target)).id else MODELS
     }
 
     // ---- the jobs ----
@@ -294,7 +392,11 @@ class Translations(
      * A book being translated into [target]: what is being done, the [share] done, and [version], which goes up each
      * time its translated book is written anew (the reader then shows the new one).
      */
-    data class Progress(val book: Long, val target: String, val phase: Phase, val share: Float = 0f, val version: Int = 0, val problem: String? = null) {
+    data class Progress(
+        val book: Long, val target: String, val phase: Phase, val share: Float = 0f, val version: Int = 0, val problem: String? = null,
+        /** Something to know about how it went (Gemini stopped, and the models here went on). */
+        val note: String? = null,
+    ) {
         val running get() = phase != Phase.DONE && phase != Phase.FAILED
     }
 
@@ -305,12 +407,19 @@ class Translations(
 
     internal fun bump(book: Long) = _jobs.update { m -> m[book]?.let { m + (book to it.copy(version = it.version + 1)) } ?: m }
 
-    /** Whether [book] has been translated into [target] all through, with the models it has now. */
-    fun finished(book: BookEntity, target: String): Boolean =
-        File(folder(storage, book), "$target.done").let { it.isFile && runCatching { it.readText() }.getOrNull() == catalog.generated }
+    /**
+     * Whether [book] has been translated into [target] all through, with the models it has now, and with Gemini (its
+     * model and the book's glossary as they are now) when Gemini translates books.
+     */
+    fun finished(book: BookEntity, target: String): Boolean {
+        val lines = File(folder(storage, book), "$target.done").takeIf { it.isFile }?.let { runCatching { it.readLines() }.getOrNull() } ?: return false
+        if (lines.firstOrNull() != catalog.generated) return false
+        return !geminiTranslates || lines.getOrNull(1) == engineId(book, target)
+    }
 
-    internal fun markFinished(book: BookEntity, target: String) =
-        runCatching { File(folder(storage, book), "$target.done").writeText(catalog.generated) }
+    /** Marks [book] translated into [target] all through, with [engine] ([engineId], or [MODELS] when Gemini wasn't). */
+    internal fun markFinished(book: BookEntity, target: String, engine: String) =
+        runCatching { File(folder(storage, book), "$target.done").writeText(catalog.generated + "\n" + engine) }
 
     /**
      * Translates [book] into [target] in the background, from the reader's place [at] on, downloading the models it
@@ -411,6 +520,17 @@ class Translations(
         private const val VIEW = "view."
         private const val LAST = "last"
         private const val IDLE_MS = 120_000L
+
+        /** How long Gemini isn't asked after failing, unless its settings change. */
+        private const val DOWN_MS = 10 * 60_000L
+
+        /** How much of a book Gemini reads to suggest its names and terms. */
+        private const val SAMPLE = 24_000
+
+        /** A book translated with the models on the phone alone. */
+        const val MODELS = "models"
+
+        private val GLOSSARY = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
         /** The page a book laid out for the screen is reflowed from, in points, and its type size. */
         private const val REFLOW_WIDTH = 540f

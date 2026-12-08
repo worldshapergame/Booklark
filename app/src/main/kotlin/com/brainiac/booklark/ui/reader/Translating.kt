@@ -71,6 +71,12 @@ internal data class TranslateState(
     val copyPlace: String = "Downloads",
     /** The copy being made, or the last one made. */
     val copy: Translations.Copy? = null,
+    /** The Gemini model translating first, with the reader's key (its name); null when the models here translate alone. */
+    val gemini: String? = null,
+    /** How many names and terms the book's glossary into [target] has (Gemini keeps to them). */
+    val glossary: Int = 0,
+    /** Why Gemini isn't asked for a while (it failed), when it isn't. */
+    val geminiProblem: String? = null,
 )
 
 /**
@@ -86,6 +92,7 @@ internal fun TranslateDialog(
     onDismiss: () -> Unit,
     onSaveCopy: () -> Unit = {},
     onStopCopy: () -> Unit = {},
+    onGlossary: () -> Unit = {},
 ) {
     var picking by remember { mutableStateOf(false) }
     val target = state.target
@@ -110,7 +117,29 @@ internal fun TranslateDialog(
                     }
                 }
                 val from = state.bookLanguage?.let(Translations::name)
-                Text(
+                if (state.gemini != null) {
+                    Text(
+                        "With Gemini (${state.gemini}) and your key: the book's text is sent to Google, a section at a " +
+                            "time, from ${from ?: "the language each paragraph is in"}. The models on this phone translate " +
+                            "what it doesn't" + (if (state.missing.isNullOrEmpty()) "." else ", downloaded when needed."),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.geminiProblem?.let {
+                        Text("$it For now the models on this phone translate.", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Glossary", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (state.glossary == 0) "Names and terms to translate the same way all through"
+                                else "${state.glossary} ${if (state.glossary == 1) "name or term" else "names and terms"} kept the same all through",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onGlossary) { Text("Edit") }
+                    }
+                } else Text(
                     when {
                         state.missing == null && from != null -> "There are no models to translate $from into ${Translations.name(target)}."
                         state.missing.isNullOrEmpty() && from == null ->
@@ -127,6 +156,9 @@ internal fun TranslateDialog(
                     if (job.phase == Translations.Phase.FAILED) {
                         Text(job.problem ?: "It couldn't be translated", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     } else {
+                        if (job.phase == Translations.Phase.DONE) job.note?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (job.phase == Translations.Phase.TRANSLATING) LinearProgressIndicator({ job.share }, Modifier.fillMaxWidth())
                         else if (job.running) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +168,7 @@ internal fun TranslateDialog(
                     }
                 }
                 HorizontalDivider()
-                val can = state.missing != null || state.bookLanguage == null
+                val can = state.missing != null || state.bookLanguage == null || state.gemini != null
                 val shown = state.showing?.takeIf { it.target == target }?.layout
                 val name = Translations.name(target)
                 Choice(

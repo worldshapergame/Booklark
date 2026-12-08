@@ -47,9 +47,9 @@ class TranslateWorker(context: Context, params: WorkerParameters) : CoroutineWor
         target = inputData.getString(TARGET) ?: return Result.failure()
         val book = graph.library.book(bookId) ?: return Result.failure()
         title = book.title
-        fun report(phase: Phase, share: Float = 0f, problem: String? = null) {
+        fun report(phase: Phase, share: Float = 0f, problem: String? = null, note: String? = null) {
             val was = translations.jobs.value[bookId]
-            translations.report(Progress(bookId, target, phase, share, was?.version ?: 0, problem))
+            translations.report(Progress(bookId, target, phase, share, was?.version ?: 0, problem, note))
         }
         report(Phase.PREPARING)
         foreground(info(Phase.PREPARING, 0f))
@@ -59,7 +59,9 @@ class TranslateWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 // the book's language, found from its text when it isn't known
                 val language = knownLanguageTag(book.language) ?: guessLanguage(o)?.also { graph.library.setLanguage(book.id, it) }
                 val known = book.copy(language = language ?: book.language)
-                language?.let { l ->
+                // with Gemini, the models are fetched only for what it doesn't translate (it failing, say)
+                val gemini = translations.geminiTranslates
+                if (!gemini) language?.let { l ->
                     val packs = translations.packs(l, target)
                         ?: return failed(known, "There are no models to translate ${Translations.name(l)} into ${Translations.name(target)}")
                     if (!fetch(packs.filterNot(translations.models::installed))) return failed(known, "The translation models couldn't be downloaded")
@@ -68,20 +70,24 @@ class TranslateWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 // passages in other languages whose models aren't here: those too, once
                 val more = outcome.missing.map(translations.catalog::pack).filterNot(translations.models::installed)
                 if (more.isNotEmpty() && fetch(more)) outcome = translate(known, o)
+                val geminiProblem = if (gemini) outcome.remoteProblem ?: translations.geminiProblem() else null
                 if (outcome.translated == 0 && outcome.runs > 0) {
                     val from = (outcome.unsupported.firstOrNull() ?: language)?.let(Translations::name)
-                    return failed(known, when {
+                    val why = when {
                         outcome.missing.isNotEmpty() -> "The translation models couldn't be downloaded"
                         from != null && outcome.unsupported.isNotEmpty() -> "There are no models to translate $from into ${Translations.name(target)}"
                         else -> "It is in ${Translations.name(target)} already"
-                    })
+                    }
+                    return failed(known, geminiProblem?.let { "$it ${why.replace("The translation models", "The models for this phone")}." } ?: why)
                 }
                 layoutNow(book.id)?.let { layout ->
                     translations.view(known, target, layout, o, fresh = true)
                     translations.bump(book.id)
                 }
-                if (outcome.missing.isEmpty()) translations.markFinished(known, target)
-                report(Phase.DONE, 1f)
+                if (outcome.missing.isEmpty()) {
+                    translations.markFinished(known, target, if (gemini && geminiProblem == null) translations.engineId(known, target) else Translations.MODELS)
+                }
+                report(Phase.DONE, 1f, note = geminiProblem?.let { "$it The models on this phone translated the rest." })
                 done(book)
                 Result.success()
             }

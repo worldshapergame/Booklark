@@ -841,7 +841,10 @@ private fun Pages(
         val to = translations.suggestedTarget(s.book)
         val from = translations.detect(text) ?: knownLanguageTag(s.book.language)
         when {
-            from == null || Translations.sameLanguage(from, to) || translations.packs(from, to) == null -> otherApp(text)
+            from == null || Translations.sameLanguage(from, to) -> otherApp(text)
+            // Gemini, with the reader's key, translates any language (the models here what it doesn't)
+            translations.geminiTranslates -> translateSelection(text, from, to)
+            translations.packs(from, to) == null -> otherApp(text)
             else -> translations.missing(from, to).let { missing ->
                 if (missing.isEmpty()) translateSelection(text, from, to) else selectionTranslated = Translated.Needs(text, from, to, missing)
             }
@@ -1323,11 +1326,18 @@ private fun Pages(
         // a copy is of the book as it is shown, in the language it is shown in
         val shown = s.translation?.takeIf { it.target == target }
         val copyPlace by produceState("Downloads") { value = withContext(Dispatchers.IO) { graph.audiobooks.place.name() } }
+        // Gemini, with the reader's key, when they gave one: it translates first
+        val gemini by graph.gemini.state.collectAsStateWithLifecycle()
+        val geminiName = gemini.takeIf { it.active }?.let { g -> g.models.firstOrNull { it.id == g.model }?.name ?: g.model }
+        var glossaryOpen by remember { mutableStateOf(false) }
+        var glossarySaved by remember { mutableIntStateOf(0) }
+        val glossary = remember(target, glossarySaved, geminiName) { if (geminiName == null) 0 else translations.glossary(s.book, target).size }
         TranslateDialog(
             TranslateState(
                 from, remember { translations.targets() }, target, s.translation, missing, modelsWifiOnly, job,
                 overPages = !mu.reflowable && translations.overPages(s.book), flowing = translations.flowing(s.book),
                 copyFormat = shown?.let { translations.copyFormat(s.book, s.drawsOver(it)) }, copyPlace = copyPlace, copy = copies[id],
+                gemini = geminiName, glossary = glossary, geminiProblem = if (geminiName == null) null else translations.geminiProblem(),
             ),
             onTarget = { translateTo = it },
             onShow = { layout ->
@@ -1342,7 +1352,7 @@ private fun Pages(
                     s.translation = choice
                     // drawn over the pages as they are shown, which only needs the models; or translated from the page
                     // being read on, unless it is all translated already
-                    if (s.drawsOver(choice)) missing?.forEach { graph.models.download(it, modelsWifiOnly) }
+                    if (s.drawsOver(choice)) { if (!translations.geminiTranslates) missing?.forEach { graph.models.download(it, modelsWifiOnly) } }
                     else if (!translations.finished(s.book, target)) scope.launch {
                         translations.start(s.book, target, mu.positionOf(turner.page), modelsWifiOnly)
                     }
@@ -1352,6 +1362,22 @@ private fun Pages(
             onDismiss = { translateAsked = false; translateTo = null; translations.forgetCopy(id) },
             onSaveCopy = { shown?.let { translations.saveCopy(s.book, it, s.drawsOver(it), scanLanguage, modelsWifiOnly) } },
             onStopCopy = { translations.stopCopy(id) },
+            onGlossary = { glossaryOpen = true },
+        )
+        if (glossaryOpen) GlossaryDialog(
+            target, remember(target) { translations.glossary(s.book, target) },
+            onSuggest = { translations.suggestTerms(s.book, target) },
+            onSave = { terms ->
+                glossaryOpen = false
+                translations.setGlossary(s.book, target, terms)
+                glossarySaved++
+                // a book shown in this language as flowing text is translated again where the terms changed
+                val now = s.translation
+                if (now != null && now.target == target && !s.drawsOver(now)) scope.launch {
+                    translations.start(s.book, target, mu.positionOf(turner.page), modelsWifiOnly)
+                }
+            },
+            onDismiss = { glossaryOpen = false },
         )
     }
     selectionTranslated?.let { t ->

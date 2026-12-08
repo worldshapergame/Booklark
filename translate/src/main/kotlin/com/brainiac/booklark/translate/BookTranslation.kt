@@ -18,7 +18,11 @@ class BookTranslation(
     data class Place(val part: Int, val along: Float = 0f, val anchor: String? = null)
 
     /** What came of translating: the models that would translate more, and the languages none can. */
-    data class Outcome(val runs: Int, val translated: Int, val missing: Set<TranslationModel>, val unsupported: Set<String>)
+    data class Outcome(
+        val runs: Int, val translated: Int, val missing: Set<TranslationModel>, val unsupported: Set<String>,
+        /** Why the translator off the phone (Gemini) stopped being asked, when it did: the models here went on. */
+        val remoteProblem: String? = null,
+    )
 
     /** What was written: each translated run's words, translated and as they were (see [Translator.Document.pairs]). */
     data class Written(val pairs: List<Pair<String, String>>)
@@ -44,6 +48,7 @@ class BookTranslation(
         var translated = 0
         val missing = LinkedHashSet<TranslationModel>()
         val unsupported = LinkedHashSet<String>()
+        var remoteProblem: String? = null
         for (i in order) {
             val xhtml = text.read(parts[i])
             val startAt = if (i == first) startOf(xhtml, from) else 0
@@ -58,15 +63,17 @@ class BookTranslation(
             translated += doc.translated
             missing += doc.missing
             unsupported += doc.unsupported
+            remoteProblem = remoteProblem ?: doc.remoteProblem
             progress((done.toFloat() / total).coerceAtMost(1f), i)
         }
         if (text.titles.isNotEmpty()) {
             val t = translator.translateTexts(text.titles, target, language, cancelled)
             missing += t.missing
             unsupported += t.unsupported
+            remoteProblem = remoteProblem ?: t.remoteProblem
         }
         progress(1f, null)
-        return Outcome(runs, translated, missing, unsupported)
+        return Outcome(runs, translated, missing, unsupported, remoteProblem)
     }
 
     /**

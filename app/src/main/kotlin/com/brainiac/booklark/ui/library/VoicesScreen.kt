@@ -55,6 +55,7 @@ import com.brainiac.booklark.voices.Packs
 import com.brainiac.booklark.voices.PiperLicences
 import com.brainiac.booklark.voices.PiperVoice
 import com.brainiac.booklark.voices.SupertonicText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,6 +158,30 @@ fun VoicesDialog(graph: AppGraph, onClose: () -> Unit) {
                                 reading = "Translation: Mozilla Public License 2.0" to withContext(Dispatchers.IO) { asset(MPL_LICENCE) }
                             }
                         },
+                    )
+                    val gemini by graph.gemini.state.collectAsStateWithLifecycle()
+                    var checking by remember { mutableStateOf(false) }
+                    var geminiProblem by remember { mutableStateOf<String?>(null) }
+                    GeminiCard(
+                        GeminiCardState(gemini.hasKey, gemini.on, gemini.model, gemini.models, checking, geminiProblem),
+                        onSave = { key ->
+                            checking = true
+                            geminiProblem = null
+                            scope.launch {
+                                try {
+                                    graph.gemini.save(key)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    geminiProblem = e.message ?: "The key couldn't be checked"
+                                } finally {
+                                    checking = false
+                                }
+                            }
+                        },
+                        onModel = { graph.gemini.setModel(it) },
+                        onOn = { graph.gemini.setOn(it) },
+                        onForget = { geminiProblem = null; graph.gemini.forget() },
                     )
                 },
             )

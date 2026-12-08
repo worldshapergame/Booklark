@@ -52,7 +52,8 @@ class PageTranslations(private val translations: Translations, private val recog
      * read first, as [scanLanguage] says (what was read of it before, in any language, does).
      */
     suspend fun page(book: BookEntity, mu: MuBook, index: Int, target: String, scanLanguage: String?): Page {
-        val key = "${book.id}:$target:$index"
+        // (with what it is translated with: a page translated by the models alone isn't Gemini's)
+        val key = "${book.id}:$target:$index:" + translations.engineId(book, target)
         synchronized(kept) { kept[key] }?.let { return it }
         var flow = mu.flowPage(index)
         if (recognition.scanned(flow)) {

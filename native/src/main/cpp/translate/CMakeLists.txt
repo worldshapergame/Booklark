@@ -126,6 +126,33 @@ list(REMOVE_AT SPM_TRAIN_SOURCES ${SPM_TRAINER_AT})
 list(APPEND SPM_TRAIN_SOURCES ${SPM_TRAINER_COPY})
 set_target_properties(sentencepiece_train-static PROPERTIES SOURCES "${SPM_TRAIN_SOURCES}")
 target_include_directories(sentencepiece_train-static PRIVATE ${SPM_SRC})
+# Marian, making its loggers, takes the process's SIGSEGV and SIGFPE (and std::terminate) for itself, to end with its
+# own message. In an app the runtime handles those first (Android chains them); a desktop JVM, which uses SIGSEGV for
+# its own null checks and safepoints, has them taken away, and its next one ends the process. So logging.cpp is
+# compiled from a copy that leaves the handlers alone; a Marian that no longer sets them stops the build here.
+set(MARIAN_LOGGING ${INFERENCE}/marian-fork/src/common/logging.cpp)
+file(READ ${MARIAN_LOGGING} MARIAN_LOGGING_SRC)
+string(REPLACE "\n  setErrorHandlers();\n  return loggers;" "\n  return loggers;" MARIAN_LOGGING_FIXED "${MARIAN_LOGGING_SRC}")
+string(REPLACE "#include \"logging.h\"" "#include \"common/logging.h\"" MARIAN_LOGGING_FIXED "${MARIAN_LOGGING_FIXED}")
+string(REPLACE "static void setErrorHandlers();" "[[maybe_unused]] static void setErrorHandlers();" MARIAN_LOGGING_FIXED "${MARIAN_LOGGING_FIXED}")
+if(NOT MARIAN_LOGGING_SRC MATCHES "\n  setErrorHandlers\\(\\);\n  return loggers;" OR NOT MARIAN_LOGGING_FIXED MATCHES "common/logging.h")
+  message(FATAL_ERROR "Marian's logging.cpp no longer sets its handlers as fixed here: look again")
+endif()
+set(MARIAN_LOGGING_COPY ${CMAKE_CURRENT_BINARY_DIR}/marian-fixed/logging.cpp)
+if(EXISTS ${MARIAN_LOGGING_COPY})
+  file(READ ${MARIAN_LOGGING_COPY} MARIAN_LOGGING_NOW)
+endif()
+if(NOT MARIAN_LOGGING_NOW STREQUAL MARIAN_LOGGING_FIXED)
+  file(WRITE ${MARIAN_LOGGING_COPY} "${MARIAN_LOGGING_FIXED}")
+endif()
+get_target_property(MARIAN_SOURCES marian SOURCES)
+list(FIND MARIAN_SOURCES common/logging.cpp MARIAN_LOGGING_AT)
+if(MARIAN_LOGGING_AT LESS 0)
+  message(FATAL_ERROR "Marian no longer lists common/logging.cpp")
+endif()
+list(REMOVE_AT MARIAN_SOURCES ${MARIAN_LOGGING_AT})
+list(APPEND MARIAN_SOURCES ${MARIAN_LOGGING_COPY})
+set_target_properties(marian PROPERTIES SOURCES "${MARIAN_SOURCES}")
 # Pathie (Marian's file paths) calls iconv to convert file names and has a glob function; Android's C library has
 # both from API 28 only, and the app runs from 26. Android's file names are UTF-8, which pathie is told, so it never
 # converts, and Marian never globs: both are linked weakly (null below API 28) and never called.

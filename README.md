@@ -86,7 +86,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - **Adding pages later:** select the book and choose **Add scanned pages**. Only the new pages are read; the photos and what was recognised stay with the book (out of backups) until the book is deleted.
 - If the app is closed while scanning, the pages taken are offered back next time.
 
-**Translating:** in the reader, ⋮ > **Translate…**. Books are translated on the phone with Mozilla's Firefox Translations models (MPL-2.0): nothing you read is sent anywhere.
+**Translating:** in the reader, ⋮ > **Translate…**. Books are translated on the phone with Mozilla's Firefox Translations models (MPL-2.0): nothing you read is sent anywhere, unless you choose Gemini (below).
 - Choose the language (the phone's, or the last one used), then **Translated**, **Side by side** (each paragraph with its translation under it, in a softer ink) or **Original**. The choice is kept for the book.
 - The models it needs are downloaded first (about 15–40 MB a direction, over Wi-Fi only unless you allow mobile data). Each language has a model into English and one out of it; between two other languages the book goes through English.
 - The book is translated in the background from the page you are on, then from its start, with its progress over the page and in a notification. Pages that aren't translated yet show the original, and newer pages come in at the next page turn, keeping your place.
@@ -99,17 +99,18 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - **Reading aloud** reads the book as it is shown: translated, in the voice of the language it was translated into, and side by side, each paragraph in its own language's voice. While the book is still being translated, the voice takes up the newer translation now and then, and the pages shown follow it. Pages with the translation drawn over them are read as they are. Translated books don't show your highlights (they are kept on the original).
 - **Save a copy** (in the same dialog, once the book is shown translated) makes a copy of the whole book as it is shown, in the background with a notification: an EPUB of the book in the new language (side by side too), or, for PDFs, scans and comics shown with the translation drawn over them, a PDF of those pages whose words can be searched, selected and read aloud. FictionBook and web pages stay in their own kind of file. The copy, called "Title (Italian)", is saved where audiobooks go (Downloads, or the folder you chose) and put in your library beside the book, in its language.
 - **Voices and models > Translation** lists every language with each model's size, download and delete.
+- **Gemini, with your own key (optional):** in **Voices and models > Translation**, paste a Gemini API key (made at aistudio.google.com). It is checked with Google, then kept sealed with a key in the phone's Keystore and left out of backups; choose the model (the newest Flash is suggested) or switch Gemini off, and **Forget the key** removes it all. While it is on, books and selected passages are sent to Google a section at a time (with the two paragraphs before, for context), under your key's terms, and the models on the phone translate what Gemini doesn't: answers that lose a link or don't fit, and everything for ten minutes after Gemini fails (the dialog says why). Languages the phone has no models for can be translated by Gemini alone. Without a key nothing is ever sent. Gemini's translations are kept like the models', so they are still shown with Gemini switched off.
+- **Glossary** (in the Translate dialog, with Gemini on): names and terms with how each is to be translated, kept the same all through the book. Add them by hand, or **Suggest from the book** asks Gemini for the names in the book's first pages. Only the terms a passage has are sent with it, and changing the glossary translates again only the passages it touches.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Gemini as a translator with your own key.
-2. Faithful upscaling, per page or the whole book.
-3. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
-4. A pass for slower phones.
-5. Google Play.
+1. Faithful upscaling, per page or the whole book.
+2. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+3. A pass for slower phones.
+4. Google Play.
 
 ## Building
 
@@ -147,7 +148,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 - `:native`: the app's C and C++ code (JNI): CLD2 for telling languages apart, libarchive for RAR comics, eSpeak NG for Piper's phonemes, and, in a library of its own, Firefox's translator (Bergamot, with Marian). Their sources are git submodules in `native/third_party`, pinned to a commit. eSpeak NG's data is compiled from its submodule at build time, and only the dictionaries Piper's voices need go into the app.
 - `:mods`: pure Kotlin. Mod packages, the Lua sandbox (LuaJ) and the mod API.
 - `:voices`: pure Kotlin. Supertonic 3 and Piper on ONNX Runtime (text clean-up, phonemes to ids as Piper does them, word timing), the Piper voice list and its licence rule, and the checked, resumable model downloader.
-- `:translate`: pure Kotlin. Translating books on the phone with Mozilla's Firefox Translations models: the list of models (pivoting through English between two other languages), a chapter's blocks and their markup, which language each block is in, a cache, so nothing is translated twice, and whole books (an EPUB's spine and contents, or one document) written back translated or side by side.
+- `:translate`: pure Kotlin. Translating books on the phone with Mozilla's Firefox Translations models: the list of models (pivoting through English between two other languages), a chapter's blocks and their markup, which language each block is in, a cache, so nothing is translated twice, whole books (an EPUB's spine and contents, or one document) written back translated or side by side, and Gemini's API as a translator that goes first when you give it a key (sections with context and a glossary, answers checked).
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI

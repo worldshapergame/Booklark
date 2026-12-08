@@ -21,6 +21,7 @@ import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
+import com.brainiac.booklark.translation.GeminiSettings
 import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.voices.ModelPack
@@ -86,7 +87,9 @@ class AppGraph(app: Application) {
     val scanMaker by lazy { ScanMaker(scans.store, scans.scanner, models, importer, library, storage) }
 
     /** Books translated on the phone, and the jobs translating them. */
-    val translations by lazy { Translations(app, models, storage, scope) }
+    val translations by lazy { Translations(app, models, storage, scope, gemini) }
+    /** The reader's own Gemini key, when they give one, and how it is used. */
+    val gemini by lazy { GeminiSettings(app, http) }
     /** Fixed pages translated where they stand. */
     val pageTranslations by lazy { PageTranslations(translations, recognition) }
 }
