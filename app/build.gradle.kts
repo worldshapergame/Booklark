@@ -16,11 +16,6 @@ plugins {
 // which CI keeps in a cache so every build installs over the last one.
 val keystorePath: String? = System.getenv("BOOKWORM_KEYSTORE")?.takeIf { it.isNotEmpty() && file(it).exists() }
 
-// Where the build is for: "github" (the default) updates itself from the repository's newest build; "play" never
-// does, as Play requires (Play updates it), and leaves out the leave to install apps.
-val store = (findProperty("booklarkStore") as String?) ?: "github"
-check(store == "github" || store == "play") { "booklarkStore is github or play, not $store" }
-
 android {
     namespace = "com.brainiac.booklark"
     compileSdk {
@@ -38,8 +33,6 @@ android {
         // phones are arm64; x86_64 is for the emulator in CI
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("boolean", "GITHUB_UPDATES", (store == "github").toString())
-        buildConfigField("String", "UPDATE_REPOSITORY", "\"worldshapergame/bookworm\"")
     }
 
     signingConfigs {
@@ -65,16 +58,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-
-    // a build from GitHub adds the leave to install its own updates, and the receiver hearing how they went
-    if (store == "github") {
-        sourceSets["debug"].manifest.srcFile("src/github/AndroidManifest.xml")
-        sourceSets["release"].manifest.srcFile("src/github/AndroidManifest.xml")
-    }
+    buildFeatures { compose = true }
 
     testOptions {
         unitTests { isIncludeAndroidResources = true }

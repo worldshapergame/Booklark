@@ -1,13 +1,7 @@
 package com.brainiac.booklark
 
-import android.app.Activity
 import android.app.Application
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.system.Os
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.brainiac.booklark.audiobook.AudiobookMaker
 import com.brainiac.booklark.audiobook.Audiobooks
 import com.brainiac.booklark.data.AppDatabase
@@ -27,7 +21,6 @@ import com.brainiac.booklark.speech.PiperVoices
 import com.brainiac.booklark.speech.Recognition
 import com.brainiac.booklark.speech.SupertonicVoices
 import com.brainiac.booklark.speech.VoiceModels
-import com.brainiac.booklark.update.Updates
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.PiperCatalog
 import java.io.File
@@ -80,11 +73,7 @@ class AppGraph(app: Application) {
     val recognition = Recognition(models, storage)
 
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
-    private val narrating = lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper, recognition) }
-    val narrator by narrating
-
-    /** Whether a voice is reading aloud now (without starting one to ask). */
-    val reading: Boolean get() = narrating.isInitialized() && narrator.state.value?.playing == true
+    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper, recognition) }
 
     /** Audiobooks made from books, and those being made. */
     val audiobooks = Audiobooks(app)
@@ -93,9 +82,6 @@ class AppGraph(app: Application) {
     /** Books scanned with the camera or made from photos, and the job making them. */
     val scans by lazy { Scans(app, storage.scans, models, recognition) }
     val scanMaker by lazy { ScanMaker(scans.store, scans.scanner, models, importer, library, storage) }
-
-    /** Builds from GitHub updating themselves (not the Play build). */
-    val updates = Updates(app, http)
 }
 
 class BooklarkApp : Application() {
@@ -106,40 +92,10 @@ class BooklarkApp : Application() {
     lateinit var graph: AppGraph
         private set
 
-    /** How many of Booklark's screens are on view. */
-    @Volatile var shown = 0
-        private set
-
     override fun onCreate() {
         super.onCreate()
         // ONNX Runtime (the on-device voices) sends Microsoft telemetry unless told not to before it starts
         runCatching { Os.setenv(NO_TELEMETRY, "1", true) }
         graph = AppGraph(this)
-        val updates = graph.updates
-        if (updates.enabled) {
-            updates.inUse = { shown > 0 || graph.reading || busy() }
-            updates.schedule()
-            registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-                override fun onActivityStarted(a: Activity) { shown++ }
-                override fun onActivityStopped(a: Activity) {
-                    shown--
-                    // Booklark left (not just turned): a downloaded update goes in now, if it is to update by itself
-                    if (shown == 0 && !a.isChangingConfigurations) Handler(Looper.getMainLooper()).postDelayed({
-                        graph.scope.launch(Dispatchers.IO) { updates.installIfIdle() }
-                    }, 3000)
-                }
-                override fun onActivityCreated(a: Activity, saved: Bundle?) {}
-                override fun onActivityResumed(a: Activity) {}
-                override fun onActivityPaused(a: Activity) {}
-                override fun onActivitySaveInstanceState(a: Activity, out: Bundle) {}
-                override fun onActivityDestroyed(a: Activity) {}
-            })
-        }
     }
-
-    /** An audiobook or a book from a scan being made: closing Booklark would lose the work done on it. */
-    private fun busy(): Boolean = WorkManager.isInitialized() && runCatching {
-        val work = WorkManager.getInstance(this)
-        listOf(Audiobooks.TAG, Scans.TAG).any { tag -> work.getWorkInfosByTag(tag).get().any { it.state == WorkInfo.State.RUNNING } }
-    }.getOrDefault(true)
 }

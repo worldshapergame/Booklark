@@ -88,12 +88,6 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
-**Updates:** a copy installed from GitHub's **Latest build** updates itself: ⋮ menu > **Updates**.
-- The repository is private, so it needs a GitHub token of yours that can read it, made once on GitHub (fine-grained, this repository only, Contents: Read-only) and pasted in. It is sealed with a key in the phone's keystore, left out of backups, and sent only to GitHub's API; downloads are fetched from GitHub's file host without it.
-- Every few hours it looks for a newer build, downloads it (over Wi-Fi only unless you say otherwise; about 140 MB), checks it against the SHA-256 that CI published with it, and installs it when you aren't using Booklark (not while it reads aloud or makes an audiobook or a book). A banner in the library offers it at once.
-- Android asks before the first update, and wants Booklark let to install apps (Updates asks once). From Android 12 on, the updates after the first go in without asking.
-- The Play version won't have this: Play updates its apps itself, and doesn't let them install apps (it is built with `-PbooklarkStore=play`).
-
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
@@ -136,7 +130,7 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI
-Without secrets, CI signs with a cached debug key. GitHub deletes a cache unused for 7 days, and a build signed with a new key can't update the one installed (Updates says so; it has to be installed by hand once). To use your own key, which never changes, add these repository secrets:
+Without secrets, CI signs with a cached debug key. To use your own key, add these repository secrets:
 - `BOOKWORM_KEYSTORE_B64`: the keystore, base64-encoded;
 - `BOOKWORM_KEYSTORE_PASSWORD`;
 - `BOOKWORM_KEY_ALIAS`;
