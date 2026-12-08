@@ -70,7 +70,7 @@ internal fun TranslationSection(
             Text("Firefox Translations models, by Mozilla · MPL-2.0 licence", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Translates books, and passages you select, on this phone: nothing is sent anywhere. Each language has a " +
+                "These models translate books, and passages you select, on this phone: they send nothing anywhere. Each language has a " +
                     "model into English and one out of it; between two other languages a book goes through English, with " +
                     "both. Booklark asks for what a book needs when you translate it.",
                 style = MaterialTheme.typography.bodyMedium,
