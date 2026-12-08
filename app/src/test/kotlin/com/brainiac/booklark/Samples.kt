@@ -77,6 +77,6 @@ object Samples {
             book(science, "Counting Forests", "P. Nakamura"),
             book(comics, "Sprocket & Pim, Vol. 1", "Dee Marlow", drawCover(storage, "Sprocket and Pim", "Dee Marlow", 0xFFF2C14E.toInt(), 0xFF202020.toInt())),
             book(comics, "Sprocket & Pim, Vol. 2", "Dee Marlow", drawCover(storage, "Sprocket and Pim 2", "Dee Marlow", 0xFF4EA5F2.toInt(), 0xFF202020.toInt())),
-        ).forEach { b.insert(it) }
+        ).forEach { b.insert(it); storage.book(it.openName).writeText("%PDF-1.4 (a sample's file)") }
     }
 }

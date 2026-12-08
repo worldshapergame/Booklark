@@ -30,6 +30,12 @@ class Storage(context: Context) {
     fun book(name: String) = File(books, name)
     fun cover(name: String) = File(covers, name)
 
+    /**
+     * Whether book [b]'s file is on this phone. Google's backup brings back the library without book files (they'd
+     * pass its 25 MB), so after a restore a book can be listed whose file is still to be added again.
+     */
+    fun hasFile(b: BookEntity) = book(b.openName).isFile
+
     /** Stores [bitmap] as the cover image [name] (WebP) and returns the name. */
     fun saveCover(bitmap: Bitmap, name: String): String {
         val tmp = File(covers, "$name.tmp")

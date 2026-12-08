@@ -207,6 +207,7 @@ fun ListView(items: List<ShelfItem>, header: @Composable () -> Unit, slot: ItemS
                                 }
                             }
                             item.where?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            if (b.id in LocalMissingBooks.current) Text("Not on this phone: add its file again", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         }
                         is ShelfItem.Folder -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {

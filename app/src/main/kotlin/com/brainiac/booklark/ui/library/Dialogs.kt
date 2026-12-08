@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material3.AlertDialog
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.Library
 
 @Composable
@@ -49,6 +51,28 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
         },
         confirmButton = { TextButton({ if (text.text.isNotBlank()) onDone(text.text) }, enabled = text.text.isNotBlank()) { Text(confirm) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * A book whose file isn't on this phone was tapped: the library came back from Google's backup, which leaves book files
+ * out. Adding the same file again brings the book back in place.
+ */
+@Composable
+fun MissingBookDialog(book: BookEntity, onDismiss: () -> Unit, onAdd: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.CloudOff, null) },
+        title = { Text("“${book.title}” isn't on this phone") },
+        text = {
+            Text(
+                "Its place, notes and bookmarks came back from a backup, but the book's file didn't: Google's backup " +
+                    "leaves books out, as they're large. Add the same file again, from wherever it came from, and the " +
+                    "book is back where it was."
+            )
+        },
+        confirmButton = { TextButton(onAdd) { Text("Add the file") } },
+        dismissButton = { TextButton(onDismiss) { Text("Not now") } },
     )
 }
 

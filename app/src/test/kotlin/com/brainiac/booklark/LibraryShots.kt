@@ -1,7 +1,11 @@
 package com.brainiac.booklark
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -12,6 +16,7 @@ import com.brainiac.booklark.data.LibraryView
 import com.brainiac.booklark.ui.library.ItemKey
 import com.brainiac.booklark.ui.library.LibraryModel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,5 +62,37 @@ class LibraryShots {
         compose.runOnUiThread { model.select(ItemKey.BookKey(someBook)); model.select(ItemKey.FolderKey(fiction)) }
         settle()
         captureScreenRoboImage("build/shots/library_selection.png")
+    }
+
+    /** After Google's backup brought the library back without its files: books marked, and one tapped. */
+    @Test fun notOnThisPhone() {
+        runBlocking { Samples.seed(graph.db, graph.storage) }
+        val books = runBlocking { graph.db.books().allNow() }
+        // a book being read with its cover gone too, a book on the shelf, a book with a generated cover
+        for (title in listOf("Copper and Salt", "Field Guide to Moss", "Notes on Tidal Engines")) {
+            val b = books.first { it.title == title }
+            graph.storage.book(b.openName).delete()
+            if (title == "Copper and Salt") graph.storage.cover(b.coverFile!!).delete()
+        }
+        // the library looks again when it changes
+        runBlocking { graph.library.setFavorite(listOf(books.first { it.title == "Winter Mathematics" }.id), true) }
+        settle()
+        assertEquals(3, model.missing.value.size)
+        // drawn afresh, as after a restore (here the files went while their pictures were on screen)
+        runBlocking { graph.settings.setView(LibraryView.GRID) }
+        settle()
+        runBlocking { graph.settings.setView(LibraryView.SHELF) }
+        repeat(2) { settle() } // the generated covers in place of the pictures that aren't there
+        shot("library_not_on_this_phone")
+        runBlocking { graph.settings.setView(LibraryView.LIST) }
+        shot("library_not_on_this_phone_list")
+        // the list's small covers carry the mark as an icon that says what it means
+        compose.onAllNodesWithContentDescription("Not on this phone")[0].assertExists()
+        // the book being read, at the top
+        compose.onAllNodesWithText("Not on this phone")[0].performClick()
+        settle()
+        captureScreenRoboImage("build/shots/library_not_on_this_phone_dialog.png")
+        compose.onNodeWithText("Add the file").assertExists()
+        runBlocking { graph.settings.setView(LibraryView.SHELF) }
     }
 }

@@ -118,6 +118,7 @@ import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.BookmarkEntity
 import com.brainiac.booklark.data.ReaderPrefs
 import com.brainiac.booklark.doc.MuBook
+import com.brainiac.booklark.doc.NotOnThisPhone
 import com.brainiac.booklark.vision.Upscaler
 import com.brainiac.booklark.enhance.CopyPlan
 import com.brainiac.booklark.doc.Reflowed
@@ -364,7 +365,8 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
                 onSuccess = { if (p != null) Reader(graph, it, p, onClose) },
                 onFailure = { e ->
                     Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("This book couldn't be opened", color = Color(theme.ink), style = MaterialTheme.typography.titleMedium)
+                        Text(if (e is NotOnThisPhone) "This book isn't on this phone" else "This book couldn't be opened",
+                            color = Color(theme.ink), style = MaterialTheme.typography.titleMedium)
                         Text(e.message ?: e.javaClass.simpleName, color = Color(theme.ink).copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                 },

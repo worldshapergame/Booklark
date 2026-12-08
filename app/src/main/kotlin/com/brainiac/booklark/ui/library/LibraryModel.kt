@@ -12,10 +12,13 @@ import com.brainiac.booklark.data.CoverMode
 import com.brainiac.booklark.data.FolderEntity
 import com.brainiac.booklark.data.Library
 import com.brainiac.booklark.data.LibrarySort
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,6 +71,15 @@ class LibraryModel(private val graph: AppGraph) : ViewModel() {
             query = q, selection = sel.filterTo(HashSet()) { k -> exists(lib, k) }, settings = s, library = lib, loaded = true,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LibraryUi())
+
+    /**
+     * Books whose file isn't on this phone (the library came back from Google's backup without book files): marked on
+     * their covers, and tapping one asks for the file. Looked at again whenever the library changes.
+     */
+    val missing: StateFlow<Set<Long>> = graph.library.library
+        .map { lib -> lib.books.filterNot { graph.storage.hasFile(it) }.map { it.id }.toSet() }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private fun exists(lib: Library, k: ItemKey) = when (k) {
         is ItemKey.FolderKey -> lib.tree[k.id] != null

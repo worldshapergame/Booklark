@@ -1,6 +1,9 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import java.util.jar.JarFile
 import java.util.zip.ZipFile
 
 plugins {
@@ -12,9 +15,10 @@ plugins {
     alias(libs.plugins.licensee)
 }
 
-// Release signing: a keystore from the environment (CI secrets) if there is one, else the debug key,
-// which CI keeps in a cache so every build installs over the last one.
-val keystorePath: String? = System.getenv("BOOKWORM_KEYSTORE")?.takeIf { it.isNotEmpty() && file(it).exists() }
+// Release signing (the APK and the Play bundle): the upload key from the environment (CI secrets) if there is one, else
+// the debug key, which CI keeps in a cache so every build installs over the last one. Google Play signs what it hands
+// out with the app's own key; the upload key only shows Play who sent the bundle.
+val keystorePath: String? = System.getenv("BOOKLARK_UPLOAD_KEYSTORE")?.takeIf { it.isNotEmpty() && file(it).exists() }
 
 composeCompiler {
     // Booklark's release build keeps its names (proguard-rules.pro), so Compose needs no mapping file to read crashes
@@ -32,7 +36,8 @@ android {
     defaultConfig {
         applicationId = "com.brainiac.booklark"
         minSdk = 26
-        targetSdk = 35
+        // Android 16: what Play asks of new apps and updates since August 2026 (CI's emulator runs it too)
+        targetSdk = 36
         versionCode = (findProperty("booklarkVersionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("booklarkVersionName") as String?) ?: "0.1-dev"
         // phones are arm64; x86_64 is for the emulator in CI
@@ -44,9 +49,9 @@ android {
         if (keystorePath != null) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("BOOKWORM_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("BOOKWORM_KEY_ALIAS")
-                keyPassword = System.getenv("BOOKWORM_KEY_PASSWORD")
+                storePassword = System.getenv("BOOKLARK_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("BOOKLARK_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("BOOKLARK_UPLOAD_KEY_PASSWORD")
             }
         }
     }
@@ -217,6 +222,44 @@ abstract class CheckOnnxRuntime : DefaultTask() {
     }
 }
 
+/**
+ * Checks the Play bundle: bundletool (the one the Android plugin builds it with) finds it valid, every file in it is
+ * signed (the signer is printed: the upload key, or the debug key without CI's secrets), and it carries Booklark's own
+ * ONNX Runtime, as the APK does. scripts/check-16k-pages.py checks its native libraries' pages.
+ */
+abstract class CheckBundle : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val bundle: RegularFileProperty
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val libs: DirectoryProperty
+    @get:OutputFile abstract val stamp: RegularFileProperty
+
+    @TaskAction fun check() {
+        val aab = bundle.get().asFile
+        com.android.tools.build.bundletool.commands.ValidateBundleCommand.builder().setBundlePath(aab.toPath()).build().execute()
+        val signers = sortedSetOf<String>()
+        JarFile(aab, true).use { jar ->
+            for (entry in jar.entries().asSequence()) {
+                if (entry.isDirectory || entry.name.startsWith("META-INF/")) continue
+                // reading an entry to its end checks it against its signed digest
+                jar.getInputStream(entry).use { it.readBytes() }
+                val by = entry.codeSigners ?: throw GradleException("$aab: ${entry.name} isn't signed")
+                for (signer in by) {
+                    val cert = signer.signerCertPath.certificates.first() as X509Certificate
+                    val sha = MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+                    signers += "${cert.subjectX500Principal.name} (SHA-256 $sha)"
+                }
+            }
+            val abis = libs.get().asFile.listFiles().orEmpty().filter { it.isDirectory }
+            for (abi in abis) for (name in OnnxRuntimeLibs.NAMES) {
+                val entry = jar.getEntry("base/lib/${abi.name}/$name") ?: throw GradleException("$aab has no $name for ${abi.name}")
+                if (!jar.getInputStream(entry).use { it.readBytes() }.contentEquals(File(abi, name).readBytes()))
+                    throw GradleException("$aab carries another $name for ${abi.name} than Booklark's")
+            }
+        }
+        logger.lifecycle("${aab.name}: valid; signed by ${signers.joinToString("; ")}")
+        stamp.get().asFile.writeText(signers.joinToString("\n", postfix = "\n"))
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
@@ -233,6 +276,12 @@ androidComponents {
             stamp.set(layout.buildDirectory.file("onnxruntime/${variant.name}-checked"))
         }
         tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(checkOrt) }
+        val checkBundle = tasks.register<CheckBundle>("checkBundle$name") {
+            bundle.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.BUNDLE))
+            libs.set(ort.flatMap { it.output })
+            stamp.set(layout.buildDirectory.file("bundle/${variant.name}-checked"))
+        }
+        tasks.matching { it.name == "bundle$name" }.configureEach { finalizedBy(checkBundle) }
         val task = tasks.register<AboutAssets>("about${name}Assets") {
             jars.from(configurations.named("${variant.name}RuntimeClasspath").map { cfg ->
                 cfg.incoming.artifactView {

@@ -295,7 +295,8 @@ jobs:
       - name: Run them on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          # Android 16, the version the app targets
+          api-level: 36
           arch: x86_64
           target: google_apis
           cores: 4
@@ -337,13 +338,14 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: bookworm-debug-keystore-v1
-      - name: Release keystore (if configured)
+      # Google Play's upload key, when its secrets are set: it signs the bundle (and the APK) instead of the debug key
+      - name: Upload key (if configured)
         env:
-          KEYSTORE_B64: ${{ secrets.BOOKWORM_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ secrets.BOOKLARK_UPLOAD_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "BOOKWORM_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "BOOKLARK_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
           fi
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -360,11 +362,14 @@ jobs:
           path: ~/.cache/booklark/onnxruntime/x86_64
           key: onnxruntime-x86_64-${{ hashFiles('native/onnxruntime/build.sh', 'native/onnxruntime/ops.config', 'native/onnxruntime/jni/CMakeLists.txt') }}
           fail-on-cache-miss: true
-      - name: Build APK
+      # the APK, and the bundle Google Play takes (checked by bundletool, its signature and its ONNX Runtime: checkBundleRelease)
+      - name: Build APK and Play bundle
         env:
-          BOOKWORM_KEYSTORE_PASSWORD: ${{ secrets.BOOKWORM_KEYSTORE_PASSWORD }}
-          BOOKWORM_KEY_ALIAS: ${{ secrets.BOOKWORM_KEY_ALIAS }}
-          BOOKWORM_KEY_PASSWORD: ${{ secrets.BOOKWORM_KEY_PASSWORD }}
+          BOOKLARK_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.BOOKLARK_UPLOAD_KEYSTORE_PASSWORD }}
+          BOOKLARK_UPLOAD_KEY_ALIAS: ${{ secrets.BOOKLARK_UPLOAD_KEY_ALIAS }}
+          BOOKLARK_UPLOAD_KEY_PASSWORD: ${{ secrets.BOOKLARK_UPLOAD_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon :app:assembleRelease -PbooklarkOnnxRuntime="$HOME/.cache/booklark/onnxruntime" -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
+          gradle --no-daemon :app:assembleRelease :app:bundleRelease -PbooklarkOnnxRuntime="$HOME/.cache/booklark/onnxruntime" -PbooklarkVersionCode=${{ github.run_number }} -PbooklarkVersionName=0.1.${{ github.run_number }}
+      - name: 16 KB memory pages
+        run: python3 scripts/check-16k-pages.py app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
       # no APK is uploaded or published while the repository is public: APKs are handed out privately

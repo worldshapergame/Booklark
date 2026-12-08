@@ -140,6 +140,8 @@ private sealed interface LibDialog {
     data object Cover : LibDialog
     data class Backup(val filesSize: Long?) : LibDialog
     data class Restore(val uri: Uri, val manifest: BackupManifest) : LibDialog
+    /** A book whose file isn't on this phone was tapped. */
+    data class Missing(val book: BookEntity) : LibDialog
 }
 
 private val ShelfBar = Color(0xFF1A120C)
@@ -149,6 +151,7 @@ private val ShelfInk = Color(0xFFF1E6CC)
 @Composable
 fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Unit) {
     val ui by model.ui.collectAsStateWithLifecycle()
+    val missing by model.missing.collectAsStateWithLifecycle()
     val imports by graph.importer.state.collectAsStateWithLifecycle()
     val backing by graph.backups.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -184,6 +187,14 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     val coverWidth = (92 * ui.settings.coverScale / 100).dp
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { graph.importer.importUris(it, ui.folder) }
+    // the book whose file is being picked again (it isn't on this phone)
+    var fileFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    val pickFileFor = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = fileFor
+        fileFor = null
+        if (uri != null && id != null) graph.importer.bringBack(id, uri)
+    }
+    fun openBook(b: BookEntity) = if (b.id in missing) dialog = LibDialog.Missing(b) else onOpenBook(b.id)
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let { u -> graph.importer.importTree(u, ui.folder) } }
     var backupWithFiles by rememberSaveable { mutableStateOf(true) }
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -223,7 +234,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                         if (ui.selection.isNotEmpty()) model.toggle(item.key)
                         else when (item) {
                             is ShelfItem.Folder -> model.open(item.folder.id)
-                            is ShelfItem.Book -> onOpenBook(item.book.id)
+                            is ShelfItem.Book -> openBook(item.book)
                         }
                     },
                     onLongPress = { model.select(item.key) },
@@ -241,7 +252,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
         Column {
             // never zero-height: the list anchors on its first item, so a growing header stays in view
             Spacer(Modifier.height(1.dp))
-            ContinueReading(ui.reading, coversDir, { onOpenBook(it.id) }, onShelf = shelf)
+            ContinueReading(ui.reading, coversDir, ::openBook, onShelf = shelf)
             if (ui.folder == null && !searching) BorrowedRow(
                 loans, now, graph.webCovers, onShelf = shelf,
                 onOpen = { loan ->
@@ -260,7 +271,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
         }
     }
 
-    CompositionLocalProvider(LocalDefaultCover provides ui.settings.defaultCover) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalDefaultCover provides ui.settings.defaultCover, LocalMissingBooks provides missing) { Box(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 if (ui.selection.isNotEmpty()) SelectionBar(
@@ -387,6 +398,11 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
         is LibDialog.Restore -> RestoreDialog(d.manifest, { dialog = null }) { withSettings ->
             dialog = null
             graph.restore(context, d.uri, withSettings)
+        }
+        is LibDialog.Missing -> MissingBookDialog(d.book, { dialog = null }) {
+            dialog = null
+            fileFor = d.book.id
+            pickFileFor.launch(arrayOf("*/*"))
         }
         null -> {}
     }
@@ -570,7 +586,8 @@ private fun ImportBanner(s: ImportState, shelf: Boolean, onDismiss: () -> Unit) 
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(listOfNotNull(
-                            "Added ${s.added} ${if (s.added == 1) "book" else "books"}",
+                            "Added ${s.added} ${if (s.added == 1) "book" else "books"}".takeIf { s.added > 0 || s.restored == 0 },
+                            s.restored.takeIf { it > 0 }?.let { "$it brought back" },
                             s.duplicates.takeIf { it > 0 }?.let { "$it already in the library" },
                             s.failed.size.takeIf { it > 0 }?.let { "$it could not be read" },
                         ).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

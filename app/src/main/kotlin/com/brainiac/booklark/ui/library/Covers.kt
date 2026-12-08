@@ -2,8 +2,10 @@ package com.brainiac.booklark.ui.library
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,12 +17,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +67,9 @@ const val COVER_RATIO = 2f / 3f
 /** What books show as their cover when they have no choice of their own (a library setting). */
 val LocalDefaultCover = compositionLocalOf { CoverMode.FIRST_PAGE }
 
+/** Books of the library whose file isn't on this phone ([LibraryModel.missing]): their covers say so. */
+val LocalMissingBooks = compositionLocalOf<Set<Long>> { emptySet() }
+
 /** The image file a book shows for cover mode [mode], or null when it shows a generated title cover. */
 fun coverImage(book: BookEntity, mode: CoverMode): String? = when (mode) {
     CoverMode.TITLE -> null
@@ -80,6 +89,9 @@ fun BookCover(
     mode: CoverMode? = null,
 ) {
     val image = coverImage(book, mode ?: book.coverMode ?: LocalDefaultCover.current)
+    val missing = badges && book.id in LocalMissingBooks.current
+    // a cover picture that isn't there (Google's backup leaves covers out) shows the generated cover instead
+    var failed by remember(image, missing) { mutableStateOf(false) }
     Box(
         modifier
             .aspectRatio(COVER_RATIO)
@@ -87,12 +99,13 @@ fun BookCover(
             .clip(CoverShape)
             .background(Color(0xFF3A2F25)),
     ) {
-        if (image != null) {
+        if (image != null && !failed) {
             AsyncImage(
                 model = File(coversDir, image),
                 contentDescription = book.title,
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.Medium,
+                onError = { failed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -107,6 +120,28 @@ fun BookCover(
             }
             if (book.status == BookStatus.FINISHED) Badge(Icons.Default.Check, Color(0xFF2F6B4F), Modifier.align(Alignment.TopEnd))
             else if (book.favorite) Badge(Icons.Default.Favorite, Color(0xFF9B2C2C), Modifier.align(Alignment.TopEnd))
+            if (missing) MissingFileMark(Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * A book whose file isn't on this phone: its cover dimmed, and a band along its foot with a cloud struck out and,
+ * where there's room, the words (the title stays readable above it).
+ */
+@Composable
+private fun MissingFileMark(modifier: Modifier) {
+    BoxWithConstraints(modifier.background(Color.Black.copy(alpha = 0.3f)), contentAlignment = Alignment.BottomCenter) {
+        val roomy = maxWidth >= 70.dp
+        Row(
+            Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 4.dp, vertical = if (roomy) 6.dp else 3.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CloudOff, if (roomy) null else "Not on this phone", tint = Color.White, modifier = Modifier.size(if (roomy) 18.dp else 14.dp))
+            if (roomy) Text(
+                "Not on this phone", Modifier.padding(start = 5.dp), color = Color.White,
+                style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center,
+            )
         }
     }
 }

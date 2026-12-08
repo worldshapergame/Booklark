@@ -129,6 +129,11 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
+**Backups:**
+- **Back up everything** (library ⋮ menu) writes one file with your folders, places, notes, bookmarks, reading time and settings, with the books or without them; **Bring back a backup** merges it into the library on any phone.
+- **Google's backup** (Android's own, to your Google account) keeps the library itself (folders, places, notes, bookmarks), settings and mods, but not the book files, covers, fonts or audiobooks: it holds 25 MB at most, and a library past that wouldn't be backed up at all. After a restore, books whose file didn't come back show **Not on this phone**; tap one and add the same file again (or import it as usual) and it is back where it was, at your place, with its notes. Another copy of the book can take its place too.
+- **Moving to a new phone** with Android's transfer (cable or Wi-Fi) takes everything, books included, except the browser's sign-ins.
+
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 **On slower phones:** the models (voices, text recognition, translation, enhancing) are loaded when first used and let go of a few minutes after the last use. When you leave Booklark, or the phone runs short of memory, those unused for half a minute go at once; a voice reading aloud stays. Supertonic holds about 0.55 GB while it reads, a Piper voice about 0.1 GB. The app's own code is cut down by R8 to what it uses (about 14 MB instead of 70), so it installs and starts faster.
@@ -177,6 +182,8 @@ gradle :app:testDebugUnitTest -Proborazzi.test.record=true   # Robolectric UI te
 gradle :app:connectedDebugAndroidTest                # every format imports, opens and renders (device or emulator)
 gradle -PbooklarkTestBuildType=release :app:connectedReleaseAndroidTest   # the same on the release build, as CI runs them
 gradle :app:assembleRelease                          # the APK, cut down by R8 (names kept, so crash reports read as the source)
+gradle :app:bundleRelease                            # the bundle Google Play takes, checked by bundletool (checkBundleRelease)
+python3 scripts/check-16k-pages.py app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab   # phones with 16 KB pages
 gradle :app:licenseeAndroidRelease                   # every library's licence allows selling the app alongside AGPL code
 python3 scripts/check-native-licenses.py             # the same for the native submodules
 ```
@@ -191,11 +198,13 @@ python3 scripts/check-native-licenses.py             # the same for the native s
 - `:app`: the Android app (Compose, Room, DataStore, Coil, MuPDF).
 
 ### Signing in CI
-Without secrets, CI signs with a cached debug key. To use your own key, add these repository secrets:
-- `BOOKWORM_KEYSTORE_B64`: the keystore, base64-encoded;
-- `BOOKWORM_KEYSTORE_PASSWORD`;
-- `BOOKWORM_KEY_ALIAS`;
-- `BOOKWORM_KEY_PASSWORD`.
+CI builds the APK and the Play bundle (`.aab`) and checks them; neither is uploaded anywhere while the repository is public. Without secrets, both are signed with a cached debug key. To sign them with Google Play's upload key, add these repository secrets:
+- `BOOKLARK_UPLOAD_KEYSTORE_B64`: the keystore, base64-encoded;
+- `BOOKLARK_UPLOAD_KEYSTORE_PASSWORD`;
+- `BOOKLARK_UPLOAD_KEY_ALIAS`;
+- `BOOKLARK_UPLOAD_KEY_PASSWORD`.
+
+Locally the same key is taken from `BOOKLARK_UPLOAD_KEYSTORE` (the keystore's path) and the three others. Play signs the APKs it hands out with the app's own key; the upload key only shows Play the bundle came from you.
 
 ## Licence
 Booklark is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).

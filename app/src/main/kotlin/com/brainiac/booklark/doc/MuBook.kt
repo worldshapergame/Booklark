@@ -422,8 +422,10 @@ class MuBook private constructor(
         fun mimeFor(format: BookFormat?): String? = format?.takeIf { it.opener == BookFormat.Opener.MUPDF }?.mime
 
         /** Opens a book of the library (its readable copy, when it was converted on import). */
-        suspend fun open(storage: Storage, book: BookEntity): MuBook =
-            open(storage.book(book.openName), mimeFor(BookFormat.entries.firstOrNull { it.name == book.format }))
+        suspend fun open(storage: Storage, book: BookEntity): MuBook {
+            if (!withContext(Dispatchers.IO) { storage.hasFile(book) }) throw NotOnThisPhone()
+            return open(storage.book(book.openName), mimeFor(BookFormat.entries.firstOrNull { it.name == book.format }))
+        }
 
         const val META_TITLE = Document.META_INFO_TITLE
         const val META_AUTHOR = Document.META_INFO_AUTHOR
@@ -432,6 +434,12 @@ class MuBook private constructor(
 }
 
 data class TocEntry(val title: String, val page: Int, val depth: Int)
+
+/** A book of the library whose file isn't on this phone: the library came back from Google's backup without it. */
+class NotOnThisPhone : java.io.FileNotFoundException(
+    "Its place, notes and bookmarks came back from a backup, but the book's file didn't. Add the same file again " +
+        "(the library's + button) and it opens where you left off."
+)
 
 /**
  * A link on a page: where it is, in points, and where it goes: a [page] of the book (at height [y] on it, when the link

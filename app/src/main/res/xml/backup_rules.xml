@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older. The browser's cookies (sign-ins on book sites) and sites' storage stay on the phone. -->
+<!--
+  Android 11 and older: Google's backup, as cloud-backup in data_extraction_rules.xml. It keeps the library (its
+  database: books, folders, places, notes, bookmarks), settings, notes waiting for their book and mods, and leaves out
+  book files, covers, fonts and audiobooks: a library is soon past the 25 MB Google keeps, and then nothing is backed
+  up at all. A book whose file didn't come back says so in the library, and adding the same file brings it back in
+  place. The browser's cookies (sign-ins on book sites) and sites' storage stay on the phone.
+  BackupRulesTest checks these against the app's own folders.
+-->
 <full-backup-content>
+    <exclude domain="file" path="books/" />
+    <exclude domain="file" path="covers/" />
+    <exclude domain="file" path="fonts/" />
+    <exclude domain="file" path="audiobooks/" />
     <exclude domain="root" path="app_webview/" />
 </full-backup-content>
