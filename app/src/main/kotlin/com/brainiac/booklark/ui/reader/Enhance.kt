@@ -28,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -61,6 +62,9 @@ import com.artifex.mupdf.fitz.Matrix
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.doc.PagePicture
 import com.brainiac.booklark.enhance.BookPictures
+import com.brainiac.booklark.enhance.CopyPlan
+import com.brainiac.booklark.enhance.EnhanceCopyWorker
+import com.brainiac.booklark.enhance.Enhancement
 import com.brainiac.booklark.ui.library.size
 import com.brainiac.booklark.vision.Upscaler
 import kotlin.math.roundToInt
@@ -77,11 +81,20 @@ internal data class EnhanceState(
     val canCompare: Boolean = false,
     /** The room this book's enhanced pictures take. */
     val stored: Long = 0,
+    /** What a copy of the book with its pictures enhanced is made as; null: none can be. */
+    val copyKind: CopyPlan.Kind? = null,
+    /** Where copies are saved. */
+    val copyPlace: String = "Downloads",
+    /** How large the copy comes to at most, once worked out. */
+    val estimate: Long? = null,
+    /** The copy being made, or how the last one went. */
+    val copy: Enhancement.Copy? = null,
 )
 
 /**
  * Reader ⋮ → Enhance pictures: which model makes the book's pictures larger and sharper as it is read (or none),
- * what it runs on, comparing this page's pictures with how they were, and forgetting what was made.
+ * what it runs on, comparing this page's pictures with how they were, forgetting what was made, and saving a copy of
+ * the book with all its pictures enhanced.
  */
 @Composable
 internal fun EnhanceDialog(
@@ -90,6 +103,8 @@ internal fun EnhanceDialog(
     onCompare: () -> Unit,
     onForget: () -> Unit,
     onDismiss: () -> Unit,
+    onSaveCopy: () -> Unit = {},
+    onStopCopy: () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -139,9 +154,52 @@ internal fun EnhanceDialog(
                     }
                     TextButton(onForget) { Text("Forget") }
                 }
+                if (state.copyKind != null && !state.unavailable) SaveCopy(state, onSaveCopy, onStopCopy)
             }
         },
     )
+}
+
+/** Saving a copy of the book with all its pictures enhanced: what it is, how large, how it is going, where it went. */
+@Composable
+private fun SaveCopy(state: EnhanceState, onSave: () -> Unit, onStop: () -> Unit) {
+    val copy = state.copy
+    HorizontalDivider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Save an enhanced copy", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                when (state.copyKind) {
+                    CopyPlan.Kind.PDF -> "A PDF with all its pictures enhanced, its text, links and contents as they are"
+                    CopyPlan.Kind.COMIC -> "A comic book (CBZ) of its pages with their pictures enhanced"
+                    else -> "The picture enhanced"
+                } + ", saved in ${state.copyPlace} and put in your library. " + when {
+                    state.chosen == null -> "Choose Faithful or Sharp first."
+                    state.estimate == null -> "Working out its size…"
+                    else -> "Up to about ${size(state.estimate)}."
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (copy?.running != true) TextButton(onSave, enabled = state.chosen != null) { Text("Save") }
+    }
+    when {
+        copy == null -> {}
+        copy.phase == Enhancement.Phase.FAILED ->
+            Text(copy.problem ?: "The copy couldn't be made", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        copy.phase == Enhancement.Phase.DONE -> Text(
+            "Saved as “${copy.name}”" + (copy.place?.let { " in $it" } ?: "") + ", and put in your library.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        else -> {
+            if (copy.phase == Enhancement.Phase.ENHANCING) LinearProgressIndicator({ copy.share }, Modifier.fillMaxWidth())
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(EnhanceCopyWorker.phaseText(copy.phase, copy.share), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onStop) { Text("Stop") }
+            }
+        }
+    }
 }
 
 @Composable

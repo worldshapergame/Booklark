@@ -108,16 +108,16 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Pages are done as you come to them, the page you are on first and then the next two, with a chip over the page while it is done. The enhanced picture is drawn in the original's place, so text, drawings, masks and close-ups stay exactly as they were.
 - **Compare** (in the same dialog) shows the page's largest enhanced picture before and after, with a divider to drag.
 - What is made is kept with the book, out of backups, up to 600 MB for all books (the pages read longest ago go first), and **Forget** drops a book's.
+- **Save an enhanced copy** (in the same dialog) enhances every page in the background, with a notification, using what was enhanced already, and says first how large the copy may come to. A PDF (scans and DjVu books too) keeps everything but its pictures: each picture enhanced is replaced in the file where it is, so its text, links, contents, forms and other pictures stay as they were, and the old pictures are left out. A comic becomes a CBZ of its pages, those not enhanced kept byte for byte, with its ComicInfo.xml. The copy is saved where audiobooks go and put in the library as "Title (enhanced)". A book with nothing worth enhancing gets no copy, and says so.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. Saving a copy of a book with its pictures enhanced.
-2. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
-3. A pass for slower phones.
-4. Google Play.
+1. Book sources: Internet Archive (sign-in and borrowing on archive.org's own pages), Gutenberg, Standard Ebooks, Open Library and OPDS, plus download capture from the in-app browser.
+2. A pass for slower phones.
+3. Google Play.
 
 ## Building
 

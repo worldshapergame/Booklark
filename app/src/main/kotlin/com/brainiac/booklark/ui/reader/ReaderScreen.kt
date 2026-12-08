@@ -119,6 +119,7 @@ import com.brainiac.booklark.data.BookmarkEntity
 import com.brainiac.booklark.data.ReaderPrefs
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.vision.Upscaler
+import com.brainiac.booklark.enhance.CopyPlan
 import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.data.Storage
 import kotlinx.coroutines.CancellationException
@@ -1373,12 +1374,23 @@ private fun Pages(
         val canCompare by produceState(false, enhancer, turner.page, pageLooks.of(turner.page)) {
             value = enhancer?.on(turner.page)?.pictures?.isNotEmpty() == true
         }
+        // a copy of the book with all its pictures enhanced: what it is, and how large with the model chosen
+        val copyKind by produceState<CopyPlan.Kind?>(null, mu) { value = graph.enhancement.copyKind(s.book, mu) }
+        val copyPlace by produceState("Downloads") { value = withContext(Dispatchers.IO) { graph.audiobooks.place.name() } }
+        val estimate by produceState<Long?>(null, s.enhance, copyKind, forgotten) {
+            value = null
+            val k = s.enhance
+            if (k != null && copyKind != null) value = runCatching { graph.enhancement.estimate(s.book, mu, k) }.getOrNull()
+        }
+        val enhancedCopies by graph.enhancement.copies.collectAsStateWithLifecycle()
         EnhanceDialog(
-            EnhanceState(s.enhance, runsOn, unavailable, canCompare, stored),
+            EnhanceState(s.enhance, runsOn, unavailable, canCompare, stored, copyKind, copyPlace, estimate, enhancedCopies[id]),
             onChoose = { k -> s.enhance = k; graph.enhancement.choose(id, k) },
             onCompare = { enhanceAsked = false; compareAsked = turner.page },
             onForget = { scope.launch { graph.enhancement.forget(s.book); forgotten++; s.enhanceEpoch++ } },
-            onDismiss = { enhanceAsked = false },
+            onDismiss = { enhanceAsked = false; graph.enhancement.forgetCopy(id) },
+            onSaveCopy = { val k = s.enhance; val c = copyKind; if (k != null && c != null) graph.enhancement.saveCopy(s.book, k, c) },
+            onStopCopy = { graph.enhancement.stopCopy(id) },
         )
     }
     compareAsked?.let { index ->

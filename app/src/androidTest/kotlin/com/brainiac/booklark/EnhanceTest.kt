@@ -3,8 +3,6 @@ package com.brainiac.booklark
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,10 +21,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
-import kotlin.random.Random
 
 /**
  * Enhancing a book's pictures as it is read, on the phone: a PDF page with a poorly scanned picture of type (72 ppi,
@@ -88,7 +84,7 @@ class EnhanceTest {
             }
             // the type picture: closer to the page as printed (drawn sharp at this size)
             val box = area(100f, 100f, 500f, 400f)
-            val printed = Bitmap.createScaledBitmap(typePicture(TYPE_W * 4, TYPE_H * 4), box.width(), box.height(), true)
+            val printed = Bitmap.createScaledBitmap(EnhanceFixtures.typePicture(TYPE_W * 4, TYPE_H * 4), box.width(), box.height(), true)
             val atPlace = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(printed, box.left.toFloat(), box.top.toFloat(), null) }
             val inner = android.graphics.Rect(box.left + 6, box.top + 6, box.right - 6, box.bottom - 6)
             val was = difference(plain, atPlace, inner)
@@ -122,34 +118,10 @@ class EnhanceTest {
         return sum.toDouble() / n
     }
 
-    /** Type set in a picture [w]×[h] pixels (the same lines at any size). */
-    private fun typePicture(w: Int, h: Int): Bitmap {
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        c.drawColor(0xFFF6F2E8.toInt())
-        val k = w / TYPE_W.toFloat()
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E1E1E.toInt(); typeface = Typeface.SERIF; textSize = 15f * k }
-        var y = 28f * k
-        for (line in LINES) {
-            c.drawText(line, 14f * k, y, p)
-            y += 22f * k
-        }
-        return b
-    }
-
     /** One A4 page: the type picture at 72 ppi as a JPEG, a noisy photograph-like picture, a line of text and a bar. */
     private fun page(f: File): File {
-        val jpeg = ByteArrayOutputStream().also { typePicture(TYPE_W, TYPE_H).compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
-        val rnd = Random(7)
-        val photo = Bitmap.createBitmap(180, 135, Bitmap.Config.ARGB_8888).apply {
-            for (y in 0 until height) for (x in 0 until width) {
-                val r = (x * 255 / width + rnd.nextInt(-40, 40)).coerceIn(0, 255)
-                val g = (y * 255 / height + rnd.nextInt(-40, 40)).coerceIn(0, 255)
-                val bl = ((x + y) * 128 / (width + height) + rnd.nextInt(-40, 40)).coerceIn(0, 255)
-                setPixel(x, y, (0xFF shl 24) or (r shl 16) or (g shl 8) or bl)
-            }
-        }
-        val png = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val jpeg = EnhanceFixtures.jpeg(EnhanceFixtures.typePicture(TYPE_W, TYPE_H))
+        val png = EnhanceFixtures.png(EnhanceFixtures.photo())
         val doc = PDFDocument()
         try {
             val resources = doc.newDictionary()
@@ -174,22 +146,8 @@ class EnhanceTest {
 
     private companion object {
         const val TAG = "EnhanceTest"
-        const val TYPE_W = 400
-        const val TYPE_H = 300
+        const val TYPE_W = EnhanceFixtures.TYPE_W
+        const val TYPE_H = EnhanceFixtures.TYPE_H
         const val PAGE_H = 842f
-        val LINES = listOf(
-            "It was the best of times, it was the worst",
-            "of times, it was the age of wisdom, it was",
-            "the age of foolishness, it was the epoch of",
-            "belief, it was the epoch of incredulity, it",
-            "was the season of Light, it was the season",
-            "of Darkness, it was the spring of hope, it",
-            "was the winter of despair, we had everything",
-            "before us, we had nothing before us, we were",
-            "all going direct to Heaven, we were all going",
-            "direct the other way.",
-            "",
-            "   A. Dickens, 1859",
-        )
     }
 }

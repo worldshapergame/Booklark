@@ -117,8 +117,21 @@ class BookPictures internal constructor(
         }
     }
 
-    /** Makes page [index]'s pictures larger, unless [moved] says the reader has gone elsewhere. */
-    internal suspend fun prepare(index: Int, moved: () -> Boolean = { false }) {
+    /**
+     * Makes page [index]'s pictures larger, unless [moved] says the reader has gone elsewhere. The book open twice (read,
+     * and a copy being saved) never makes the same page in both at once: the second to come finds it made.
+     */
+    internal suspend fun prepare(index: Int, moved: () -> Boolean = { false }) = enhancement.alone(pages.dir, index) {
+        if (withContext(Dispatchers.IO) { pages.done(index) }) {
+            // made meanwhile by the other: drawn with it
+            mu.run { loaded.remove(index)?.forEach { it.second.destroy() } }
+            mu.redraw(index)
+        } else {
+            make(index, moved)
+        }
+    }
+
+    private suspend fun make(index: Int, moved: () -> Boolean) {
         val job = currentCoroutineContext().job
         val stop = { !job.isActive || moved() }
         _working.value = Working(index, 0f)
@@ -150,17 +163,27 @@ class BookPictures internal constructor(
             // drawn anew with the copies
             mu.run { loaded.remove(index)?.forEach { it.second.destroy() } }
             if (made.isNotEmpty()) mu.redraw(index)
-            enhancement.trim { dir, page -> dir == pages.dir && page in place.value?.wanted.orEmpty() }
+            enhancement.trim()
         } finally {
             _working.value = null
         }
     }
 
+    /** The page a copy of the book is being written from, kept until it is written. */
+    @Volatile internal var holding: Int? = null
+
+    /** Whether page [page] of the pictures in [dir] is one this book needs now (on show, near, or being copied). */
+    internal fun keeps(dir: File, page: Int): Boolean =
+        dir == pages.dir && (page == holding || page in place.value?.wanted.orEmpty())
+
     /** The pictures made larger on page [index], if it is done. */
     suspend fun on(index: Int): EnhancedPages.Page? = withContext(Dispatchers.IO) { pages.page(index) }
 
     /** Lets go of the copies loaded for drawing. */
-    suspend fun close() = mu.run { loaded.values.forEach { l -> l.forEach { it.second.destroy() } }; loaded.clear() }
+    suspend fun close() {
+        enhancement.closed(this)
+        mu.run { loaded.values.forEach { l -> l.forEach { it.second.destroy() } }; loaded.clear() }
+    }
 
     private fun write(r: Raster, index: Int, n: Int): File {
         // JPEG, unless the picture lets the page show through

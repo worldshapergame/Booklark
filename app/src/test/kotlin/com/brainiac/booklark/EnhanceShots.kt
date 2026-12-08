@@ -8,16 +8,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.brainiac.booklark.enhance.CopyPlan
+import com.brainiac.booklark.enhance.Enhancement
 import com.brainiac.booklark.ui.reader.CompareDialog
 import com.brainiac.booklark.ui.reader.EnhanceDialog
 import com.brainiac.booklark.ui.reader.EnhanceState
@@ -37,8 +43,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Enhancing a book's pictures while reading it: the dialog (which model, what it runs on, compare and forget), the
- * chip over a page being done, and the before-and-after view.
+ * Enhancing a book's pictures while reading it: the dialog (which model, what it runs on, compare and forget, saving
+ * an enhanced copy), the chip over a page being done, and the before-and-after view.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,8 +53,11 @@ import org.robolectric.annotation.GraphicsMode
 class EnhanceShots {
     @get:Rule val compose = createComposeRule()
 
-    private fun dialog(state: EnhanceState, onChoose: (Upscaler.Kind?) -> Unit = {}, onCompare: () -> Unit = {}, onForget: () -> Unit = {}) {
-        compose.setContent { BooklarkTheme { EnhanceDialog(state, onChoose, onCompare, onForget, onDismiss = {}) } }
+    private fun dialog(
+        state: EnhanceState, onChoose: (Upscaler.Kind?) -> Unit = {}, onCompare: () -> Unit = {}, onForget: () -> Unit = {},
+        onSaveCopy: () -> Unit = {}, onStopCopy: () -> Unit = {},
+    ) {
+        compose.setContent { BooklarkTheme { EnhanceDialog(state, onChoose, onCompare, onForget, onDismiss = {}, onSaveCopy, onStopCopy) } }
     }
 
     @Test fun offAtFirstOnTheGraphicsChip() {
@@ -76,6 +85,50 @@ class EnhanceShots {
         compose.onNodeWithText("Forget").performClick()
         assertEquals(1, compared)
         assertEquals(1, forgot)
+    }
+
+    @Test fun savingAnEnhancedCopyOfAPdf() {
+        var saved = 0
+        dialog(EnhanceState(Upscaler.Kind.FAITHFUL, "Adreno (TM) 740", copyKind = CopyPlan.Kind.PDF, estimate = 148_000_000), onSaveCopy = { saved++ })
+        compose.onNodeWithText("Save an enhanced copy").performScrollTo()
+        compose.onNodeWithText("its text, links and contents as they are", substring = true).assertExists()
+        compose.onNodeWithText("Up to about", substring = true).assertExists()
+        captureScreenRoboImage("build/shots/enhance_copy.png")
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(1, saved)
+    }
+
+    @Test fun aCopyNeedsAModelChosen() {
+        dialog(EnhanceState(null, "", copyKind = CopyPlan.Kind.COMIC))
+        compose.onNodeWithText("comic book (CBZ)", substring = true).assertExists()
+        compose.onNodeWithText("Choose Faithful or Sharp first", substring = true).assertExists()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+    }
+
+    @Test fun noCopyOfFlowingText() {
+        dialog(EnhanceState(Upscaler.Kind.FAITHFUL, ""))
+        compose.onNodeWithText("Save an enhanced copy").assertDoesNotExist()
+    }
+
+    @Test fun aCopyBeingMadeAndMade() {
+        var stopped = 0
+        val running = Enhancement.Copy(1, Upscaler.Kind.FAITHFUL, CopyPlan.Kind.PDF, Enhancement.Phase.ENHANCING, 0.42f)
+        val state = mutableStateOf(EnhanceState(Upscaler.Kind.FAITHFUL, "Adreno (TM) 740", copyKind = CopyPlan.Kind.PDF, estimate = 148_000_000, copy = running))
+        compose.setContent { BooklarkTheme { EnhanceDialog(state.value, {}, {}, {}, onDismiss = {}, onSaveCopy = {}, onStopCopy = { stopped++ }) } }
+        compose.onNodeWithText("Stop").performScrollTo()
+        compose.onNodeWithText("42% of its pages done").assertExists()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+        captureScreenRoboImage("build/shots/enhance_copy_running.png")
+        compose.onNodeWithText("Stop").performClick()
+        assertEquals(1, stopped)
+
+        state.value = state.value.copy(copy = running.copy(phase = Enhancement.Phase.DONE, share = 1f, name = "Scan (enhanced).pdf", place = "Downloads", made = 2))
+        compose.onNodeWithText("Saved as “Scan (enhanced).pdf” in Downloads, and put in your library.").performScrollTo().assertExists()
+        captureScreenRoboImage("build/shots/enhance_copy_done.png")
+
+        state.value = state.value.copy(copy = running.copy(phase = Enhancement.Phase.FAILED, problem = "None of its pictures needed enhancing: they are sharp enough already"))
+        compose.onNodeWithText("sharp enough already", substring = true).assertExists()
+        compose.onNodeWithText("Save").assertIsEnabled()
     }
 
     @Test fun notOnThisPhone() {
