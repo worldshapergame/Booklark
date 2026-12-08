@@ -162,3 +162,19 @@ data class ReadingDay(
 
 /** All books' reading on one day. */
 data class DayTotal(val day: Long, val millis: Long, val pages: Int)
+
+/**
+ * A book borrowed from the Internet Archive: only what is needed to find it again and say when the loan ends. The
+ * book itself is read on archive.org and never kept.
+ */
+@Entity(tableName = "loans")
+data class LoanEntity(
+    /** The Archive's item identifier. */
+    @PrimaryKey val item: String,
+    val title: String,
+    /** Its authors, joined with ", ". */
+    val authors: String?,
+    val added: Long,
+    /** When the loan ends (milliseconds since 1970). */
+    val until: Long,
+)

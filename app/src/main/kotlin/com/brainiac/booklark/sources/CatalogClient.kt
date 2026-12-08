@@ -42,7 +42,11 @@ class CatalogClient(
     private val secure: Boolean = true,
 ) {
     val client: OkHttpClient = http.newBuilder()
-        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build()) }
+        // Booklark's own name, unless the request carries the browser's (a download handed over by a web page)
+        .addInterceptor { chain ->
+            val r = chain.request()
+            chain.proceed(if (r.header("User-Agent") == null) r.newBuilder().header("User-Agent", userAgent).build() else r)
+        }
         .build()
 
     private val locks = ConcurrentHashMap<String, Mutex>()

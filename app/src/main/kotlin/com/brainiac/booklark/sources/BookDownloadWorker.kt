@@ -37,12 +37,13 @@ class BookDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         val language = inputData.getString(LANGUAGE)
         val headers = inputData.getStringArray(HEADERS)?.toList().orEmpty().chunked(2).filter { it.size == 2 }.associate { it[0] to it[1] }
         val login = graph.catalogs.get(inputData.getString(CATALOG))?.let { graph.catalogs.login(it) }
+        val cookies = if (inputData.getBoolean(BROWSER, false)) WebCookies.browser() else null
         val part = File(applicationContext.cacheDir, "downloads/$id.part")
         setProgress(workDataOf(TITLE to title))
         foreground(info(0, -1))
         var shown = 0L
         val got = try {
-            BookDownloader(graph.catalogs.client).fetch(url, part, headers, login) { done, total ->
+            BookDownloader(graph.catalogs.client).fetch(url, part, headers, login, cookies) { done, total ->
                 val now = SystemClock.elapsedRealtime()
                 if (now - shown >= 750 || done == total) {
                     shown = now
@@ -109,6 +110,7 @@ class BookDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         const val FOLDER = "folder"
         const val CATALOG = "catalog"
         const val HEADERS = "headers"
+        const val BROWSER = "browser"
         const val DONE = "done"
         const val TOTAL = "total"
         const val BOOK = "book"
@@ -120,7 +122,7 @@ class BookDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         fun input(r: DownloadRequest): Data = workDataOf(
             URL to r.url, TITLE to r.title, AUTHORS to r.authors.joinToString("\n"), LANGUAGE to r.language,
             FORMAT to r.format?.name, FOLDER to (r.folder ?: -1L), CATALOG to r.catalog,
-            HEADERS to r.headers.flatMap { listOf(it.key, it.value) }.toTypedArray(),
+            HEADERS to r.headers.flatMap { listOf(it.key, it.value) }.toTypedArray(), BROWSER to r.browser,
         )
     }
 }

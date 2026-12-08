@@ -1,11 +1,7 @@
 package com.brainiac.booklark.ui.sources
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,6 +95,7 @@ import com.brainiac.booklark.sources.BookDownloads
 import com.brainiac.booklark.sources.Catalog
 import com.brainiac.booklark.sources.Catalogs
 import com.brainiac.booklark.sources.DownloadRequest
+import com.brainiac.booklark.ui.browser.BrowserDialog
 import com.brainiac.booklark.ui.library.GeneratedCover
 import com.brainiac.booklark.ui.library.MoveDialog
 import kotlinx.coroutines.CancellationException
@@ -257,7 +254,6 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClose: () -> Unit, onOpenBook: (Long) -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val model = remember { FindBooksModel(graph.catalogs, scope) }
     val list by graph.catalogs.list.collectAsStateWithLifecycle()
@@ -265,6 +261,8 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Catalog?>(null) }
     var choosingFolder by remember { mutableStateOf(false) }
+    // a book's page on its site (to borrow it, or see it there), in Booklark's browser
+    var web by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (!model.started) model.pick(model.catalog) }
 
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -290,7 +288,7 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
                     },
                     onStop = { download?.let { graph.bookDownloads.stop(it.id) } },
                     onOpenBook = { id -> model.book = null; onOpenBook(id) },
-                    onWeb = { url -> openWeb(context, url) },
+                    onWeb = { url -> web = url },
                     onRetry = { model.show(b.entry) },
                 )
             }
@@ -320,20 +318,14 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
         if (choosingFolder) MoveDialog(library, emptySet(), { choosingFolder = false }, title = "Download into") { picked ->
             folder = picked; choosingFolder = false
         }
+        web?.let { url ->
+            BrowserDialog(graph, library, folder, url, onClose = { web = null }) { id -> web = null; model.book = null; onOpenBook(id) }
+        }
     }
 }
 
-private fun folderName(library: Library, folder: Long?): String =
+internal fun folderName(library: Library, folder: Long?): String =
     if (folder == null) "Library" else library.tree.pathTo(folder).joinToString(" › ") { it.name }.ifEmpty { "Library" }
-
-/** A page on the web, in the phone's browser (Booklark's own browser comes later). */
-private fun openWeb(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No browser on this phone opens it", Toast.LENGTH_SHORT).show()
-    }
-}
 
 /** The page's face: the catalogues as chips, the search field, and the list. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -448,7 +440,7 @@ private fun BookRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Unit) 
                 if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        leadingContent = { Cover(e.thumbnail ?: e.cover, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp)) },
+        leadingContent = { WebBookCover(e.thumbnail ?: e.cover, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp)) },
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
@@ -461,7 +453,7 @@ private fun SectionRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Uni
         supportingContent = e.summary?.let { s -> { Text(s, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
             ?: e.authors.takeIf { it.isNotEmpty() }?.let { a -> { Text(a.joinToString(", "), maxLines = 1) } },
         leadingContent = {
-            if (e.thumbnail != null) Cover(e.thumbnail, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp))
+            if (e.thumbnail != null) WebBookCover(e.thumbnail, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp))
             else Icon(Icons.Outlined.Folder, null, Modifier.size(28.dp))
         },
         modifier = Modifier.clickable(onClick = onClick),
@@ -472,7 +464,7 @@ private fun SectionRow(e: CatalogEntry, covers: ImageLoader?, onClick: () -> Uni
 
 /** A cover from the web; a plain book shape while it comes, and one made like the library's when there is none. */
 @Composable
-private fun Cover(url: String?, title: String, authors: List<String>, covers: ImageLoader?, modifier: Modifier) {
+internal fun WebBookCover(url: String?, title: String, authors: List<String>, covers: ImageLoader?, modifier: Modifier) {
     var failed by remember(url) { mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
         if (url == null || covers == null || failed) GeneratedCover(title, authors.firstOrNull(), Modifier.fillMaxSize())
@@ -486,7 +478,7 @@ private fun Cover(url: String?, title: String, authors: List<String>, covers: Im
 }
 
 /** A size that never breaks between its number and its unit. */
-private fun fileSize(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes).replace(' ', '\u00A0')
+internal fun fileSize(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes).replace(' ', '\u00A0')
 
 private fun languageName(code: String?): String? = code?.takeIf { it.isNotBlank() }?.let { c ->
     Locale.forLanguageTag(c).getDisplayLanguage(Locale.getDefault()).takeIf { it.isNotBlank() && it != c }?.replaceFirstChar { it.titlecase(Locale.getDefault()) } ?: c
@@ -502,7 +494,7 @@ fun BookSheet(
     val b = view.book
     Column(Modifier.fillMaxWidth().heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(20.dp, 0.dp, 20.dp, 24.dp)) {
         Row {
-            Cover(b.cover ?: b.thumbnail, b.title, b.authors, covers, Modifier.width(96.dp).height(144.dp))
+            WebBookCover(b.cover ?: b.thumbnail, b.title, b.authors, covers, Modifier.width(96.dp).height(144.dp))
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(b.title, style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 if (b.authors.isNotEmpty()) Text(b.authors.joinToString(", "), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -515,7 +507,7 @@ fun BookSheet(
             view.error != null -> Problem(view.error, onRetry)
             b.borrowable -> {
                 Text(
-                    "The Internet Archive lends this book: it is borrowed and read on archive.org, with a free account there. Booklark never keeps a copy.",
+                    "The Internet Archive lends this book: it is borrowed and read on archive.org, with a free account there. Booklark never keeps a copy; once you have borrowed it, Add to Borrowed on its page keeps it at the top of your library.",
                     Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium,
                 )
                 b.page?.let { p -> Button({ onWeb(p) }, Modifier.padding(top = 12.dp)) { Text("Borrow on archive.org") } }

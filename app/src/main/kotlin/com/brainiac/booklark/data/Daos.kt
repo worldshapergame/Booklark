@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -88,4 +89,16 @@ interface ReadingDao {
 
     @Query("SELECT day, SUM(millis) AS millis, SUM(pages) AS pages FROM reading_days GROUP BY day ORDER BY day")
     fun days(): Flow<List<DayTotal>>
+}
+
+@Dao
+interface LoanDao {
+    /** The loans, the one ending soonest first. */
+    @Query("SELECT * FROM loans ORDER BY until") fun all(): Flow<List<LoanEntity>>
+
+    @Query("SELECT * FROM loans WHERE item = :item") suspend fun get(item: String): LoanEntity?
+
+    @Upsert suspend fun put(loan: LoanEntity)
+
+    @Query("DELETE FROM loans WHERE item = :item") suspend fun remove(item: String)
 }

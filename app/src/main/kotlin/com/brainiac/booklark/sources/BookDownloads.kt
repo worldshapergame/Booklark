@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.Request
 import java.io.File
@@ -39,8 +40,10 @@ data class DownloadRequest(
     val folder: Long? = null,
     /** The catalogue it came from, for its sign-in. */
     val catalog: String? = null,
-    /** Extra headers a web page's download needs (its cookies, its address as the referrer). */
+    /** Extra headers a web page's download needs (the browser's User-Agent, the page as the referrer). */
     val headers: Map<String, String> = emptyMap(),
+    /** From Booklark's browser: its cookies go with each address the download is sent to, as the browser's would. */
+    val browser: Boolean = false,
 )
 
 /** Books being downloaded into the library, and the job doing it. */
@@ -121,7 +124,9 @@ class BookDownloader(private val client: CatalogClient, private val maxSize: Lon
     /** Why a download stopped: [lasting] when trying again won't help. */
     class Refused(message: String, val lasting: Boolean) : IOException(message)
 
-    suspend fun fetch(url: String, part: File, headers: Map<String, String>, login: Login?, progress: (Long, Long) -> Unit): Got = withContext(Dispatchers.IO) {
+    suspend fun fetch(
+        url: String, part: File, headers: Map<String, String>, login: Login?, cookies: CookieJar? = null, progress: (Long, Long) -> Unit,
+    ): Got = withContext(Dispatchers.IO) {
         part.parentFile?.mkdirs()
         val have = if (part.isFile) part.length() else 0L
         val address = client.secured(url) ?: throw Refused("That isn't a web address", lasting = true)
@@ -132,7 +137,8 @@ class BookDownloader(private val client: CatalogClient, private val maxSize: Lon
                 if (login != null && address.host.equals(login.host, true)) header("Authorization", okhttp3.Credentials.basic(login.user, login.password))
             }
             .build()
-        val response = try { client.client.newCall(request).await() } catch (e: IOException) {
+        val http = if (cookies != null) client.client.newBuilder().cookieJar(cookies).build() else client.client
+        val response = try { http.newCall(request).await() } catch (e: IOException) {
             throw Refused("The download couldn't connect: ${e.message ?: "no connection"}", lasting = false)
         }
         response.use { r ->

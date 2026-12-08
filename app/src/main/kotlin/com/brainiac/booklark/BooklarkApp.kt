@@ -20,6 +20,7 @@ import com.brainiac.booklark.scan.Scans
 import com.brainiac.booklark.sources.BookDownloads
 import com.brainiac.booklark.sources.CatalogClient
 import com.brainiac.booklark.sources.Catalogs
+import com.brainiac.booklark.sources.Loans
 import com.brainiac.booklark.speech.EspeakPhonemizer
 import com.brainiac.booklark.speech.Narrator
 import com.brainiac.booklark.speech.PiperVoices
@@ -110,6 +111,7 @@ class AppGraph(app: Application) {
         Catalogs(File(app.noBackupFilesDir, "catalogs"), CatalogClient(http, "Booklark/$version (Android e-book reader)"), KeystoreSealer("booklark.catalogs"))
     }
     val bookDownloads by lazy { BookDownloads(app) }
+    val loans by lazy { Loans(db.loans(), catalogs.client) }
     /** Catalogues' covers, fetched over the catalogues' connection and kept a while. */
     val webCovers: ImageLoader by lazy {
         val client = catalogs.client.client.newBuilder().cache(Cache(File(app.cacheDir, "web-covers"), 30L shl 20)).build()

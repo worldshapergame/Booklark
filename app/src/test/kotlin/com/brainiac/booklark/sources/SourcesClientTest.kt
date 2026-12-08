@@ -8,6 +8,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
@@ -142,6 +143,36 @@ class SourcesClientTest {
         assertEquals("application/epub+zip", got.type)
         assertEquals("https://books.example/", seen.last().second.headers["Referer"])
         assertEquals("Booklark/test", seen.last().second.headers["User-Agent"])
+    }
+
+    @Test fun aDownloadFromTheBrowserTakesEachSitesOwnCookies() = runBlocking {
+        // the page's link answers with a redirect to a file server elsewhere, as archive.org's do
+        val other = if (server.hostName == "127.0.0.1") "localhost" else "127.0.0.1"
+        val fileUrl = server.url("/files/1.epub").newBuilder().host(other).build()
+        routes["/download/1"] = {
+            MockResponse.Builder().code(302).addHeader("Location", fileUrl.toString()).addHeader("Set-Cookie", "seen=1; Path=/").build()
+        }
+        routes["/files/1.epub"] = { file(book) }
+        val jar = mapOf(server.hostName to "session=abc; loan-1=yes", other to "files=xyz")
+        val kept = CopyOnWriteArrayList<Pair<String, String>>()
+        val cookies = WebCookies(object : WebCookies.Store {
+            override fun get(url: String) = jar[url.toHttpUrl().host]
+            override fun put(url: String, setCookie: String) { kept += url.toHttpUrl().host to setCookie }
+        })
+        val browser = "Mozilla/5.0 (Linux; Android 15; wv) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36"
+        val part = File(tmp.root, "web/1.part")
+        BookDownloader(client()).fetch(
+            server.url("/download/1").toString(), part, mapOf("User-Agent" to browser, "Referer" to "https://archive.org/details/one"), null, cookies,
+        ) { _, _ -> }
+        assertArrayEquals(book, part.readBytes())
+        val asked = seen.single { it.second.url.encodedPath == "/download/1" }.second
+        val fetched = seen.single { it.second.url.encodedPath == "/files/1.epub" }.second
+        assertEquals("session=abc; loan-1=yes", asked.headers["Cookie"])
+        assertEquals("only the file server's own cookies go to it", "files=xyz", fetched.headers["Cookie"])
+        assertEquals("the browser's User-Agent, not Booklark's", browser, asked.headers["User-Agent"])
+        assertEquals(browser, fetched.headers["User-Agent"])
+        assertEquals("a cookie set on the way is kept for the browser", listOf(server.hostName), kept.map { it.first })
+        assertTrue(kept.single().second.startsWith("seen=1"))
     }
 
     @Test fun goesOnFromWhereItStopped() = runBlocking {

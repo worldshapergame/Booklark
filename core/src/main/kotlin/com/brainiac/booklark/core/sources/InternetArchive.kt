@@ -87,6 +87,17 @@ object InternetArchive {
         )
     }
 
+    /**
+     * An item that can be a loan: a text (a book), not a collection, a film or a recording. Null for anything else,
+     * or for no such item.
+     */
+    fun parseLoanable(bytes: ByteArray): CatalogEntry? {
+        val m = obj(bytes)["metadata"] as? JsonObject ?: return null
+        val type = str(m["mediatype"])?.lowercase()
+        if (type != null && type != "texts") return null
+        return parseItem(bytes)
+    }
+
     private class Ranked(val file: BookFile, val rank: Int, val original: Boolean)
     private class Kind(val format: BookFormat, val rank: Int, val label: String)
 

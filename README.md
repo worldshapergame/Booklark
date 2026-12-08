@@ -114,20 +114,25 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - **Project Gutenberg** opens on its most downloaded books; search it by title or author.
 - **Standard Ebooks** shows its newest books to everyone. Searching it is for its Patrons Circle: add its catalogue (+) with your patron e-mail as the user name.
 - **Internet Archive**: free books and old scans anyone may download. Books it only lends are left out here.
-- **Open Library**: books with a copy to read. Free ones download from the Internet Archive; lent ones say **Borrow on archive.org**, where they are borrowed and read with a free account there (Booklark never keeps a copy).
+- **Open Library**: books with a copy to read. Free ones download from the Internet Archive; lent ones say **Borrow on archive.org**, which opens their page in Booklark's browser (below).
 - **Your own OPDS catalogues** (+ > **Add a catalogue**): a library's, a book site's, or your own server's (Calibre, Kavita, Komga…), with its sections to browse and its search when it has one. A user name and password are kept sealed with a key in the phone's Keystore, left out of backups, and sent only to that catalogue's own site. A selected catalogue of your own shows an × to remove it.
 - **A book's sheet** shows its cover, author, year, language and description, and its files that Booklark opens, the best first (an EPUB with pictures before one without, and so on). **Download** puts it in the folder open in the library (**Change** picks another), and **Open** reads it once it is there.
 - **Downloads** run in the background with a notification and a line above the library. One cut off goes on where it stopped, and one waiting for a connection starts when there is one. A web page sent instead of a book is refused, saying so. A book's title, author and language come from the catalogue when its file has none, and a book already in the library isn't added twice.
 - Booklark asks each site as itself (`Booklark/<version>`), at most once a second, and keeps a page it was given for five minutes. Everything goes over https: a plain http address is asked for over https.
+
+**Book sites:** the + button > **Browse book sites** opens Booklark's own browser, on a page of sites with free books (Standard Ebooks, Project Gutenberg, the Internet Archive, Open Library, Wikisource). Any other site can be typed in the address bar; words typed there are searched for with DuckDuckGo.
+- **A book a site offers** (EPUB, PDF, MOBI, FB2, DjVu, comics and the other kinds Booklark opens) is caught when you tap its link: "Download this book?" with its name and size, into the folder you choose. It downloads in the background like a catalogue's book, with the site's cookies (so books you are signed in for come too), each server given only its own. Other files can be opened in the phone's browser instead.
+- **Pages are only opened over https** (a plain http address is asked for over https), never mixing insecure parts in. Pages can't reach the phone's files, open windows, ask where you are, or set cookies for other sites, and Google Safe Browsing warns of known harmful sites. A link for another app (mail, a store, an app's own link) asks first, and opens only apps that take links from a browser.
+- **Sign-ins** stay in the browser on this phone and are left out of backups. ⋮ > **Clear browsing data** forgets them with the sites' saved data, the cache and the pages visited.
+- **Borrowed:** borrow a book on archive.org (with a free account there), then tap **Add to Borrowed** on its page and say which loan you took (1 hour or 14 days). The book is kept at the top of the library with its cover and when the loan ends. Tapping it opens it in archive.org's reader; once the loan has ended it opens the book's page instead, to borrow it again. A long press takes it off the list (a loan is returned on archive.org). Booklark keeps only the book's name, title and author: the book is read on archive.org, and the browser's cache is emptied when it closes after showing one.
 
 **Importing:** the + button, "Open with" and "Share to Booklark".
 
 **Mods:** the library's ⋮ menu > Mods. A mod is a `.blmod` file (Lua in a zip) that adds to the app; for now, voices for reading aloud. Before a mod is added you see what it is and every internet host it may reach, and it can reach no others. See [docs/mods.md](docs/mods.md) for making one.
 
 ## Coming next
-1. A browser in the app: any book site's downloads go into the library, and Internet Archive loans (borrowed on archive.org's own pages) are kept at hand under **Borrowed**.
-2. A pass for slower phones.
-3. Google Play.
+1. A pass for slower phones.
+2. Google Play.
 
 ## Building
 

@@ -67,6 +67,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -99,11 +100,17 @@ import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
 import com.brainiac.booklark.ui.scan.ScanBanner
 import com.brainiac.booklark.ui.sources.DownloadBanner
 import com.brainiac.booklark.ui.sources.FindBooksDialog
+import com.brainiac.booklark.ui.browser.BorrowedRow
+import com.brainiac.booklark.ui.browser.BrowserDialog
+import com.brainiac.booklark.ui.browser.minuteClock
+import com.brainiac.booklark.core.sources.ArchiveLoans
+import com.brainiac.booklark.core.sources.InternetArchive
 import com.brainiac.booklark.ui.scan.ScanDialog
 import com.brainiac.booklark.ui.scan.ScanStart
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.Public
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.brainiac.booklark.ui.audiobook.MakeAudiobookDialog
@@ -120,6 +127,7 @@ import com.brainiac.booklark.data.LibraryView
 import com.brainiac.booklark.data.ShelfWood
 import com.brainiac.booklark.data.ThemeMode
 import com.brainiac.booklark.data.FolderEntity
+import com.brainiac.booklark.data.LoanEntity
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -157,6 +165,12 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var scanning by rememberSaveable { mutableStateOf<ScanStart?>(null) }
     var scanningBook by rememberSaveable { mutableStateOf<Long?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
+    // the browser open at an address ("" for its page of book sites), with a note above it
+    var browsing by rememberSaveable { mutableStateOf<String?>(null) }
+    var browsingNote by rememberSaveable { mutableStateOf<String?>(null) }
+    var unborrowing by remember { mutableStateOf<LoanEntity?>(null) }
+    val loans by graph.loans.all.collectAsStateWithLifecycle(emptyList())
+    val now = minuteClock()
     val downloads by remember { graph.bookDownloads.showing() }.collectAsStateWithLifecycle(emptyList())
     val makingScans by remember { graph.scans.making() }.collectAsStateWithLifecycle(emptyList())
     // a single book selected that was made by scanning, and isn't being made now: pages can be added to it
@@ -228,6 +242,19 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
             // never zero-height: the list anchors on its first item, so a growing header stays in view
             Spacer(Modifier.height(1.dp))
             ContinueReading(ui.reading, coversDir, { onOpenBook(it.id) }, onShelf = shelf)
+            if (ui.folder == null && !searching) BorrowedRow(
+                loans, now, graph.webCovers, onShelf = shelf,
+                onOpen = { loan ->
+                    if (loan.until > now) {
+                        browsingNote = null
+                        browsing = ArchiveLoans.readerOf(loan.item)
+                    } else {
+                        browsingNote = "The loan of “${loan.title}” has ended. Borrow it again here, then add it to Borrowed once more."
+                        browsing = InternetArchive.pageOf(loan.item)
+                    }
+                },
+                onRemove = { unborrowing = it },
+            )
             if (ui.loaded && ui.items.isEmpty() && ui.query.isBlank()) EmptyShelf(shelf, ui.folder == null, { pickFiles.launch(arrayOf("*/*")) }, { pickFolder.launch(null) })
             if (ui.query.isNotBlank() && ui.items.isEmpty()) Text("No books match “${ui.query}”", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -281,6 +308,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onScan = { scanningBook = null; scanning = ScanStart.CAMERA },
                     onPhotos = { scanningBook = null; scanning = ScanStart.PHOTOS },
                     onFind = { finding = true },
+                    onBrowse = { browsingNote = null; browsing = "" },
                 )
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -317,6 +345,20 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     if (voices) VoicesDialog(graph) { voices = false }
     if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
     if (finding) FindBooksDialog(graph, ui.library, ui.folder, { finding = false }) { id -> finding = false; onOpenBook(id) }
+    browsing?.let { start ->
+        BrowserDialog(graph, ui.library, ui.folder, start.ifEmpty { null }, browsingNote, onClose = { browsing = null; browsingNote = null }) { id ->
+            browsing = null; browsingNote = null; onOpenBook(id)
+        }
+    }
+    unborrowing?.let { loan ->
+        AlertDialog(
+            onDismissRequest = { unborrowing = null },
+            title = { Text("Take “${loan.title}” out of Borrowed?") },
+            text = { Text("It only leaves this list. A loan that hasn't ended is returned on the book's page on archive.org.") },
+            confirmButton = { TextButton({ unborrowing = null; scope.launch { graph.loans.remove(loan.item) } }) { Text("Take out") } },
+            dismissButton = { TextButton({ unborrowing = null }) { Text("Cancel") } },
+        )
+    }
     scanning?.let { start ->
         ScanDialog(graph, ui.library, scanningBook, start, ui.folder) { scanning = null; scanningBook = null }
     }
@@ -500,12 +542,13 @@ private fun Breadcrumbs(path: List<FolderEntity>, drag: DragDropState, shelf: Bo
 }
 
 @Composable
-private fun AddButton(onFiles: () -> Unit, onFolder: () -> Unit, onNewFolder: () -> Unit, onScan: () -> Unit, onPhotos: () -> Unit, onFind: () -> Unit) {
+private fun AddButton(onFiles: () -> Unit, onFolder: () -> Unit, onNewFolder: () -> Unit, onScan: () -> Unit, onPhotos: () -> Unit, onFind: () -> Unit, onBrowse: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton({ open = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer) { Icon(Icons.Default.Add, "Add") }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text("Find books") }, { open = false; onFind() }, leadingIcon = { Icon(Icons.Outlined.TravelExplore, null) })
+            DropdownMenuItem({ Text("Browse book sites") }, { open = false; onBrowse() }, leadingIcon = { Icon(Icons.Outlined.Public, null) })
             DropdownMenuItem({ Text("Import books") }, { open = false; onFiles() }, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
             DropdownMenuItem({ Text("Import a folder with its subfolders") }, { open = false; onFolder() }, leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, null) })
             DropdownMenuItem({ Text("Scan pages with the camera") }, { open = false; onScan() }, leadingIcon = { Icon(Icons.Outlined.DocumentScanner, null) })
