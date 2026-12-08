@@ -97,11 +97,14 @@ p pytorch_cpuinfo "$patches/cpuinfo/enable_deinit_refcounting.patch"
 sdk=${ANDROID_HOME:?ANDROID_HOME}
 cmake_bin=$sdk/cmake/$CMAKE_VERSION/bin
 args=(
-  --build_dir "$work/$target/build" --config MinSizeRel --update --build --parallel
+  # built for speed as Microsoft builds its own Android package (Release, with link-time optimisation): the voices
+  # must keep ahead of the listener on slow phones, and -Os made Supertonic 10 to 20% slower
+  --build_dir "$work/$target/build" --config Release --enable_lto --update --build --parallel
   --build_shared_lib --skip_tests --skip_submodule_sync --compile_no_warning_as_error
   --cmake_path "$cmake_bin/cmake" --cmake_generator Ninja
   --include_ops_by_config "$here/ops.config" --disable_ml_ops
-  --cmake_extra_defines "onnxruntime_CMAKE_DEPS_MIRROR_DIR=$work/mirror" onnxruntime_USE_TELEMETRY=OFF
+  --no_telemetry
+  --cmake_extra_defines "onnxruntime_CMAKE_DEPS_MIRROR_DIR=$work/mirror"
   onnxruntime_BUILD_UNIT_TESTS=OFF "${defines[@]}"
 )
 # (build.py stops when run as root, as in a container, unless told it may)
@@ -118,7 +121,7 @@ esac
 # the op reducer reads ONNX Runtime's flatbuffers schema code, which needs flatbuffers' Python package: from its source
 PATH="$cmake_bin:$PATH" PYTHONPATH="$work/src/flatbuffers/python" python3 "$ort/tools/ci_build/build.py" "${args[@]}"
 
-lib=$(find "$work/$target/build/MinSizeRel" -maxdepth 1 -name 'libonnxruntime.so*' -type f | head -1)
+lib=$(find "$work/$target/build/Release" -maxdepth 1 -name 'libonnxruntime.so*' -type f | head -1)
 if [ "$target" = host ]; then
   cp "$lib" "$out/libonnxruntime.so"
   strip --strip-unneeded "$out/libonnxruntime.so"
