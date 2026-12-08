@@ -172,6 +172,30 @@ abstract class OnnxRuntimeLibs : DefaultTask() {
     }
 }
 
+/** Fails the build when an APK doesn't carry the ONNX Runtime [OnnxRuntimeLibs] put in, byte for byte. */
+abstract class CheckOnnxRuntime : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val apks: DirectoryProperty
+    @get:Internal abstract val loader: Property<com.android.build.api.variant.BuiltArtifactsLoader>
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val libs: DirectoryProperty
+    @get:OutputFile abstract val stamp: RegularFileProperty
+
+    @TaskAction fun check() {
+        val built = loader.get().load(apks.get()) ?: throw GradleException("No APK in ${apks.get()}")
+        for (apk in built.elements) ZipFile(apk.outputFile).use { zip ->
+            libs.get().asFile.listFiles().orEmpty().filter { it.isDirectory }.forEach { abi ->
+                val entry = zip.getEntry("lib/${abi.name}/libonnxruntime.so")
+                    ?: throw GradleException("${apk.outputFile} has no ONNX Runtime for ${abi.name}")
+                val packed = zip.getInputStream(entry).use { it.readBytes() }
+                if (!packed.contentEquals(File(abi, "libonnxruntime.so").readBytes())) throw GradleException(
+                    "${apk.outputFile} carries another ONNX Runtime for ${abi.name} than Booklark's (Maven's, with every " +
+                        "operator and its telemetry?): packaging.jniLibs.pickFirsts no longer takes the app's own first"
+                )
+            }
+        }
+        stamp.get().asFile.writeText("checked\n")
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
@@ -181,6 +205,13 @@ androidComponents {
             abis.set(android.defaultConfig.ndk.abiFilters.sorted())
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(ort, OnnxRuntimeLibs::output)
+        val checkOrt = tasks.register<CheckOnnxRuntime>("checkOnnxRuntime$name") {
+            apks.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK))
+            loader.set(variant.artifacts.getBuiltArtifactsLoader())
+            libs.set(ort.flatMap { it.output })
+            stamp.set(layout.buildDirectory.file("onnxruntime/${variant.name}-checked"))
+        }
+        tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(checkOrt) }
         val task = tasks.register<AboutAssets>("about${name}Assets") {
             jars.from(configurations.named("${variant.name}RuntimeClasspath").map { cfg ->
                 cfg.incoming.artifactView {
