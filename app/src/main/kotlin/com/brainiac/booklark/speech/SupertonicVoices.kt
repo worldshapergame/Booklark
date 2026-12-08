@@ -1,5 +1,7 @@
 package com.brainiac.booklark.speech
 
+import android.os.SystemClock
+import com.brainiac.booklark.Trimmable
 import com.brainiac.booklark.voices.ModelPack
 import com.brainiac.booklark.voices.Packs
 import com.brainiac.booklark.voices.Supertonic
@@ -21,7 +23,7 @@ import java.util.concurrent.Executors
  * since it takes a lot of memory. Its voices are offered only where it was found to keep up with the listener;
  * it takes fewer steps when reading fast, and goes beyond its own top speed with [Stretch].
  */
-class SupertonicVoices(private val models: VoiceModels, private val pack: ModelPack = Packs.SUPERTONIC_3) : SpeechEngine {
+class SupertonicVoices(private val models: VoiceModels, private val pack: ModelPack = Packs.SUPERTONIC_3) : SpeechEngine, Trimmable {
     override val id: String = ID
 
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "booklark-supertonic") }.asCoroutineDispatcher()
@@ -30,6 +32,7 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
     // only touched on [thread]
     private var tts: Supertonic? = null
     private var unload: Job? = null
+    private var used = 0L
 
     /** Whether it is downloaded, and fast enough here (or not timed yet). */
     fun usable(): Boolean = models.installed(pack) && models.speed(pack)?.usable != false
@@ -84,6 +87,7 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
                 throw SpeechUnavailable("${pack.name} failed: ${e.message}", e)
             }
         } finally {
+            used = SystemClock.elapsedRealtime()
             unload = scope.launch { delay(IDLE_MS); release() }
         }
     }
@@ -95,6 +99,10 @@ class SupertonicVoices(private val models: VoiceModels, private val pack: ModelP
 
     override fun credit(voice: Voice): String =
         "Voice: Supertonic 3 by Supertone Inc., under the OpenRAIL-M licence. The speech is machine-made."
+
+    override fun trim() {
+        scope.launch { if (tts != null && Trimmable.rested(used)) { unload?.cancel(); release() } }
+    }
 
     /** Lets go of the model now (it was deleted, or the app is short of memory). */
     override fun close() {

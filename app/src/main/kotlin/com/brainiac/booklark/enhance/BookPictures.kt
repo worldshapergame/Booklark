@@ -163,7 +163,7 @@ class BookPictures internal constructor(
             // drawn anew with the copies
             mu.run { loaded.remove(index)?.forEach { it.second.destroy() } }
             if (made.isNotEmpty()) mu.redraw(index)
-            enhancement.trim()
+            enhancement.makeRoom()
         } finally {
             _working.value = null
         }

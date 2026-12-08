@@ -1,5 +1,7 @@
 package com.brainiac.booklark.speech
 
+import android.os.SystemClock
+import com.brainiac.booklark.Trimmable
 import com.brainiac.booklark.nativelib.Espeak
 import com.brainiac.booklark.nativelib.EspeakData
 import com.brainiac.booklark.voices.EspeakClause
@@ -26,7 +28,7 @@ import java.util.concurrent.Executors
  * needed, on a thread of their own, the last two used kept, and let go after a few minutes unused. A voice is offered
  * only where it was found to keep up with the listener; it goes beyond its own top speed with [Stretch].
  */
-class PiperVoices(private val models: VoiceModels, private val phonemizer: Phonemizer) : SpeechEngine {
+class PiperVoices(private val models: VoiceModels, private val phonemizer: Phonemizer) : SpeechEngine, Trimmable {
     override val id: String = ID
 
     private val catalog: PiperCatalog get() = models.piper
@@ -37,6 +39,7 @@ class PiperVoices(private val models: VoiceModels, private val phonemizer: Phone
     // only touched on [thread]: the voices loaded, the one used last at the end
     private val loaded = LinkedHashMap<String, Piper>()
     private var unload: Job? = null
+    private var used = 0L
 
     fun pack(voice: PiperVoice): ModelPack = models.pack(PiperCatalog.PACK_PREFIX + voice.key) ?: catalog.pack(voice)
 
@@ -113,6 +116,7 @@ class PiperVoices(private val models: VoiceModels, private val phonemizer: Phone
                 throw SpeechUnavailable("$name can't speak this: ${e.message}", e)
             }
         } finally {
+            used = SystemClock.elapsedRealtime()
             unload = scope.launch { delay(IDLE_MS); release() }
         }
     }
@@ -120,6 +124,10 @@ class PiperVoices(private val models: VoiceModels, private val phonemizer: Phone
     private fun release() {
         for (p in loaded.values) p.close()
         loaded.clear()
+    }
+
+    override fun trim() {
+        scope.launch { if (loaded.isNotEmpty() && Trimmable.rested(used)) { unload?.cancel(); release() } }
     }
 
     /** Lets go of every voice now (the app is short of memory). */

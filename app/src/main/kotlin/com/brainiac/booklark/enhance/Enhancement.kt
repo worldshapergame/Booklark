@@ -1,11 +1,13 @@
 package com.brainiac.booklark.enhance
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.brainiac.booklark.Trimmable
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.Storage
 import com.brainiac.booklark.doc.MuBook
@@ -37,13 +39,14 @@ import java.util.concurrent.Executors
  * the model is loaded when first wanted, on a thread of its own, and let go a while after the last picture. What is
  * made is kept under [Storage.enhanced], a folder a book, out of backups.
  */
-class Enhancement(private val context: Context, private val storage: Storage) {
+class Enhancement(private val context: Context, private val storage: Storage) : Trimmable {
     private val thread = Executors.newSingleThreadExecutor { r ->
         Thread(r, "booklark-enhance").apply { priority = Thread.NORM_PRIORITY - 1 }
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + thread)
     private var open: Upscaler? = null
     private var idle: Job? = null
+    private var used = 0L
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     /** Which model [book]'s pictures are enhanced with as it is read, or null: they aren't. */
@@ -79,12 +82,17 @@ class Enhancement(private val context: Context, private val storage: Storage) {
         try {
             upscaler.upscale(picture, factor, cancelled, progress)
         } finally {
+            used = SystemClock.elapsedRealtime()
             idle = scope.launch {
                 delay(IDLE_MS)
                 open?.close()
                 open = null
             }
         }
+    }
+
+    override fun trim() {
+        scope.launch { if (open != null && Trimmable.rested(used)) { idle?.cancel(); open?.close(); open = null } }
     }
 
     /** The books open for enhancing: the pages they are on are kept when room is made. */
@@ -112,7 +120,7 @@ class Enhancement(private val context: Context, private val storage: Storage) {
     suspend fun forget(book: BookEntity) = withContext(Dispatchers.IO) { forget(storage, book) }
 
     /** Keeps the pictures made within [LIMIT], the pages of the books open (being read, or copied) aside. */
-    internal suspend fun trim() = withContext(Dispatchers.IO) {
+    internal suspend fun makeRoom() = withContext(Dispatchers.IO) {
         runCatching { EnhancedPages.trim(storage.enhanced, LIMIT) { dir, page -> live.any { it.keeps(dir, page) } } }
             .onFailure { Log.w(TAG, "couldn't make room", it) }
     }

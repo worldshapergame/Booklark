@@ -1,5 +1,7 @@
 package com.brainiac.booklark.speech
 
+import android.os.SystemClock
+import com.brainiac.booklark.Trimmable
 import com.brainiac.booklark.core.scan.Recognised
 import com.brainiac.booklark.core.text.PageText
 import com.brainiac.booklark.core.scan.RecognisedLine
@@ -40,7 +42,7 @@ import kotlin.math.min
  * a time on a thread of its own, and what was read kept (in [Storage.recognised]), so that a page is recognised once. The models
  * are downloaded when first needed: the main pack, and for some languages a recogniser for their script.
  */
-class Recognition(private val models: VoiceModels, storage: Storage) {
+class Recognition(private val models: VoiceModels, storage: Storage) : Trimmable {
     private val root = storage.recognised
 
     /**
@@ -62,6 +64,7 @@ class Recognition(private val models: VoiceModels, storage: Storage) {
     private val lock = Mutex()
     private var ocr: Pair<String, Ocr>? = null
     private var idle: Job? = null
+    private var used = 0L
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -132,6 +135,7 @@ class Recognition(private val models: VoiceModels, storage: Storage) {
             try {
                 o.read(picture.first)
             } finally {
+                used = SystemClock.elapsedRealtime()
                 release()
             }
         }
@@ -179,6 +183,16 @@ class Recognition(private val models: VoiceModels, storage: Storage) {
             delay(IDLE_MS)
             ocr?.second?.close()
             ocr = null
+        }
+    }
+
+    override fun trim() {
+        scope.launch {
+            if (ocr != null && !lock.isLocked && Trimmable.rested(used)) {
+                idle?.cancel()
+                ocr?.second?.close()
+                ocr = null
+            }
         }
     }
 

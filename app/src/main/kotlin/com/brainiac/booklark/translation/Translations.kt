@@ -1,10 +1,12 @@
 package com.brainiac.booklark.translation
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.brainiac.booklark.Trimmable
 import com.brainiac.booklark.core.format.BookFormat
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.data.BookEntity
@@ -62,7 +64,7 @@ class Translations(
     private val scope: CoroutineScope,
     /** The reader's own Gemini key, when they gave one: then Gemini translates first, the models here what it doesn't. */
     val gemini: GeminiSettings,
-) {
+) : Trimmable {
     val catalog: TranslationCatalog get() = models.translations
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
@@ -72,6 +74,7 @@ class Translations(
     private var engine: BergamotEngine? = null
     private var active = 0
     private var idle: Job? = null
+    private var used = 0L
 
     /** Bergamot, shared: loaded on the first translation, closed a while after the last (its models hold memory). */
     val engineShared: Engine = object : Engine {
@@ -91,11 +94,23 @@ class Translations(
                 return e.translate(route, texts, html)
             } finally {
                 synchronized(engineLock) {
+                    used = SystemClock.elapsedRealtime()
                     if (--active == 0) idle = scope.launch {
                         delay(IDLE_MS)
                         synchronized(engineLock) { if (active == 0) { engine?.close(); engine = null } }
                     }
                 }
+            }
+        }
+    }
+
+    override fun trim() {
+        synchronized(engineLock) {
+            if (engine != null && active == 0 && Trimmable.rested(used)) {
+                idle?.cancel()
+                idle = null
+                engine?.close()
+                engine = null
             }
         }
     }
