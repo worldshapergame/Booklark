@@ -117,7 +117,12 @@ jobs:
       # ffprobe checks the audiobooks the tests write, poppler reads back the scanned PDFs, and the text recognition
       # tests draw their pages in these fonts
       - name: ffprobe, poppler and fonts
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
+        # once sat for over 50 minutes: the image's man-db trigger is slow, and a stuck mirror would wait for hours
+        timeout-minutes: 10
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 ffmpeg poppler-utils fonts-dejavu-core fonts-liberation
       - name: Unit and screenshot tests
         env:
           BOOKLARK_SPEECH_OUT: ${{ github.workspace }}/voices/build/speech
