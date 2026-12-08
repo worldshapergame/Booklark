@@ -288,6 +288,8 @@ jobs:
         run: |
           echo "ORG_GRADLE_PROJECT_booklarkOnnxRuntime=$HOME/.cache/booklark/onnxruntime" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_booklarkTestBuildType=release" >> "$GITHUB_ENV"
+          # lint's release checks run in the APK job (they fetch lint's tool, and change nothing in the APK)
+          echo "ORG_GRADLE_PROJECT_booklarkLintVital=false" >> "$GITHUB_ENV"
       - name: Build the app and its tests
         run: gradle --no-daemon :app:assembleRelease :app:assembleReleaseAndroidTest
       - name: Run them on an emulator

@@ -74,6 +74,9 @@ android {
 
     // CI runs the emulator tests on the release build too (-PbooklarkTestBuildType=release), as R8 left it
     testBuildType = providers.gradleProperty("booklarkTestBuildType").getOrElse("debug")
+    // lint's release checks run where the APK is built; the emulator job leaves them out (-PbooklarkLintVital=false),
+    // as they change nothing in the APK and fetch lint's own tool from Maven Central, which refuses busy CI machines
+    lint { checkReleaseBuilds = providers.gradleProperty("booklarkLintVital").map { it.toBoolean() }.getOrElse(true) }
 
     // the emulator tests check espeak-ng on the phone against what piper-tts made of the same texts
     sourceSets["androidTest"].assets.srcDir(rootProject.file("voices/src/test/resources"))
