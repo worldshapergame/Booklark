@@ -8,10 +8,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
+import androidx.camera.view.PreviewView
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkInfo
@@ -182,46 +182,47 @@ class ScanTest {
         assertTrue("the book's scan goes with it", !store.hasScan(id))
     }
 
-    /** The phone's own camera (the emulator's pretend one): what it sees is looked at, and a photo is taken. */
+    /**
+     * The phone's own camera (the emulator's pretend one): what it sees is looked at, and a photo is taken. The camera
+     * is shown on a screen as in the app: CameraX's controller binds nothing until a preview is attached to it.
+     */
     @Test fun theCameraIsLookedThroughAndTakesAPhoto() = runBlocking<Unit> {
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.CAMERA)
-        val owner = withContext(Dispatchers.Main) { Shown() }
         val camera = withContext(Dispatchers.Main) { PageCamera(app) }
-        try {
-            withContext(Dispatchers.Main) {
-                camera.controller.bindToLifecycle(owner)
-                suspendCancellableCoroutine { k -> camera.controller.initializationFuture.addListener({ k.resume(Unit) }, Runnable::run) }
-            }
-            val has = withContext(Dispatchers.Main) { camera.controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }
-            assumeTrue("this phone has a camera at the back", has)
-            val seen = withTimeoutOrNull(30_000) { camera.seen.first { it != null } }
-            assertNotNull("frames are looked at", seen)
-            val file = File(app.cacheDir, "camera-test.jpg").apply { delete() }
-            val taken = withTimeoutOrNull(30_000) {
+        ActivityScenario.launch(ComponentActivity::class.java).use { screen ->
+            try {
+                screen.onActivity { activity ->
+                    val preview = PreviewView(activity).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+                    activity.setContentView(preview)
+                    camera.controller.bindToLifecycle(activity)
+                    preview.controller = camera.controller
+                }
                 withContext(Dispatchers.Main) {
-                    suspendCancellableCoroutine<String?> { k -> camera.take(file, { k.resume(null) }, { k.resume(it) }) }
+                    suspendCancellableCoroutine { k -> camera.controller.initializationFuture.addListener({ k.resume(Unit) }, Runnable::run) }
+                }
+                val has = withContext(Dispatchers.Main) { camera.controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }
+                assumeTrue("this phone has a camera at the back", has)
+                val seen = withTimeoutOrNull(60_000) { camera.seen.first { it != null } }
+                assertNotNull("frames are looked at", seen)
+                val file = File(app.cacheDir, "camera-test.jpg").apply { delete() }
+                val taken = withTimeoutOrNull(60_000) {
+                    withContext(Dispatchers.Main) {
+                        suspendCancellableCoroutine<String?> { k -> camera.take(file, { k.resume(null) }, { k.resume(it) }) }
+                    }
+                }
+                assertEquals("a photo is taken", null, taken)
+                val size = Scanner.size(file)
+                assertNotNull("it is a picture", size)
+                Log.i(TAG, "photo ${size!!.first}×${size.second}, focal ${withContext(Dispatchers.Main) { camera.focal(size.first, size.second) }}")
+                assertTrue(size.first * size.second >= 640 * 480)
+                file.delete()
+            } finally {
+                withContext(Dispatchers.Main) {
+                    camera.controller.unbind()
+                    camera.close()
                 }
             }
-            assertEquals("a photo is taken", null, taken)
-            val size = Scanner.size(file)
-            assertNotNull("it is a picture", size)
-            Log.i(TAG, "photo ${size!!.first}×${size.second}, focal ${withContext(Dispatchers.Main) { camera.focal(size.first, size.second) }}")
-            assertTrue(size.first * size.second >= 640 * 480)
-            file.delete()
-        } finally {
-            withContext(Dispatchers.Main) {
-                camera.controller.unbind()
-                camera.close()
-                owner.gone()
-            }
         }
-    }
-
-    /** Something on screen, as far as the camera is concerned. */
-    private class Shown : LifecycleOwner {
-        private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
-        override val lifecycle: Lifecycle get() = registry
-        fun gone() { registry.currentState = Lifecycle.State.DESTROYED }
     }
 
     private companion object {
