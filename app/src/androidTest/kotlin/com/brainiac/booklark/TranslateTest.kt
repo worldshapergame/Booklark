@@ -263,10 +263,16 @@ class TranslateTest {
         val book = graph.library.book(id)!!
         val translations = graph.translations
         translations.open(book).use { o -> translations.translation(book, o, "it").translate(BookTranslation.Place(0)) }
+        // every book in the library before the app is shown, as NarratorTest does: twice the emulator's renderer died
+        // (its host process, segfaulting) as a book was imported under the library on screen while the voice changed books
+        val printed = Fixtures.printedPdf(File(dir, "printed.pdf"))
+        val pdfId = graph.importer.importFile(printed.file, "printed.pdf", null)!!
+        graph.library.setLanguage(pdfId, "en")
+        val pdf = graph.library.book(pdfId)!!
         // the speaker is given to an app on screen
         val shown = ActivityScenario.launch(MainActivity::class.java)
-        var pdfId: Long? = null
         try {
+            Log.i(TAG, "reading the translation")
             val translated = Translations.Choice("it", Translator.Layout.TRANSLATED)
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0), translated)
             val heard = listen(id) { said -> said.any { it.second.contains("pescatore", ignoreCase = true) } }
@@ -278,6 +284,7 @@ class TranslateTest {
             assertTrue("$heard", heard.all { it.first == "it" })
             assertFalse("$heard", heard.any { it.second.contains("fisherman") })
 
+            Log.i(TAG, "reading side by side")
             val both = Translations.Choice("it", Translator.Layout.SIDE_BY_SIDE)
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0), both)
             val mixed = listen(id) { said -> said.any { it.first == "en" } && said.any { it.first == "it" } && said.size >= 4 }
@@ -286,10 +293,7 @@ class TranslateTest {
             assertTrue("$mixed", mixed.any { it.first == "it" && it.second.contains("pescatore", ignoreCase = true) })
 
             // a PDF with the translation drawn over its pages: each page heard in it, in Italian, the pages its own
-            val printed = Fixtures.printedPdf(File(dir, "printed.pdf"))
-            pdfId = graph.importer.importFile(printed.file, "printed.pdf", null)!!
-            graph.library.setLanguage(pdfId, "en")
-            val pdf = graph.library.book(pdfId)!!
+            Log.i(TAG, "reading a PDF in the translation drawn over it")
             graph.narrator.start(pdf, reflowed = false, layout = null, Mark(0, 0), over = "it")
             val over = listen(pdfId) { said -> said.size >= 2 }
             Log.i(TAG, "drawn over: $over")
@@ -303,7 +307,7 @@ class TranslateTest {
         } finally {
             graph.narrator.stop()
             withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
-            graph.library.deleteBooks(listOfNotNull(id, pdfId))
+            graph.library.deleteBooks(listOf(id, pdfId))
             graph.settings.updateListen { before }
             mods.remove("hum")
             dir.deleteRecursively()
