@@ -18,6 +18,21 @@ object LanguageCodes {
         Locale.getISOLanguages().associateBy { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH).lowercase() }
     }
 
+    /**
+     * Every way catalogues write [code] (an ISO 639-1 code): the bibliographic three-letter code libraries use first
+     * ("fre"), then the terminology one ("fra") and the English name ("French").
+     */
+    fun names(code: String): List<String> {
+        val locale = Locale.forLanguageTag(code)
+        val three = runCatching { locale.isO3Language }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val biblio = bibliographic.entries.firstOrNull { it.value == code }?.key
+        val name = locale.getDisplayLanguage(Locale.ENGLISH).takeIf { it.isNotBlank() && it != code }
+        return listOfNotNull(biblio, three, name).distinct()
+    }
+
+    /** The three-letter code libraries use for [code] (MARC's: "fre" for French, "eng" for English). */
+    fun marc(code: String): String = names(code).first().takeIf { it.length == 3 } ?: code
+
     /** The ISO 639-1 code for [s] where there is one; otherwise [s] as given (trimmed), or null when blank. */
     fun code(s: String?): String? {
         val given = s?.trim()?.takeIf { it.isNotEmpty() } ?: return null

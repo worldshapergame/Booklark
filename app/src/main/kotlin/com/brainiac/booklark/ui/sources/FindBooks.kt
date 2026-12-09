@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -71,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -86,11 +88,14 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.brainiac.booklark.AppGraph
 import com.brainiac.booklark.core.sources.BookFile
+import com.brainiac.booklark.core.sources.BookFilter
 import com.brainiac.booklark.core.sources.CatalogEntry
 import com.brainiac.booklark.core.sources.CatalogException
 import com.brainiac.booklark.core.sources.CatalogMix
 import com.brainiac.booklark.core.sources.CatalogPage
+import com.brainiac.booklark.core.sources.Facet
 import com.brainiac.booklark.core.sources.Opds
+import com.brainiac.booklark.core.sources.Order
 import com.brainiac.booklark.data.Library
 import com.brainiac.booklark.sources.BookDownloads
 import com.brainiac.booklark.sources.Catalog
@@ -103,6 +108,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -120,6 +126,16 @@ data class FindView(
     val error: String? = null,
     /** Inside a section, with a way back. */
     val deep: Boolean = false,
+    /** The filter and orders the list is shown with. */
+    val filter: BookFilter = BookFilter(),
+    /** Books that might match but whose entries don't say enough, and what they don't say. */
+    val unsure: Int = 0,
+    val unknown: Set<Facet> = emptySet(),
+    /** Whether those are shown (after the others, from [unsureFrom] on). */
+    val showUnsure: Boolean = false,
+    val unsureFrom: Int = Int.MAX_VALUE,
+    /** Books whose pages are being looked up for what the filter needs (their files and sizes). */
+    val checking: Int = 0,
 )
 
 /** A book shown in its sheet: as the list gave it, then whole once its page has come. */
@@ -135,15 +151,24 @@ data class BookView(
 }
 
 /**
- * The page's working: which catalogue, what was searched, the lists opened (to go back through them), the book
- * whose sheet is open.
+ * The page's working: which catalogue, what was searched and with which filter, the lists opened (to go back through
+ * them), the book whose sheet is open. A filter's parts the catalogues can't do are done here: books are kept, put
+ * aside as unsure, or left out by what their entries say, and books whose files a filter needs are looked up.
  */
 class FindBooksModel(private val catalogs: Catalogs, private val scope: CoroutineScope) {
-    /** A list on show, and the catalogue it is from ([Catalog.ALL] for a search of them all). */
-    private class Shown(val heading: String?, val entries: List<CatalogEntry>, val next: String?, val source: Catalog)
+    /**
+     * A list on show, the catalogue it is from ([Catalog.ALL] for a search of them all), the filter it was asked for
+     * with, and whether it was a search (whose catalogues' own ways on, "Authors" or "Subjects", a filter hides).
+     */
+    private class Shown(
+        val heading: String?, val entries: List<CatalogEntry>, val next: String?, val source: Catalog,
+        val filter: BookFilter, val searched: Boolean,
+    )
 
     var catalog by mutableStateOf(Catalog.ALL); private set
     var query by mutableStateOf("")
+    var filter by mutableStateOf(catalogs.lastFilter); private set
+    var showUnsure by mutableStateOf(false)
     private var searchable by mutableStateOf(true)
     private var stack by mutableStateOf(listOf<Shown>())
     private var loading by mutableStateOf(false)
@@ -154,29 +179,113 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
     private var again: (() -> Unit)? = null
     var started = false; private set
 
-    fun view(list: List<Catalog>) = FindView(
-        listOf(Catalog.ALL) + list, catalog, query, searchable, stack.lastOrNull()?.heading, stack.lastOrNull()?.entries.orEmpty(),
-        loading, stack.lastOrNull()?.next != null, loadingMore, error, stack.size > 1,
-    )
+    /** Books' whole entries, looked up for a filter's sake, by [keyOf]; and those being looked up, or that failed. */
+    private var looked by mutableStateOf(mapOf<String, CatalogEntry>())
+    private var lookingUp by mutableStateOf(setOf<String>())
+    private val failed = HashSet<String>()
+    private var lookups: Job? = null
+
+    fun view(list: List<Catalog>): FindView {
+        val top = stack.lastOrNull()
+        val sorted = sorted(top)
+        val entries = if (showUnsure) sorted.yes + sorted.unsure else sorted.yes
+        return FindView(
+            listOf(Catalog.ALL) + list, catalog, query, searchable, top?.heading, entries,
+            loading, top?.next != null, loadingMore, error, stack.size > 1,
+            filter, sorted.unsure.size, sorted.unknown, showUnsure, if (showUnsure) sorted.yes.size else Int.MAX_VALUE,
+            lookingUp.size,
+        )
+    }
+
+    private class Sorted(val yes: List<CatalogEntry>, val unsure: List<CatalogEntry>, val unknown: Set<Facet>)
+
+    private var memo: Triple<Shown?, BookFilter, Map<String, CatalogEntry>>? = null
+    private var memoed = Sorted(emptyList(), emptyList(), emptySet())
+
+    /** The list on show filtered and put in order: worked out again only when the list, filter or lookups change. */
+    private fun sorted(top: Shown?): Sorted {
+        val m = memo
+        if (m != null && m.first === top && m.second == filter && m.third === looked) return memoed
+        val result = if (top == null) Sorted(emptyList(), emptyList(), emptySet()) else {
+            val f = filter
+            val entries = top.entries.map { looked[keyOf(it, top)] ?: it }
+            if (f.isDefault) Sorted(entries, emptyList(), emptySet()) else {
+                val yes = ArrayList<CatalogEntry>()
+                val unsure = ArrayList<CatalogEntry>()
+                val unknown = HashSet<Facet>()
+                for (e in entries) {
+                    val book = catalogs.leadsToBook(sourceOf(e, top), e)
+                    // a catalogue's ways on are for browsing: kept in its lists, but not among a filtered search's books
+                    if (!book) { if (!top.searched) yes += e; continue }
+                    val v = f.verdict(e)
+                    when {
+                        v.out -> {}
+                        v.unknown.isEmpty() -> yes += e
+                        else -> { unsure += e; unknown += v.unknown }
+                    }
+                }
+                Sorted(f.sort(yes), f.sort(unsure), unknown)
+            }
+        }
+        memo = Triple(top, filter, looked)
+        memoed = result
+        return result
+    }
+
+    private fun keyOf(e: CatalogEntry, top: Shown) = (e.source ?: top.source.id) + "|" + e.id
+
+    private fun sourceOf(e: CatalogEntry, top: Shown) = e.source?.let(catalogs::get) ?: top.source
 
     val deep get() = stack.size > 1
 
     fun pick(c: Catalog) {
         started = true
         catalog = c
-        query = ""
         searchable = catalogs.canSearch(c)
         stack = emptyList()
+        if (!searchable) query = ""
+        rerun()
+    }
+
+    /** A new filter (or orders): the list asked for again with it. */
+    fun choose(f: BookFilter) {
+        if (f == filter) return
+        filter = f
+        catalogs.lastFilter = f
+        showUnsure = false
+        rerun()
+    }
+
+    /** What the page shows for what is typed and chosen: a search, a filter alone, or the catalogue's start. */
+    private fun rerun() {
+        val words = query.trim()
+        when {
+            words.isNotEmpty() && searchable -> search()
+            filter.browses && catalogs.canBrowse(catalog) -> search()
+            else -> start()
+        }
+    }
+
+    private fun start() {
+        val c = catalog
         // all of them start with what Gutenberg's readers download most, until something is searched
-        if (c.kind == Catalog.Kind.ALL) load(replace = true, heading = "Most downloaded on Project Gutenberg", Catalog.GUTENBERG) { catalogs.start(Catalog.GUTENBERG) }
-        else load(replace = true, heading = null, c) { catalogs.start(c) }
+        // (a start isn't asked for with the filter: what's in it is decided here)
+        if (c.kind == Catalog.Kind.ALL) load(replace = true, heading = "Most downloaded on Project Gutenberg", Catalog.GUTENBERG, BookFilter()) { catalogs.start(Catalog.GUTENBERG) }
+        else load(replace = true, heading = null, c, BookFilter()) { catalogs.start(c) }
     }
 
     fun search() {
         val words = query.trim()
-        if (words.isEmpty() || !searchable) return
         val c = catalog
-        load(replace = true, heading = "Found for “$words”", c) { catalogs.search(c, words) }
+        val f = filter
+        if (words.isEmpty()) {
+            if (!f.browses || !catalogs.canBrowse(c)) return start()
+            val heading = if (f.isEmpty) f.order.first().label else "Matching your filters"
+            load(replace = true, heading = heading, c, f, searched = true) { catalogs.search(c, "", f) }
+            return
+        }
+        if (!searchable) return
+        load(replace = true, heading = "Found for “$words”", c, f, searched = true) { catalogs.search(c, words, f) }
     }
 
     /** The catalogue [entry] is from: the one it names (in a search of them all), else the list's. */
@@ -186,7 +295,7 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         val c = sourceOf(entry)
         if (catalogs.leadsToBook(c, entry)) return show(entry, c)
         val section = entry.section ?: return
-        load(replace = false, heading = entry.title, c) { catalogs.page(c, section) }
+        load(replace = false, heading = entry.title, c, BookFilter()) { catalogs.page(c, section) }
     }
 
     fun more() {
@@ -199,9 +308,12 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         again = { more() }
         job = scope.launch {
             try {
-                val page = catalogs.page(c, next)
+                val page = catalogs.page(c, next, top.filter)
                 val entries = if (c.kind == Catalog.Kind.ALL) CatalogMix.mix(listOf(page.entries), top.entries) else (top.entries + page.entries).distinctBy { it.id }
-                if (stack.lastOrNull() === top) stack = stack.dropLast(1) + Shown(top.heading, entries, page.next, c)
+                if (stack.lastOrNull() === top) {
+                    stack = stack.dropLast(1) + Shown(top.heading, entries, page.next, c, top.filter, top.searched)
+                    lookUp()
+                }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 error = message(e)
             } finally { loadingMore = false }
@@ -214,6 +326,7 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         job?.cancel()
         loading = false; loadingMore = false; error = null
         stack = stack.dropLast(1)
+        lookUp()
         return true
     }
 
@@ -232,11 +345,11 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         }
     }
 
-    private fun load(replace: Boolean, heading: String?, source: Catalog, fetch: suspend () -> CatalogPage?) {
+    private fun load(replace: Boolean, heading: String?, source: Catalog, with: BookFilter = filter, searched: Boolean = false, fetch: suspend () -> CatalogPage?) {
         job?.cancel()
         loading = true
         error = null
-        again = { load(replace, heading, source, fetch) }
+        again = { load(replace, heading, source, with, searched, fetch) }
         job = scope.launch {
             try {
                 val page = fetch()
@@ -246,8 +359,9 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
                     single != null -> book = BookView(single, single, source = source)
                     page == null -> stack = emptyList()
                     else -> {
-                        val shown = Shown(heading ?: page.title, page.entries, page.next, source)
+                        val shown = Shown(heading ?: page.title, page.entries, page.next, source, with, searched)
                         stack = if (replace) listOf(shown) else stack + shown
+                        lookUp()
                     }
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -256,7 +370,45 @@ class FindBooksModel(private val catalogs: Catalogs, private val scope: Coroutin
         }
     }
 
+    /**
+     * Looks up the whole entries of the books on show whose files the filter needs (a download's size; which files
+     * there are, where a list doesn't say), each catalogue's in turn (they are asked a page a second) and the
+     * catalogues side by side. At most [MAX_LOOKUPS] a list; a book once looked up is kept for the page's life.
+     */
+    private fun lookUp() {
+        lookups?.cancel()
+        val f = filter
+        val top = stack.lastOrNull()
+        val sizes = f.order.any { it == Order.LARGEST || it == Order.SMALLEST }
+        if (top == null || (Facet.SIZE !in f.facets && Facet.FORMAT !in f.facets && !sizes)) { lookingUp = emptySet(); return }
+        val todo = top.entries.filter { e ->
+            val k = keyOf(e, top)
+            if (k in looked || k in failed || e.borrowable || e.files.isNotEmpty() || (e.details == null && e.section == null)) return@filter false
+            if (!catalogs.leadsToBook(sourceOf(e, top), e)) return@filter false
+            val v = f.verdict(e)
+            !v.out && (Facet.SIZE in v.unknown || Facet.FORMAT in v.unknown || (sizes && f.sizeOf(e) == null))
+        }.take(MAX_LOOKUPS)
+        lookingUp = todo.map { keyOf(it, top) }.toSet()
+        if (todo.isEmpty()) return
+        lookups = scope.launch {
+            todo.groupBy { sourceOf(it, top).id }.values.map { group ->
+                launch {
+                    for (e in group) {
+                        val k = keyOf(e, top)
+                        val full = try { catalogs.details(sourceOf(e, top), e) } catch (c: CancellationException) { throw c } catch (x: Exception) { null }
+                        if (full != null) looked = looked + (k to full) else failed += k
+                        lookingUp = lookingUp - k
+                    }
+                }
+            }.joinAll()
+        }
+    }
+
     private fun message(e: Exception) = (e as? CatalogException)?.message ?: "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
+
+    companion object {
+        const val MAX_LOOKUPS = 40
+    }
 }
 
 /** Find books, over the whole screen: the catalogues, their lists and searches, and a book's sheet to download it. */
@@ -272,6 +424,7 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
     var choosingFolder by remember { mutableStateOf(false) }
     // a book's page on its site (to borrow it, or see it there), in Booklark's browser
     var web by remember { mutableStateOf<String?>(null) }
+    var filtering by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!model.started) model.pick(model.catalog) }
 
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -281,7 +434,9 @@ fun FindBooksDialog(graph: AppGraph, library: Library, startFolder: Long?, onClo
             onClose = onClose, onBack = { model.back() }, onPick = model::pick, onRemove = { removing = it },
             onQuery = { model.query = it }, onSearch = model::search, onOpen = model::open, onMore = model::more,
             onRetry = model::retry, onAdd = { adding = true },
+            onEditFilter = { filtering = true }, onFilter = model::choose, onShowUnsure = { model.showUnsure = it },
         )
+        if (filtering) FilterSheet(model.filter) { f -> filtering = false; model.choose(f) }
         model.book?.let { b ->
             val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet({ model.book = null }, sheetState = sheet) {
@@ -344,6 +499,7 @@ fun FindBooksScreen(
     onClose: () -> Unit, onBack: () -> Unit, onPick: (Catalog) -> Unit, onRemove: (Catalog) -> Unit,
     onQuery: (String) -> Unit, onSearch: () -> Unit, onOpen: (CatalogEntry) -> Unit, onMore: () -> Unit,
     onRetry: () -> Unit, onAdd: () -> Unit,
+    onEditFilter: () -> Unit = {}, onFilter: (BookFilter) -> Unit = {}, onShowUnsure: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -377,17 +533,21 @@ fun FindBooksScreen(
                 trailingIcon = if (view.query.isNotEmpty()) { { IconButton({ onQuery("") }) { Icon(Icons.Default.Close, "Clear") } } } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             ) else Note(notSearchable(view.catalog))
-            if (view.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!view.deep) FilterBar(view.filter, onEditFilter, onFilter)
+            if (view.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
                 if (!view.deep && view.heading != null && view.entries.isNotEmpty()) item {
                     Text(view.heading, Modifier.padding(16.dp, 8.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
+                if (!view.loading && (view.checking > 0 || view.unsure > 0)) item { Unsure(view, onShowUnsure) }
                 view.error?.takeIf { view.entries.isEmpty() || !view.loadingMore }?.let { e -> if (view.entries.isEmpty()) item { Problem(e, onRetry) } }
-                if (view.entries.isEmpty() && !view.loading && view.error == null) item { Empty(view) }
+                if (view.entries.isEmpty() && !view.loading && view.error == null) item { Empty(view) { onFilter(BookFilter()) } }
                 itemsIndexed(view.entries, key = { i, e -> "$i:${e.id}" }) { i, e ->
                     // a search of them all says where each book is from
                     val from = e.source?.takeIf { view.catalog.kind == Catalog.Kind.ALL }?.let { id -> view.catalogs.firstOrNull { it.id == id }?.name }
-                    if (e.isBook || e.details != null) BookRow(e, covers, from) { onOpen(e) } else SectionRow(e, covers, from) { onOpen(e) }
+                    if (i == view.unsureFrom) UnsureHeading(view.unknown)
+                    if (e.isBook || e.details != null || e.formats.isNotEmpty()) BookRow(e, covers, from, view.filter, unsure = i >= view.unsureFrom) { onOpen(e) }
+                    else SectionRow(e, covers, from) { onOpen(e) }
                     if (i == view.entries.lastIndex && view.more && view.error == null) LaunchedEffect(view.entries.size) { onMore() }
                 }
                 if (view.loadingMore) item {
@@ -409,8 +569,53 @@ private fun Note(text: String) {
     Text(text, Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Books that might match, held apart: how many, what their entries don't say, and showing them anyway. */
 @Composable
-private fun Empty(view: FindView) {
+private fun Unsure(view: FindView, onShow: (Boolean) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
+        Column(Modifier.padding(16.dp, 10.dp, 8.dp, 4.dp)) {
+            if (view.checking > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    "Looking at ${view.checking} more ${if (view.checking == 1) "book's page" else "books' pages"} for their files",
+                    Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (view.unsure > 0) {
+                Text(
+                    "${view.unsure} more might match: their catalogue doesn't say ${unknownWords(view.unknown)}.",
+                    Modifier.padding(top = if (view.checking > 0) 6.dp else 0.dp), style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton({ onShow(!view.showUnsure) }, Modifier.align(Alignment.End)) { Text(if (view.showUnsure) "Hide them" else "Show them too") }
+            } else Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun UnsureHeading(unknown: Set<Facet>) {
+    Text(
+        "Might match: not known ${unknownWords(unknown)}", Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun Empty(view: FindView, onClearFilter: () -> Unit) {
+    if (!view.filter.isEmpty && (view.heading == null || view.heading.startsWith("Found for") || view.heading == "Matching your filters")) {
+        Column(Modifier.fillMaxWidth().padding(24.dp, 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Tune, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text("Nothing matches these filters", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (view.unsure > 0) "Some books might: their catalogue doesn't say enough. Show them, or take a filter away."
+                else "Take a filter away (tap its chip), or try another catalogue.",
+                Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClearFilter, Modifier.padding(top = 12.dp)) { Text("Clear the filters") }
+        }
+        return
+    }
     val (title, text) = when {
         view.heading?.startsWith("Found for") == true -> "Nothing found" to "Try fewer words, or another catalogue."
         view.catalog.kind == Catalog.Kind.ALL -> "Search every catalogue" to
@@ -443,18 +648,25 @@ private fun Problem(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun BookRow(e: CatalogEntry, covers: ImageLoader?, from: String?, onClick: () -> Unit) {
+private fun BookRow(e: CatalogEntry, covers: ImageLoader?, from: String?, filter: BookFilter = BookFilter(), unsure: Boolean = false, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val bySize = Facet.SIZE in filter.facets || filter.order.any { it == Order.LARGEST || it == Order.SMALLEST }
     ListItem(
         headlineContent = { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
                 if (e.authors.isNotEmpty()) Text(e.authors.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val facts = listOfNotNull(e.year?.toString(), languageName(e.language), if (e.borrowable) "Lent" else null, from)
+                val facts = listOfNotNull(
+                    e.year?.toString(), languageName(e.language), e.pages?.let { "$it pages" },
+                    e.rating?.let { r -> "★ " + String.format(Locale.getDefault(), "%.1f", r) },
+                    // a download's size, where the filter is about it
+                    filter.sizeOf(e)?.takeIf { bySize }?.let { fileSize(context, it) }, if (e.borrowable) "Lent" else null, from,
+                )
                 if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         leadingContent = { WebBookCover(e.thumbnail ?: e.cover, e.title, e.authors, covers, Modifier.width(48.dp).height(72.dp)) },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).alpha(if (unsure) 0.72f else 1f),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }

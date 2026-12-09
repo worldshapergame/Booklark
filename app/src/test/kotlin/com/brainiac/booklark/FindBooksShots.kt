@@ -32,9 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -46,14 +48,21 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import com.brainiac.booklark.core.format.BookFormat
+import com.brainiac.booklark.core.sources.Access
 import com.brainiac.booklark.core.sources.BookFile
+import com.brainiac.booklark.core.sources.BookFilter
 import com.brainiac.booklark.core.sources.CatalogEntry
+import com.brainiac.booklark.core.sources.Facet
+import com.brainiac.booklark.core.sources.FormatKind
+import com.brainiac.booklark.core.sources.Genre
+import com.brainiac.booklark.core.sources.Order
 import com.brainiac.booklark.sources.BookDownloads
 import com.brainiac.booklark.sources.Catalog
 import com.brainiac.booklark.ui.sources.AddCatalogFields
 import com.brainiac.booklark.ui.sources.BookSheet
 import com.brainiac.booklark.ui.sources.BookView
 import com.brainiac.booklark.ui.sources.DownloadBanner
+import com.brainiac.booklark.ui.sources.FilterSheetContent
 import com.brainiac.booklark.ui.sources.FindBooksScreen
 import com.brainiac.booklark.ui.sources.FindView
 import com.brainiac.booklark.ui.theme.BooklarkTheme
@@ -119,12 +128,16 @@ class FindBooksShots {
         repeat(8) { compose.waitForIdle(); Thread.sleep(120) }
     }
 
-    private fun screen(view: FindView, onPick: (Catalog) -> Unit = {}, onOpen: (CatalogEntry) -> Unit = {}, onRetry: () -> Unit = {}) {
+    private fun screen(
+        view: FindView, onPick: (Catalog) -> Unit = {}, onOpen: (CatalogEntry) -> Unit = {}, onRetry: () -> Unit = {},
+        onFilter: (BookFilter) -> Unit = {}, onEditFilter: () -> Unit = {}, onShowUnsure: (Boolean) -> Unit = {},
+    ) {
         compose.setContent {
             BooklarkTheme {
                 FindBooksScreen(
                     view, covers, onClose = {}, onBack = {}, onPick = onPick, onRemove = {}, onQuery = {}, onSearch = {},
                     onOpen = onOpen, onMore = {}, onRetry = onRetry, onAdd = {},
+                    onEditFilter = onEditFilter, onFilter = onFilter, onShowUnsure = onShowUnsure,
                 )
             }
         }
@@ -228,6 +241,110 @@ class FindBooksShots {
         captureScreenRoboImage("build/shots/find_problem.png")
         compose.onNodeWithText("Try again").performClick()
         assertEquals(1, retried)
+    }
+
+    /** Fantasy or science fiction in English, 200 pages or more, EPUBs, best rated first and then the longest. */
+    private val picky = BookFilter(
+        genres = setOf(Genre.FANTASY, Genre.SCIENCE_FICTION), languages = setOf("en"), pagesFrom = 200,
+        formats = setOf(FormatKind.EPUB), order = listOf(Order.RATED, Order.MOST_PAGES),
+    )
+
+    @Test fun filteredAndInOrder() {
+        val list = listOf(
+            book("The Hobbit", "J. R. R. Tolkien", 1937).copy(pages = 310, rating = 4.3, source = "openlibrary"),
+            book("A Princess of Mars", "Edgar Rice Burroughs", 1912).copy(pages = 326, rating = 4.1, source = "gutenberg"),
+            book("The Time Machine", "H. G. Wells", 1895).copy(pages = 212, rating = 3.9, source = "archive"),
+            book("The Worm Ouroboros", "E. R. Eddison", 1922, covered = false).copy(source = "gutenberg"),
+            book("Lilith", "George MacDonald", 1895).copy(source = "archive"),
+        )
+        var changed: BookFilter? = null
+        var editing = 0
+        var showing: Boolean? = null
+        screen(
+            FindView(
+                catalogs, Catalog.ALL, heading = "Matching your filters", entries = list, filter = picky,
+                unsure = 2, unknown = setOf(Facet.PAGES), showUnsure = true, unsureFrom = 3,
+            ),
+            onFilter = { changed = it }, onEditFilter = { editing++ }, onShowUnsure = { showing = it },
+        )
+        compose.onNodeWithText("Filters · 4").assertExists()
+        compose.onNodeWithText("Best rated, Most pages").assertExists()
+        compose.onNodeWithText("1937 · English · 310 pages · ★ 4.3 · Open Library").assertExists()
+        compose.onNodeWithText("2 more might match: their catalogue doesn't say how long they are.").assertExists()
+        compose.onNodeWithText("Might match: not known how long they are").assertExists()
+        captureScreenRoboImage("build/shots/find_filtered.png")
+        compose.onNodeWithContentDescription("Take away Fantasy").performClick()
+        assertEquals(picky.copy(genres = setOf(Genre.SCIENCE_FICTION)), changed)
+        compose.onNodeWithText("Filters · 4").performClick()
+        assertEquals(1, editing)
+        compose.onNodeWithText("Hide them").performClick()
+        assertEquals(false, showing)
+    }
+
+    @Test fun nothingMatchesSaysHowToGetBooksBack() {
+        var changed: BookFilter? = null
+        screen(
+            FindView(catalogs, Catalog.GUTENBERG, heading = "Matching your filters", filter = picky.copy(stars = 5, access = Access.BORROW)),
+            onFilter = { changed = it },
+        )
+        compose.onNodeWithText("Nothing matches these filters").assertExists()
+        captureScreenRoboImage("build/shots/find_filtered_nothing.png")
+        compose.onNodeWithText("Clear the filters").performClick()
+        assertEquals(BookFilter(), changed)
+    }
+
+    /** The filters' sheet, drawn in place (a sheet's window never comes to rest under Robolectric). */
+    private fun filters(start: BookFilter, onApply: (BookFilter) -> Unit = {}): () -> BookFilter {
+        var draft by mutableStateOf(start)
+        compose.setContent {
+            BooklarkTheme {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).padding(top = 40.dp), contentAlignment = Alignment.BottomCenter) {
+                    Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), tonalElevation = 1.dp) {
+                        Column {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+                            FilterSheetContent(draft, { draft = it }, { onApply(draft) }, Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        return { draft }
+    }
+
+    @Test fun filtersAreTappedTogether() {
+        var applied: BookFilter? = null
+        val draft = filters(picky) { applied = it }
+        compose.onNodeWithContentDescription("Order 1").assertExists()
+        compose.onNodeWithContentDescription("Order 2").assertExists()
+        captureScreenRoboImage("build/shots/find_filters.png")
+        // newest replaces nothing; oldest then replaces newest (they're opposites)
+        compose.onNodeWithText("Newest").performClick()
+        compose.onNodeWithText("Oldest").performClick()
+        assertEquals(listOf(Order.RATED, Order.MOST_PAGES, Order.OLDEST), draft().order)
+        compose.onNodeWithText("Mystery & crime").performScrollTo().performClick()
+        compose.onNodeWithText("Fantasy").performScrollTo().performClick()
+        assertEquals(setOf(Genre.SCIENCE_FICTION, Genre.MYSTERY), draft().genres)
+        compose.onNodeWithText("Show books").performClick()
+        assertEquals(draft(), applied)
+        compose.onNodeWithText("Clear all").performClick()
+        assertEquals(BookFilter(), draft())
+    }
+
+    /** Every filter at once, on a tall screen. */
+    @Test @Config(qualifiers = "w411dp-h3300dp-420dpi")
+    fun everyFilter() {
+        val draft = filters(picky.copy(yearFrom = 1900, yearTo = 1949, sizeTo = 999_999, stars = 4, access = Access.DOWNLOAD, author = "Tolkien"))
+        compose.onNodeWithText("From 200 pages").assertExists()
+        // the longest let go, then medium taken in: 100 to 599
+        compose.onNodeWithText("Very long").performClick()
+        compose.onNodeWithText("Medium").performClick()
+        compose.waitForIdle()
+        assertEquals(100 to 599, draft().pagesFrom to draft().pagesTo)
+        compose.onNodeWithText("Every kind (34)").performClick()
+        settle()
+        compose.onNodeWithText("100–599 pages").assertExists()
+        captureScreenRoboImage("build/shots/find_filters_all.png")
     }
 
     private fun sheet(view: BookView, download: BookDownloads.Download?, onFolder: () -> Unit = {}, onStop: () -> Unit = {}, onWeb: (String) -> Unit = {}) {
