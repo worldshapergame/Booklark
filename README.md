@@ -14,6 +14,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 - Bookshelf, grid and list views, with a "Continue reading" row.
 - Folders inside folders, drawn as folders holding their books. Breadcrumbs for going up; long-press to select; move, rename, delete, favourites, finished/unread.
 - Sorting by title, author, recent, added, progress or size. Search.
+- **Where books are kept** (⋮ menu): inside Booklark, where only it sees them (the default), or in the phone's **Documents › Booklark** or **Download › Booklark**, where the Files app and a computer over USB see them and they stay if Booklark is uninstalled. There each library folder is a real folder and each book is named "Title - Author.epub"; Booklark keeps them in step as you add, move, rename and delete books and folders. The dialog shows the folder's path, opens it in the Files app, and moves the books there or back in the background, with a notification. Android 11 and later need no permission for it; 10 and older ask for the storage permission once.
 - **Covers:** each book (or a whole selection) can show its own cover (the default), any page you pick from a thumbnail grid, or a generated title cover:
   - The book's own cover is the image an EPUB names, or else the first picture among its first six pages. Blank leaves are skipped. A book that opens with text alone (a title page, a notice, chapter one) has no cover of its own and gets a generated one. Books imported by older versions are looked at again once.
   - cloth, leather or linen with a gilt title;

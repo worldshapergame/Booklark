@@ -135,7 +135,8 @@ YouTube):
   off or in another app, with a media notification to pause or stop it. *Video:* open a book, tap Listen, turn the
   screen off and on, show the notification's controls.
 - **Data sync** (`dataSync`): downloading the voices, text recognition and translation models the user chooses, and
-  books from catalogues; translating a whole book on the phone (local file processing); on Android 14 and older,
+  books from catalogues; translating a whole book on the phone (local file processing); moving the library's book
+  files between Booklark and the phone's Documents or Download folder, when the user chooses; on Android 14 and older,
   also the work listed under media processing. Each shows its progress in a notification with a Stop button. *Video:*
   Voices and models → download a voice, show the notification; Find books → download a book.
 - **Media processing** (`mediaProcessing`, Android 15 and newer): making an audiobook (encoding audio, and video for

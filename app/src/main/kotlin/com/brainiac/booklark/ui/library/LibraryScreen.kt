@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -164,6 +165,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     var about by rememberSaveable { mutableStateOf(false) }
     var mods by rememberSaveable { mutableStateOf(false) }
     var voices by rememberSaveable { mutableStateOf(false) }
+    var booksPlace by rememberSaveable { mutableStateOf(false) }
     var audiobooks by rememberSaveable { mutableStateOf(false) }
     var audiobookOf by rememberSaveable { mutableStateOf<Long?>(null) }
     var scanning by rememberSaveable { mutableStateOf<ScanStart?>(null) }
@@ -310,6 +312,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
                     onMods = { mods = true },
                     onVoices = { voices = true },
                     onAudiobooks = { audiobooks = true },
+                    onPlace = { booksPlace = true },
                 )
             },
             floatingActionButton = {
@@ -355,6 +358,7 @@ fun LibraryScreen(model: LibraryModel, graph: AppGraph, onOpenBook: (Long) -> Un
     if (about) AboutDialog { about = false }
     if (mods) ModsDialog(graph) { mods = false }
     if (voices) VoicesDialog(graph) { voices = false }
+    if (booksPlace) BooksPlaceDialog(graph) { booksPlace = false }
     if (audiobooks) AudiobooksDialog(graph) { audiobooks = false }
     if (finding) FindBooksDialog(graph, ui.library, ui.folder, { finding = false }) { id -> finding = false; onOpenBook(id) }
     browsing?.let { start ->
@@ -418,7 +422,7 @@ private fun LibraryBar(
     onView: (LibraryView) -> Unit, onSort: (LibrarySort) -> Unit, onWood: (ShelfWood) -> Unit,
     onTheme: (ThemeMode) -> Unit, onCoverScale: (Int) -> Unit, onDefaultCover: (CoverMode) -> Unit,
     onBackup: () -> Unit = {}, onRestore: () -> Unit = {}, onAbout: () -> Unit = {}, onMods: () -> Unit = {},
-    onVoices: () -> Unit = {}, onAudiobooks: () -> Unit = {},
+    onVoices: () -> Unit = {}, onAudiobooks: () -> Unit = {}, onPlace: () -> Unit = {},
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -475,6 +479,7 @@ private fun LibraryBar(
                         HorizontalDivider()
                         DropdownMenuItem({ Text("Back up everything") }, { more = false; onBackup() }, leadingIcon = { Icon(Icons.Outlined.Backup, null) })
                         DropdownMenuItem({ Text("Bring back a backup") }, { more = false; onRestore() }, leadingIcon = { Icon(Icons.Outlined.Restore, null) })
+                        DropdownMenuItem({ Text("Where books are kept") }, { more = false; onPlace() }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
                         HorizontalDivider()
                         DropdownMenuItem({ Text("Audiobooks") }, { more = false; onAudiobooks() }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) })
                         DropdownMenuItem({ Text("Voices and models") }, { more = false; onVoices() }, leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null) })

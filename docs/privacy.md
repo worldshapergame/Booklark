@@ -68,7 +68,7 @@ Without a Gemini key, Booklark never contacts Gemini. Without the actions above,
 - **Notifications:** to show the progress of downloads and of books being made, and the controls for reading aloud.
 - **Foreground services:** to go on reading aloud, downloading, and making audiobooks, scans and translations while
   you use other apps.
-- **Storage (Android 9 and older only):** to save audiobooks and copies to your Downloads folder.
+- **Storage (Android 10 and older only):** to save audiobooks and copies to your Downloads folder, and to keep your books in Documents or Download when you choose to. On Android 11 and later neither needs a permission.
 
 ## Children
 

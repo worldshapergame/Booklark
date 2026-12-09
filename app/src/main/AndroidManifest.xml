@@ -10,7 +10,8 @@
     <!-- scanning pages: asked for only when pages are scanned; phones without a camera can still make books from photos -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- audiobooks are saved to Downloads, which Android 9 and older let an app write to only with this -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- audiobooks and copies to Downloads on Android 9 and older; books kept in Documents or Download on 10 and older -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- downloading a voice model (hundreds of megabytes) in the background, shown in the notification -->
@@ -31,6 +32,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"

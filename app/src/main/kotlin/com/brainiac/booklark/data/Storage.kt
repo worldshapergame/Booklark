@@ -5,9 +5,16 @@ import android.graphics.Bitmap
 import android.os.Build
 import java.io.File
 
-/** Where the app keeps book files, covers and scratch space (all private to the app). */
+/**
+ * Where the app keeps book files, covers and scratch space: all private to the app, but for the books' own files when
+ * the library is kept in a folder of the phone ([places]).
+ */
 class Storage(context: Context) {
+    /** Book files kept inside Booklark: all of them, unless the library is kept elsewhere (then those just added, and converted copies). */
     val books = File(context.filesDir, "books").apply { mkdirs() }
+
+    /** Which book files are in a folder of the phone others see, and where. */
+    val places = BookPlaces(File(context.filesDir, "book-places.json"))
     val covers = File(context.filesDir, "covers").apply { mkdirs() }
     /** Fonts the reader imported. */
     val fonts = File(context.filesDir, "fonts").apply { mkdirs() }
@@ -27,7 +34,8 @@ class Storage(context: Context) {
     /** Books' pictures made larger and sharper as they are read: out of backups too, as they can be made again. */
     val enhanced = File(context.noBackupFilesDir, "enhanced")
 
-    fun book(name: String) = File(books, name)
+    /** The book file stored as [name]: in the phone's folder when it was put there, else inside Booklark. */
+    fun book(name: String): File = places.file(name) ?: File(books, name)
     fun cover(name: String) = File(covers, name)
 
     /**

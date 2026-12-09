@@ -9,6 +9,7 @@ import com.brainiac.booklark.data.AppDatabase
 import com.brainiac.booklark.data.Backups
 import com.brainiac.booklark.data.Fonts
 import com.brainiac.booklark.data.Importer
+import com.brainiac.booklark.data.LibraryPlaces
 import com.brainiac.booklark.data.LibraryRepository
 import com.brainiac.booklark.data.SettingsStore
 import com.brainiac.booklark.data.Storage
@@ -40,11 +41,13 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 
 /** The app's long-lived parts, made once. */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class AppGraph(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db = AppDatabase.open(app)
@@ -54,7 +57,13 @@ class AppGraph(app: Application) {
     val fonts = Fonts(storage.fonts).also { f -> scope.launch { f.refresh() } }
     val backups = Backups(db, storage, settings, File(app.filesDir, "waiting-notes.json"), fonts)
     val importer = Importer(app, db, storage, library, scope, backups::claim)
+    /** Where the books' files are kept, and keeping them there as the library changes. */
+    val libraryPlaces = LibraryPlaces(app, storage)
     init {
+        // books kept in a folder of the phone are put where the library says, a moment after each change
+        scope.launch {
+            library.library.debounce(1_500).collect { lib -> runCatching { libraryPlaces.arrange(lib) } }
+        }
         // books imported by older versions may show a blank leaf or a title page as their cover: look again, once
         scope.launch {
             if (!settings.coversFound()) {
