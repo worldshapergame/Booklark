@@ -40,7 +40,10 @@ failed() {
   grep -E "TestRunner|AndroidJUnitRunner|MonitoringInstr|TestRequestBuilder|ClassPathScanner|AndroidRuntime" "$out/logcat.txt" | tail -n 200
   echo "--- the device's log from the last test's start"
   from=$(grep -n "TestRunner: started:" "$out/logcat.txt" | tail -n 1 | cut -d: -f1)
-  tail -n +"${from:-1}" "$out/logcat.txt" | grep -vE " V (WindowManager|WindowManagerShell)" | head -n 600
+  tail -n +"${from:-1}" "$out/logcat.txt" | grep -vE " V (WindowManager|WindowManagerShell)" | head -n 300
+  # and how it ended: the last thing the device said (before a crash, or before the emulator went away)
+  echo "--- the device's log, its last lines"
+  tail -n +"${from:-1}" "$out/logcat.txt" | grep -vE " V (WindowManager|WindowManagerShell)|ConstraintSet|MediaControlGatt" | tail -n 300
   echo "--- the device's log, errors before that"
   grep -E " [EF] |AndroidRuntime|lowmemorykiller|am_kill|am_crash|Watchdog" "$out/logcat.txt" | tail -n 100
 }
