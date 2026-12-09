@@ -40,11 +40,26 @@ failed() {
 here() { [ "$(timeout 15 adb get-state 2>/dev/null)" = device ]; }
 # the build the tests run on: the job asks for the release build, as R8 leaves it
 build=${ORG_GRADLE_PROJECT_booklarkTestBuildType:-debug}
+# what a go ran, from its JUnit report: a go that ran no test at all (Gradle still says it passed) counts as failed
+counted() {
+  local xml tests=0 n
+  for xml in $(find app/build/outputs/androidTest-results -name '*.xml' 2>/dev/null); do
+    grep -o '<testsuite [^>]*>' "$xml" | sed 's/^/    /'
+    n=$(grep -o '<testsuite [^>]*>' "$xml" | grep -o ' tests="[0-9]*"' | grep -o '[0-9]*' | head -n 1)
+    tests=$((tests + ${n:-0}))
+  done
+  echo "    $tests tests ran"
+  [ "$tests" -gt 0 ]
+}
 run() {
   local name=$1; shift
   echo "=== $name"
+  rm -rf app/build/outputs/androidTest-results
   if ! gradle --no-daemon ":app:connected${build^}AndroidTest" "$@"; then
     failed "$name"
+    status=1
+  elif ! counted; then
+    failed "$name (no test ran)"
     status=1
   fi
 }
