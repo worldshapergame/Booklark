@@ -8,7 +8,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Log
-import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.test.core.app.ActivityScenario
@@ -184,12 +183,14 @@ class ScanTest {
 
     /**
      * The phone's own camera (the emulator's pretend one): what it sees is looked at, and a photo is taken. The camera
-     * is shown on a screen as in the app: CameraX's controller binds nothing until a preview is attached to it.
+     * is shown on a screen as in the app: CameraX's controller binds nothing until a preview is attached to it. The
+     * screen is Booklark's own, with the preview put in its place: a bare ComponentActivity is only declared in debug
+     * builds (Compose's test manifest), and these tests also run on the release build.
      */
     @Test fun theCameraIsLookedThroughAndTakesAPhoto() = runBlocking<Unit> {
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.CAMERA)
         val camera = withContext(Dispatchers.Main) { PageCamera(app) }
-        ActivityScenario.launch(ComponentActivity::class.java).use { screen ->
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
             try {
                 screen.onActivity { activity ->
                     val preview = PreviewView(activity).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }

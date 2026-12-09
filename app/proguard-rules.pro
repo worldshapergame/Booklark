@@ -25,6 +25,7 @@
 -keep class org.apache.commons.compress.archivers.sevenz.SevenZOutputFile { *; }
 -keep class org.apache.commons.compress.archivers.tar.TarArchiveOutputStream { *; }
 -keep class org.apache.commons.compress.archivers.tar.TarArchiveEntry { public <init>(java.lang.String); }
+-keep class okhttp3.OkHttpClient { public <init>(); }
 -keep class kotlinx.serialization.json.JsonArray { public <methods>; }
 -keep class kotlinx.serialization.json.JsonElementKt { public <methods>; }
 -keep class androidx.camera.view.CameraController { public <methods>; }
