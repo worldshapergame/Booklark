@@ -24,3 +24,11 @@
 -keep class androidx.concurrent.futures.** { *; }
 -keep class org.apache.commons.compress.archivers.sevenz.SevenZOutputFile { *; }
 -keep class org.apache.commons.compress.archivers.tar.TarArchiveOutputStream { *; }
+-keep class org.apache.commons.compress.archivers.tar.TarArchiveEntry { public <init>(java.lang.String); }
+-keep class kotlinx.serialization.json.JsonArray { public <methods>; }
+-keep class kotlinx.serialization.json.JsonElementKt { public <methods>; }
+-keep class androidx.camera.view.CameraController { public <methods>; }
+-keep class androidx.camera.view.LifecycleCameraController { public <methods>; }
+# the test runner itself calls Trace, which R8 otherwise empties (its calls inlined) and fills with other
+# classes' static methods: the app then stopped before any test, and Gradle took that for a pass
+-keep class androidx.tracing.Trace { public static <methods>; }
