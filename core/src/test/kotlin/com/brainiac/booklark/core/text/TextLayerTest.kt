@@ -209,4 +209,26 @@ class TextLayerTest {
         assertSame(page, TextLayer.rebuild(page))
         assertFalse(TextLayer.hidden(page))
     }
+
+    @Test
+    fun aScanUnderItsOwnWordsIsNotKeptAsAPicture() {
+        val rnd = Random(3)
+        // a title page: a few lines read off the scan, which the words stand for
+        val title = page(listOf(
+            row("THE BOOK OF THE".split(' '), 120f, 14f, 60f, true, rnd),
+            row("OLD MILL".split(' '), 150f, 14f, 90f, true, rnd),
+            row("with notes by the miller's daughter".split(' '), 200f, 8f, 50f, true, rnd),
+        ), breaks = setOf(3, 5))
+        assertTrue(Reflow(listOf(TextLayer.rebuild(title))).pictures.isEmpty())
+        // a plate with its caption: the picture is the point
+        val plate = page(listOf(row("The mill in 1890".split(' '), 480f, 8f, 80f, true, rnd)), breaks = emptySet())
+        assertEquals(1, Reflow(listOf(TextLayer.rebuild(plate))).pictures.size)
+        // pictures laid over each other (a scan's background and its letters) are saved as one
+        val layered = FlowPage(3, 332f, 516f, listOf(
+            FlowBlock.Picture(1, 0f, 0f, 332f, 516f), FlowBlock.Picture(2, 2f, 1f, 330f, 515f), FlowBlock.Picture(3, 40f, 40f, 140f, 140f),
+        ))
+        assertEquals(listOf(1), Reflow(listOf(layered)).pictures.map { it.second.id })
+        val apart = FlowPage(3, 332f, 516f, listOf(FlowBlock.Picture(1, 20f, 20f, 300f, 200f), FlowBlock.Picture(2, 20f, 260f, 300f, 480f)))
+        assertEquals(listOf(1, 2), Reflow(listOf(apart)).pictures.map { it.second.id })
+    }
 }

@@ -193,9 +193,28 @@ class Reflow(private val pages: List<FlowPage>, printed: Boolean = true) {
     /** Page [page]'s running heads and feet, left out of the flow: not page numbers or turned lines. */
     fun running(page: FlowPage): List<FlowLine> = page.lines().filter { it in furniture && it !in numbers && it.horizontal }.toList()
 
-    /** The pictures worth keeping, page by page: not specks or ornaments, not a scan lying under its own text. */
+    /**
+     * The pictures worth keeping, page by page: not specks or ornaments, not a scan lying under its own text, and one
+     * picture for pictures laid over each other (a scan's background and its letters, say), since a picture is saved
+     * as it shows on the page, with whatever lies over it.
+     */
     val pictures: List<Pair<Int, FlowBlock.Picture>> by lazy {
-        pages.flatMap { p -> p.blocks.filterIsInstance<FlowBlock.Picture>().filter { keeps(p, it) }.map { p.index to it } }
+        pages.flatMap { p ->
+            val kept = ArrayList<FlowBlock.Picture>()
+            for (pic in p.blocks.filterIsInstance<FlowBlock.Picture>().filter { keeps(p, it) }.sortedByDescending { area(it) }) {
+                if (kept.none { covered(pic, it) }) kept += pic
+            }
+            p.blocks.filterIsInstance<FlowBlock.Picture>().filter { it in kept }.map { p.index to it }
+        }
+    }
+
+    private fun area(pic: FlowBlock.Picture) = (pic.x1 - pic.x0) * (pic.y1 - pic.y0)
+
+    /** Whether most of [pic] lies under (or over) [by]. */
+    private fun covered(pic: FlowBlock.Picture, by: FlowBlock.Picture): Boolean {
+        val w = minOf(pic.x1, by.x1) - maxOf(pic.x0, by.x0)
+        val h = minOf(pic.y1, by.y1) - maxOf(pic.y0, by.y0)
+        return w > 0f && h > 0f && w * h >= 0.85f * area(pic)
     }
 
     private fun keeps(page: FlowPage, pic: FlowBlock.Picture): Boolean {
@@ -204,7 +223,10 @@ class Reflow(private val pages: List<FlowPage>, printed: Boolean = true) {
         if (w < 36f || h < 36f) return false
         val share = w * h / (page.width * page.height).coerceAtLeast(1f)
         if (share < 0.01f) return false
-        if (share > 0.6f && page.lines().sumOf { l -> if (l in furniture) 0 else l.text.count { it.isLetter() } } > 150) return false
+        val letters = page.lines().sumOf { l -> if (l in furniture) 0 else l.text.count { it.isLetter() } }
+        if (share > 0.6f && letters > 150) return false
+        // a scan whose words were read and laid over it: the words stand for it, unless they are only a caption
+        if (share > 0.5f && letters > 40 && TextLayer.hidden(page)) return false
         return true
     }
 

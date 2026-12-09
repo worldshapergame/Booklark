@@ -124,6 +124,8 @@ import com.brainiac.booklark.enhance.CopyPlan
 import com.brainiac.booklark.doc.Reflowed
 import com.brainiac.booklark.data.Storage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -198,8 +200,15 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     /** A PDF (not a comic) whose text can be reflowed, and whether it is shown that way. */
     val canReflow = !pdf.reflowable && book.format !in naturalFormats
     var reflow by mutableStateOf(canReflow && book.reflow)
-    /** How far reflowing has got, while it is being done. */
+    /** How far reflowing has got, while it is being done (and nothing can be shown until it is). */
     var reflowing by mutableStateOf<Float?>(null)
+        private set
+    /** The pages around the reader's, reflowed by themselves, shown while the whole book is reflowed. */
+    private var part: Reflowed.Part? = null
+    /** Parts no longer shown, closed once nothing draws them. */
+    private val retired = ArrayList<Reflowed.Part>()
+    /** The whole book being reflowed in the background while a part of it is read. */
+    var whole by mutableStateOf<Reflowed.Whole?>(null)
         private set
     var reflowProblem by mutableStateOf<String?>(null)
     /** Whether [mu] is the book as it is to be read (a book kept reflowed is first reflowed). */
@@ -239,17 +248,84 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     var rightToLeft by mutableStateOf(book.rightToLeft)
     private var version = 0
 
-    /** Shows the PDF's pages, or its text reflowed (reflowing it first if that hasn't been done). */
-    suspend fun show(storage: Storage, reflow: Boolean) {
+    private fun told(p: Float) { if (p >= 1f || p - (reflowing ?: 0f) >= 0.01f) reflowing = p }
+
+    /**
+     * Shows the PDF's pages, or its text reflowed: the whole book when that has been done, else the pages around the
+     * reader's at once (the rest follows, see [follow]), or, when those have no text, the whole book once it is made.
+     */
+    suspend fun show(storage: Storage, scope: CoroutineScope, reflow: Boolean) {
         try {
-            base = if (!reflow) pdf else reflowed ?: run {
-                reflowing = 0f
-                try {
-                    Reflowed.open(storage, book, pdf) { p -> if (p >= 1f || p - (reflowing ?: 0f) >= 0.01f) reflowing = p }
-                } finally { reflowing = null }
-            }.also { reflowed = it }
+            base = when {
+                !reflow -> pdf
+                reflowed != null -> reflowed!!
+                part != null -> part!!.mu
+                Reflowed.ready(storage, book) -> Reflowed.open(storage, book, pdf).also { reflowed = it }
+                else -> {
+                    reflowing = 0f
+                    try {
+                        // the book opens at its ribbon the first time, if it has one (see relayout)
+                        val at = (if (version == 0) ribbon ?: anchor else anchor)?.page ?: 0
+                        val p = Reflowed.openPart(storage, book, pdf, at, progress = ::told)
+                        if (p != null) { part = p; p.mu }
+                        else {
+                            // nothing to read there yet (a cover, plates, or no text in the book at all): the whole book first
+                            reflowing = 0f
+                            Reflowed.whole(scope, storage, book).await(::told)
+                            Reflowed.open(storage, book, pdf).also { reflowed = it }
+                        }
+                    } finally { reflowing = null }
+                }
+            }
             if (shownView == null) mu = base
         } finally { ready = true }
+    }
+
+    /**
+     * While a part of the book is shown: the whole book is reflowed in the background and shown in its place at a page
+     * turn (at once while it is read aloud, [voice]), keeping the place; reading on past the pages reflowed (or back
+     * before them) reflows the pages there first.
+     */
+    suspend fun follow(storage: Storage, scope: CoroutineScope, voice: () -> Boolean) = coroutineScope {
+        if (part == null) return@coroutineScope
+        val w = Reflowed.whole(scope, storage, book)
+        whole = w
+        val count = pdf.pageCount()
+        val ahead = launch {
+            snapshotFlow { turns }.collect {
+                val p = part ?: return@collect
+                val at = anchor?.page ?: return@collect
+                val near = (at >= p.pages.last - 1 && p.pages.last < count - 1) || (at <= p.pages.first && p.pages.first > 0)
+                if (!near || !reflow) return@collect
+                val next = Reflowed.openPart(storage, book, pdf, at, before = 3, after = 12) ?: return@collect
+                if (!reflow || part !== p) { next.close(); return@collect }
+                part = next
+                retired += p
+                base = next.mu
+                if (shownView == null) mu = base
+            }
+        }
+        try {
+            w.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // the whole book couldn't be reflowed: the parts go on being read as they are
+            whole = null
+            ahead.join()
+            return@coroutineScope
+        }
+        val full = Reflowed.open(storage, book, pdf)
+        ahead.cancel()
+        val t = turns
+        if (!voice()) snapshotFlow { turns to voice() }.first { (n, v) -> n != t || v }
+        if (!reflow) { full.close(); return@coroutineScope }
+        reflowed = full
+        part?.let { retired += it }
+        part = null
+        whole = null
+        base = full
+        if (shownView == null) mu = base
     }
 
     /** How [m] is translated, when it is a translated book. */
@@ -283,6 +359,7 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     fun closeHidden(now: MuBook) {
         val gone = synchronized(views) { views.keys.filter { it !== now && it !== shownView }.onEach { views.remove(it) } }
         for (m in gone) m.close()
+        retired.filter { it.mu !== now && it.mu !== base }.forEach { retired.remove(it); it.close() }
     }
 
     /**
@@ -302,6 +379,8 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     fun close() {
         pdf.close()
         reflowed?.close()
+        part?.close()
+        retired.forEach { it.close() }
         synchronized(views) { views.keys.toList().also { views.clear() } }.forEach { it.close() }
     }
 }
@@ -406,7 +485,8 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
     LaunchedEffect(s.reflow) {
         if (!s.canReflow) return@LaunchedEffect
         try {
-            s.show(graph.storage, s.reflow)
+            s.show(graph.storage, graph.scope, s.reflow)
+            if (s.reflow) s.follow(graph.storage, graph.scope) { graph.narrator.state.value?.let { it.book == s.book.id && it.playing } == true }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -514,6 +594,10 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             )
         }
         s.reflowing?.let { p -> ReflowingCard(p, Modifier.align(Alignment.Center)) }
+        s.whole?.let { w ->
+            val p by w.progress.collectAsStateWithLifecycle()
+            if (s.mu.origin?.window != null) ReflowingRest(p, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp))
+        }
         if ((busy || s.translating) && l != null) CircularProgressIndicator(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(18.dp),
             color = Color(prefs.theme.ink).copy(alpha = 0.5f), strokeWidth = 2.dp,
@@ -657,7 +741,12 @@ private fun Pages(
     suspend fun save(page: Int) {
         val pos = mu.positionOf(page)
         s.anchor = pos
-        graph.library.savePosition(id, pos.format(), Ribbon.progress(ribbon, page, laid.pages), laid.pages)
+        // a part of the book reflowed by itself: how far through the PDF's pages, not through the part's
+        val part = mu.origin?.takeIf { it.window != null }
+        if (part != null) {
+            val at = ribbon?.let { mu.originOf(it) } ?: pos.page
+            graph.library.savePosition(id, pos.format(), Ribbon.progress(null, at, part.pdfPages), part.pdfPages)
+        } else graph.library.savePosition(id, pos.format(), Ribbon.progress(ribbon, page, laid.pages), laid.pages)
     }
     suspend fun storeRibbon(page: Int?) {
         val pos = page?.let { mu.positionOf(it) }
@@ -1650,13 +1739,24 @@ internal fun ReflowingCard(progress: Float, modifier: Modifier = Modifier) {
         Column(Modifier.padding(20.dp)) {
             Text("Reflowing the text", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Laying the PDF out like an ebook, without its running heads and page numbers. This is done once.",
+                "Laying the PDF out like an ebook, without its running heads and page numbers: the pages around yours first.",
                 Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodySmall, color = ChromeInk.copy(alpha = 0.75f),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LinearProgressIndicator({ progress }, Modifier.weight(1f), color = ChromeInk, trackColor = ChromeInk.copy(alpha = 0.2f))
                 Text("  ${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
             }
+        }
+    }
+}
+
+/** Shown while the pages around the reader's are read and the rest of the book is still being reflowed. */
+@Composable
+internal fun ReflowingRest(progress: Float, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(50), color = Chrome.copy(alpha = 0.85f), contentColor = ChromeInk) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator({ progress }, Modifier.size(14.dp), color = ChromeInk, trackColor = ChromeInk.copy(alpha = 0.25f), strokeWidth = 2.dp)
+            Text("  Reflowing the rest of the book · ${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

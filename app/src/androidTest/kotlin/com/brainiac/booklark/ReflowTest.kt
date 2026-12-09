@@ -86,4 +86,40 @@ class ReflowTest {
         }
         graph.library.deleteBooks(listOf(id))
     }
+
+    @Test fun thePagesAroundTheReader_sAreReflowedFirst() = runBlocking<Unit> {
+        val dir = File(app.cacheDir, "fixtures-reflow-part").apply { deleteRecursively(); mkdirs() }
+        val made = Fixtures.printedPdf(File(dir, "part.pdf"))
+        val id = graph.importer.importFile(made.file, "part.pdf", null)!!
+        val book = graph.library.book(id)!!
+        MuBook.open(graph.storage, book).use { pdf ->
+            val part = Reflowed.openPart(graph.storage, book, pdf, 2, before = 1, after = 0)!!
+            val pos = part.use {
+                assertEquals(1..2, part.pages)
+                assertFalse("only the pages around the reader's are reflowed", Reflowed.ready(graph.storage, book))
+                val mu = part.mu
+                mu.layout(200f, 260f, 13f)
+                val text = Normalized((0 until mu.pageCount()).map { mu.text(it).text }.joinToString("\n")).text
+                assertFalse("the first page isn't in it", "Chapter One" in text)
+                assertTrue("the paragraph goes on over the page (${made.across})", made.across in text)
+                val r = mu.pageOf(ReadingPosition(2))
+                assertEquals(2, mu.originOf(r))
+                mu.positionOf(r).also { assertEquals(2, it.page) }
+            }
+            assertTrue("a part closed lets its files go", graph.storage.reflowed.listFiles().orEmpty().none { "part" in it.name })
+
+            // the whole book, made in the background, finds the same place
+            var told = 0f
+            Reflowed.whole(graph.scope, graph.storage, book).await { told = it }
+            assertEquals(1f, told)
+            assertTrue(Reflowed.ready(graph.storage, book))
+            Reflowed.open(graph.storage, book, pdf).use { full ->
+                full.layout(200f, 260f, 13f)
+                val f = full.pageOf(pos)
+                assertEquals(2, full.originOf(f))
+                assertTrue(com.brainiac.booklark.core.text.Quotes.find(com.brainiac.booklark.core.text.TextQuote(pos.quote!!, "", ""), full.text(f).text) != null)
+            }
+        }
+        graph.library.deleteBooks(listOf(id))
+    }
 }

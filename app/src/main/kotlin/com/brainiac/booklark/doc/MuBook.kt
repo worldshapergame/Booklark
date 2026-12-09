@@ -358,7 +358,14 @@ class MuBook private constructor(
         val along = position.along
         // a page number alone: of the PDF, for a reflowed one
         val byPage = if (origin != null) pageOfOrigin(position.page).coerceIn(0, last) else position.page.coerceIn(0, last)
-        if (!reflowable || chapter == null || along == null) return byPage
+        if (!reflowable) return byPage
+        val origin = origin
+        if (origin != null) {
+            // a reflowed PDF: from where the PDF page's text begins (the same in the whole book and in a part of it)
+            val quote = position.quote ?: return byPage
+            return Relocate.find(quote, Relocate.order(byPage, 0, last)) { p -> runCatching { text(p, keep = false).text }.getOrNull() } ?: byPage
+        }
+        if (chapter == null || along == null) return byPage
         val (start, count) = run { d ->
             val c = chapter.coerceIn(0, (d.countChapters() - 1).coerceAtLeast(0))
             d.pageNumberFromLocation(Location(c, 0)) to d.countPages(c)
@@ -377,7 +384,10 @@ class MuBook private constructor(
     suspend fun outline(): List<TocEntry> {
         // a reflowed PDF has the PDF's contents, each entry where its page's text begins; or, without any, its headings
         val o = origin
-        if (o != null && o.toc.isNotEmpty()) return o.toc.map { it.copy(page = if (it.page < 0) -1 else pageOfOrigin(it.page)) }
+        if (o != null && o.toc.isNotEmpty()) {
+            // in a part of the book reflowed by itself, only what it holds can be gone to
+            return o.toc.map { it.copy(page = if (it.page < 0 || o.window?.contains(it.page) == false) -1 else pageOfOrigin(it.page)) }
+        }
         return ownOutline()
     }
 

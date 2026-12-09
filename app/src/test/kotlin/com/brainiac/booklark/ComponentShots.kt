@@ -74,6 +74,7 @@ import com.brainiac.booklark.core.reading.PageTurn
 import com.brainiac.booklark.ui.reader.ReaderBottomBar
 import com.brainiac.booklark.ui.reader.ReaderSettingsContent
 import com.brainiac.booklark.ui.reader.ReflowingCard
+import com.brainiac.booklark.ui.reader.ReflowingRest
 import com.brainiac.booklark.ui.reader.StatusLine
 import com.brainiac.booklark.ui.reader.ReaderTopBar
 import com.brainiac.booklark.ui.reader.RibbonOnPage
@@ -226,6 +227,18 @@ class ComponentShots {
             }
         }
         compose.onRoot().captureRoboImage("build/shots/reader_reflowing.png")
+    }
+
+    @Test fun reflowingTheRestOfAPdf() {
+        compose.setContent {
+            BooklarkTheme {
+                Box(Modifier.fillMaxSize()) {
+                    FakePage(Color(0xFFFFFFFF), Color(0xFF111111))
+                    ReflowingRest(0.37f, Modifier.align(Alignment.TopCenter).padding(top = 32.dp))
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/shots/reader_reflowing_rest.png")
     }
 
     @Test fun readerPdfWithThumbnails() {

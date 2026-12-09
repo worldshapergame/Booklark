@@ -14,12 +14,21 @@ import com.brainiac.booklark.core.text.FlowLine
 import com.brainiac.booklark.core.text.FlowPage
 import com.brainiac.booklark.core.text.FlowSpan
 import com.brainiac.booklark.core.text.PageTextBuilder
+import com.brainiac.booklark.core.text.PictureLook
 import com.brainiac.booklark.core.text.Reflow
 import com.brainiac.booklark.core.text.TextLayer
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.Storage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,13 +36,17 @@ import java.io.File
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
-/** For a reflowed PDF: which of the PDF's pages have text (or a picture) to find, and the PDF's own contents. */
-class Origin(val anchored: IntArray, val pdfPages: Int, val toc: List<TocEntry>)
+/**
+ * For a reflowed PDF: which of the PDF's pages have text (or a picture) to find, and the PDF's own contents. [window]:
+ * the PDF's pages this text holds, when only those around the reader have been reflowed yet ([Reflowed.openPart]).
+ */
+class Origin(val anchored: IntArray, val pdfPages: Int, val toc: List<TocEntry>, val window: IntRange? = null)
 
 /**
  * PDFs shown as flowing text, laid out like an EPUB at the reader's type size. The PDF's text is read page by page,
  * turned into one XHTML document by [Reflow] (running heads and page numbers left out, paragraphs joined over pages)
- * and kept with its pictures in the app's cache, so it is made once per book.
+ * and kept with its pictures in the app's cache, so it is made once per book. The pages around the reader are
+ * reflowed first, at once ([openPart]), and the whole book meanwhile in the background ([whole]).
  */
 object Reflowed {
     /** The PDF has no text to reflow: its pages are pictures (a scan without OCR). */
@@ -45,9 +58,10 @@ object Reflowed {
     /** The folder [book]'s reflowed text and pictures are kept in. */
     internal fun folder(storage: Storage, book: BookEntity) = File(storage.reflowed, "${prefix(book)}v${Reflow.VERSION}")
     private fun prefix(book: BookEntity) = book.contentHash.take(24) + "-"
+    private fun partPrefix(book: BookEntity) = prefix(book) + "part"
 
     /** Whether [book] has been reflowed already (and opens at once). */
-    fun ready(storage: Storage, book: BookEntity): Boolean = File(folder(storage, book), XHTML).isFile
+    fun ready(storage: Storage, book: BookEntity): Boolean = File(folder(storage, book), XHTML).isFile && File(folder(storage, book), PAGES).isFile
 
     /** Forgets [book]'s reflowed text, as when the book leaves the library. */
     fun forget(storage: Storage, book: BookEntity) {
@@ -66,19 +80,118 @@ object Reflowed {
     /**
      * Makes [book]'s reflowed text (in [folder], as [XHTML]) if that hasn't been done, and says how its pages answer
      * to the book's. [pdf] can be any book MuPDF lays out: one laid out for the screen is reflowed from its pages.
+     * While the whole book is being made in the background ([whole]), that is waited for instead.
      */
     suspend fun prepare(storage: Storage, book: BookEntity, pdf: MuBook, progress: (Float) -> Unit = {}): Origin {
         val dir = folder(storage, book)
+        synchronized(wholes) { wholes[dir.name] }?.await(progress)
         // one at a time: a reflow given up on (the switch turned off and on again) finishes clearing up first
-        making.withLock { if (!File(dir, XHTML).isFile || !File(dir, PAGES).isFile) make(storage, book, pdf, dir, progress) }
+        making.withLock { if (!ready(storage, book)) make(storage, book, pdf, dir, progress) }
         val anchored = File(dir, PAGES).readText().split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
         return Origin(anchored, pdf.pageCount(), runCatching { pdf.outline() }.getOrDefault(emptyList()))
     }
 
     private val making = Mutex()
 
+    /** The whole book being reflowed in the background, and how far it has got. */
+    class Whole internal constructor(private val job: Deferred<Unit>, val progress: StateFlow<Float>) {
+        /** Waits until it is done (throwing what stopped it), telling [progress] how far it gets meanwhile. */
+        suspend fun await(progress: (Float) -> Unit = {}) = coroutineScope {
+            val told = launch { this@Whole.progress.collect { progress(it) } }
+            try { job.await() } finally { told.cancel() }
+        }
+    }
+
+    private val wholes = HashMap<String, Whole>()
+
+    /**
+     * [book]'s whole text reflowed in [scope] (going on when the reader closes), from a copy of the PDF of its own so
+     * the pages on screen aren't kept waiting; the one already under way if it is. Done at once when it was before.
+     */
+    fun whole(scope: CoroutineScope, storage: Storage, book: BookEntity): Whole = synchronized(wholes) {
+        val dir = folder(storage, book)
+        wholes[dir.name]?.let { return it }
+        val progress = MutableStateFlow(if (ready(storage, book)) 1f else 0f)
+        val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            try {
+                MuBook.open(storage, book).use { pdf ->
+                    making.withLock { if (!ready(storage, book)) make(storage, book, pdf, dir) { progress.value = it } }
+                }
+                progress.value = 1f
+            } finally {
+                synchronized(wholes) { wholes.remove(dir.name) }
+            }
+        }
+        Whole(job, progress).also { wholes[dir.name] = it; job.start() }
+    }
+
+    /** The pages of the PDF around the reader's, reflowed by themselves ([openPart]); closing it lets its files go. */
+    class Part internal constructor(val mu: MuBook, val pages: IntRange, private val dir: File) : java.io.Closeable {
+        override fun close() {
+            mu.close()
+            synchronized(open) { open.remove(dir.name) }
+            dir.deleteRecursively()
+        }
+    }
+
+    /** The parts open now, kept when stale ones are cleared away. */
+    private val open = HashSet<String>()
+
+    /**
+     * The PDF's pages around [page] (from [before] pages before it to [after] after it, or on until there is text
+     * enough) reflowed at once and opened as flowing text, to be read while the whole book is being made; null when
+     * those pages have no text (the book may have none). [progress] is told how far along it is (0..1).
+     */
+    suspend fun openPart(
+        storage: Storage, book: BookEntity, pdf: MuBook, page: Int, before: Int = 2, after: Int = 8, progress: (Float) -> Unit = {},
+    ): Part? = withContext(Dispatchers.Default) {
+        val count = pdf.pageCount()
+        if (count <= 0) return@withContext null
+        val first = (page - before).coerceIn(0, count - 1)
+        var last = (page + after).coerceIn(first, count - 1)
+        val pages = ArrayList<FlowPage>()
+        var i = first
+        while (i <= last) {
+            coroutineContext.ensureActive()
+            pages += runCatching { pdf.flowPage(i) }.getOrElse { FlowPage(i, 1f, 1f, emptyList()) }
+            progress(0.8f * pages.size / (last - first + 1))
+            // blank leaves, a cover, plates: read on until there is something to show
+            if (i == last && last < count - 1 && pages.size < 40 && Reflow(pages).letters < 400) last++
+            i++
+        }
+        val reflow = Reflow(pages)
+        if (reflow.letters < 40) return@withContext null
+        val name = "${partPrefix(book)}${Reflow.VERSION}-$first-$last"
+        val dir = File(storage.reflowed, name)
+        synchronized(open) {
+            // parts left by a reader closed before it could clear them away
+            storage.reflowed.listFiles { f -> f.name.startsWith(partPrefix(book)) && f.name.removeSuffix(".part") !in open && f.name.removeSuffix(".part") != name }?.forEach { it.deleteRecursively() }
+            open += name
+        }
+        try {
+            if (!File(dir, PAGES).isFile) {
+                val work = File(storage.reflowed, "$name.part").apply { deleteRecursively(); mkdirs() }
+                try {
+                    write(pdf, reflow, book, work) { progress(0.8f + 0.2f * it) }
+                    dir.deleteRecursively()
+                    if (!work.renameTo(dir)) error("The reflowed pages couldn't be saved")
+                } finally { work.deleteRecursively() }
+            }
+            val anchored = File(dir, PAGES).readText().split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
+            val origin = Origin(anchored, count, runCatching { pdf.outline() }.getOrDefault(emptyList()), first..last)
+            val mu = MuBook.open(File(dir, XHTML), "application/xhtml+xml").also { it.origin = origin }
+            progress(1f)
+            Part(mu, first..last, dir)
+        } catch (e: Throwable) {
+            synchronized(open) { open.remove(name) }
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+
     private suspend fun make(storage: Storage, book: BookEntity, pdf: MuBook, dir: File, progress: (Float) -> Unit) = withContext(Dispatchers.Default) {
-        forget(storage, book)
+        // an older version's text, if any (the parts being read stay)
+        storage.reflowed.listFiles { f -> f.name.startsWith(prefix(book) + "v") }?.forEach { it.deleteRecursively() }
         val work = File(storage.reflowed, dir.name + ".part").apply { deleteRecursively(); mkdirs() }
         try {
             val count = pdf.pageCount()
@@ -90,17 +203,7 @@ object Reflowed {
             }
             val reflow = Reflow(pages)
             if (!reflow.hasText) throw NoText()
-            val names = HashMap<Pair<Int, Int>, String>()
-            val pictures = reflow.pictures
-            for ((k, pp) in pictures.withIndex()) {
-                coroutineContext.ensureActive()
-                val (page, pic) = pp
-                val name = "f$page-${pic.id}.jpg"
-                if (runCatching { savePicture(pdf, page, pic, File(work, name)) }.isSuccess) names[page to pic.id] = name
-                progress(0.8f + 0.18f * (k + 1) / pictures.size)
-            }
-            val anchored = File(work, XHTML).bufferedWriter().use { w -> reflow.write(w, book.title) { p, id -> names[p to id] } }
-            File(work, PAGES).writeText(anchored.joinToString(","))
+            write(pdf, reflow, book, work) { progress(0.8f + 0.18f * it) }
             dir.deleteRecursively()
             if (!work.renameTo(dir)) error("The reflowed book couldn't be saved")
             progress(1f)
@@ -109,15 +212,37 @@ object Reflowed {
         }
     }
 
-    /** Draws picture [pic] of PDF page [page] (as it shows on the page, so clipping and overlays come too) into [to]. */
-    private suspend fun savePicture(pdf: MuBook, page: Int, pic: FlowBlock.Picture, to: File) {
+    /** Writes [reflow]'s text as [XHTML] into [to], with its pictures drawn from [pdf], and the pages anchored as [PAGES]. */
+    private suspend fun write(pdf: MuBook, reflow: Reflow, book: BookEntity, to: File, progress: (Float) -> Unit) {
+        val names = HashMap<Pair<Int, Int>, String>()
+        val pictures = reflow.pictures
+        for ((k, pp) in pictures.withIndex()) {
+            coroutineContext.ensureActive()
+            val (page, pic) = pp
+            val name = "f$page-${pic.id}.jpg"
+            if (runCatching { savePicture(pdf, page, pic, File(to, name)) }.getOrDefault(false)) names[page to pic.id] = name
+            progress((k + 1f) / pictures.size)
+        }
+        val anchored = File(to, XHTML).bufferedWriter().use { w -> reflow.write(w, book.title) { p, id -> names[p to id] } }
+        File(to, PAGES).writeText(anchored.joinToString(","))
+    }
+
+    /**
+     * Draws picture [pic] of PDF page [page] (as it shows on the page, so clipping and overlays come too) into [to];
+     * false when it comes out as nothing but paper (a blank leaf of a scan), which isn't worth showing.
+     */
+    private suspend fun savePicture(pdf: MuBook, page: Int, pic: FlowBlock.Picture, to: File): Boolean {
         val b = pdf.bounds(page)
         val box = PageBox(b.x0 + pic.x0, b.y0 + pic.y0, b.x0 + pic.x1, b.y0 + pic.y1)
         // sharp on a phone's screen, but not huge
         val scale = minOf(2.5f, 1400f / box.width, 1400f / box.height)
         val drawn = pdf.renderArea(page, box, scale, 0, 0, (box.width * scale).toInt().coerceAtLeast(1), (box.height * scale).toInt().coerceAtLeast(1))
         try {
-            to.outputStream().use { drawn.bitmap.compress(Bitmap.CompressFormat.JPEG, 86, it) }
+            val bm = drawn.bitmap
+            val px = IntArray(bm.width * bm.height).also { bm.getPixels(it, 0, bm.width, 0, 0, bm.width, bm.height) }
+            if (PictureLook.blank(px)) return false
+            to.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 86, it) }
+            return true
         } finally {
             drawn.bitmap.recycle()
         }
