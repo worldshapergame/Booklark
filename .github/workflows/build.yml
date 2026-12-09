@@ -57,6 +57,8 @@ jobs:
     name: Tests and screenshots
     runs-on: ubuntu-24.04
     needs: onnxruntime
+    # 11 minutes at most in its last 26 green runs: a download that never comes must not hold it for hours
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -317,6 +319,8 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     needs: onnxruntime
+    # 19 minutes at most in its last 26 green runs: a download that never comes must not hold it for hours
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
