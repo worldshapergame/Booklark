@@ -2,7 +2,8 @@ package com.brainiac.booklark.core.speech
 
 /**
  * Text put the way it should be said: ligatures written out, "Chapter IV" as "Chapter 4", web addresses as the
- * site's name, bullets and rules left out. Voices read numbers, dates and abbreviations well by themselves.
+ * site's name, bullets, rules and the stray marks of a misread scan left out. Voices read numbers, dates and
+ * abbreviations well by themselves.
  */
 internal object Speakable {
     private val LIGATURES = mapOf('ﬀ' to "ff", 'ﬁ' to "fi", 'ﬂ' to "fl", 'ﬃ' to "ffi", 'ﬄ' to "ffl", 'ﬅ' to "st", 'ﬆ' to "st", 'Ꜳ' to "AA", 'ꜳ' to "aa")
@@ -21,6 +22,8 @@ internal object Speakable {
     private val ADDRESS = Regex("\\b(?:https?://|www\\.)[^\\s<>\"]+")
     private val CLUTTER = Regex("[•■□▪▫●○◆◇►▶‣⁃❧☙❦✦✧⁂]+|_{2,}|\\.{4,}|(?<=\\s)[|¦](?=\\s)")
     private val SPACES = Regex("[ \\t\\u00A0\\u2000-\\u200B\\u202F\\u205F]{2,}")
+    /** Marks a scan's text is strewn with where its letters were misread (a caret for a raised mark, a brace for a y). */
+    private val DEBRIS = Regex("[\\^{}\\\\~]+")
 
     /**
      * [t] put the way it should be said. A [heading] that is only a Roman numeral is said as a number; with [titleCase],
@@ -35,6 +38,7 @@ internal object Speakable {
         s = s.replace(NUMBERED) { m -> roman(m.groupValues[3].uppercase())?.let { "${m.groupValues[1]}${m.groupValues[2]}$it" } }
         s = s.replace(ADDRESS) { m -> site(m.value) }
         s = s.replace(CLUTTER) { " " }
+        s = s.replace(DEBRIS) { "" }
         s = s.replace(SPACES) { " " }
         if (titleCase && s.text.any { it.isLetter() } && s.text.none { it.isLowerCase() }) {
             s = s.replace(WORD) { m -> m.value.lowercase().replaceFirstChar { it.titlecase() }.takeIf { it.length == m.value.length } ?: m.value }

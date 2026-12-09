@@ -15,6 +15,7 @@ import com.brainiac.booklark.core.text.FlowPage
 import com.brainiac.booklark.core.text.FlowSpan
 import com.brainiac.booklark.core.text.PageTextBuilder
 import com.brainiac.booklark.core.text.Reflow
+import com.brainiac.booklark.core.text.TextLayer
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.Storage
 import kotlinx.coroutines.Dispatchers
@@ -132,12 +133,15 @@ private val MONO_NAME = Regex("mono|courier|consol|menlo|typewriter|code", Regex
 private val SANS_NAME = Regex("sans|grotesk|gothic|helvetica|arial|verdana|calibri|segoe|roboto", RegexOption.IGNORE_CASE)
 private val SERIF_NAME = Regex("times|georgia|garamond|minion|palatino|baskerville|caslon|cambria|bodoni|didot|charter|libertin|utopia|serif", RegexOption.IGNORE_CASE)
 
-/** MuPDF's mark for letters drawn bold, by the font or by stroking them. */
+/** MuPDF's marks for letters drawn bold (by the font or by stroking them), filled and stroked. */
 private const val CHAR_BOLD = 8
+private const val CHAR_FILLED = 16
+private const val CHAR_STROKED = 32
 
 /**
  * Page [index]'s text as [FlowPage] blocks of styled lines, in the order the page gives them, and where its pictures
- * are; in points from the page's top left.
+ * are; in points from the page's top left. Words laid invisibly over a scan are put back into lines and paragraphs
+ * ([TextLayer]).
  */
 suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
     val page = d.loadPage(index)
@@ -163,12 +167,13 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                 var bold = false
                 var italic = false
                 var mono = false
-                var serif = false
+                var serif: Boolean? = false
+                var hidden = false
                 var at = 0
                 var pictures = 0
 
                 fun endSpan() {
-                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono, at, serif)
+                    if (text.isNotEmpty()) spans += FlowSpan(text.toString(), size, baseline, bold, italic, mono, at, serif, hidden)
                     text.setLength(0)
                 }
 
@@ -213,10 +218,16 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                     }
                     val s = Math.round(size * 4) / 4f
                     val base = Math.round((origin.y - oy) * 2) / 2f
-                    val b = style.bold || flags and CHAR_BOLD != 0
-                    if (text.isNotEmpty() && (s != this.size || base != baseline || b != bold || style.italic != italic || style.mono != mono || style.serif != serif)) endSpan()
+                    // neither filled nor stroked: drawn invisibly over a picture of the page (the words a scan was read
+                    // as), in a stand-in font that says nothing of how the letters look (TextLayer makes its lines)
+                    val h = flags and (CHAR_FILLED or CHAR_STROKED) == 0
+                    val b = !h && (style.bold || flags and CHAR_BOLD != 0)
+                    val i = !h && style.italic
+                    val m = style.mono
+                    val sf = if (h) null else style.serif
+                    if (text.isNotEmpty() && (s != this.size || base != baseline || b != bold || i != italic || m != mono || sf != serif || h != hidden)) endSpan()
                     if (text.isEmpty()) {
-                        this.size = s; baseline = base; bold = b; italic = style.italic; mono = style.mono; serif = style.serif; at = all.length
+                        this.size = s; baseline = base; bold = b; italic = i; mono = m; serif = sf; hidden = h; at = all.length
                     }
                     text.appendCodePoint(c)
                     all.char(c, minOf(quad.ul_x, quad.ll_x), minOf(quad.ul_y, quad.ur_y), maxOf(quad.ur_x, quad.lr_x), maxOf(quad.ll_y, quad.lr_y))
@@ -230,7 +241,7 @@ suspend fun MuBook.flowPage(index: Int): FlowPage = run { d ->
                 override fun endStruct() {}
                 override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) {}
             })
-            FlowPage(index, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, blocks, all.build())
+            TextLayer.rebuild(FlowPage(index, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, blocks, all.build()))
         } finally {
             st.destroy()
         }

@@ -53,6 +53,9 @@ class SpeechTextTest {
         assertEquals("A Quiet Morning", spoken("A QUIET MORNING", titleCase = true))
         assertEquals("Only NASA knows", spoken("Only NASA knows", titleCase = true))
         assertEquals("one two", spoken("one • two"))
+        // a scan's misread marks aren't said
+        assertEquals("Antipater, the governor", spoken("Antipater,^ the governor"))
+        assertEquals("the cil war and anthing", spoken("the ci^^l war and an}thing"))
     }
 
     @Test
