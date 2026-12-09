@@ -484,7 +484,8 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
             fontNote = problems.joinToString("\n").ifEmpty { null }
         }
     }
-    // brightness follows the finger on the page's left edge and is saved when it is let go
+    // brightness follows the finger on the page's left edge, until the book is closed: the phone's own comes back then
+    // (a brightness that stays is chosen in the settings' Brightness)
     var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness) }
     var adjusting by remember { mutableStateOf(false) }
     ReaderWindow(prefs.copy(brightness = brightness), chrome || settings)
@@ -597,7 +598,7 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
                     adjusting = true
                     brightness = ((if (brightness < 0f) 0.5f else brightness) + d).coerceIn(0.01f, 1f)
                 },
-                onBrightnessDone = { adjusting = false; scope.launch { graph.settings.updateReader { it.copy(brightness = brightness) } } },
+                onBrightnessDone = { adjusting = false },
                 onClose = onClose,
             )
         }

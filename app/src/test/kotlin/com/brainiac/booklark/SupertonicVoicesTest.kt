@@ -11,6 +11,7 @@ import com.brainiac.booklark.ui.library.reflow
 import com.brainiac.booklark.ui.library.useRestrictions
 import com.brainiac.booklark.voices.ModelFile
 import com.brainiac.booklark.voices.ModelPack
+import com.brainiac.booklark.voices.Packs
 import com.brainiac.booklark.voices.Speech
 import com.brainiac.booklark.voices.Supertonic
 import com.brainiac.booklark.voices.SupertonicSpeed
@@ -40,6 +41,13 @@ class SupertonicVoicesTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun models() = VoiceModels(context, OkHttpClient(), tmp.newFolder("models"))
+
+    @Test fun everyModelOfferedCanBeDownloaded() {
+        val m = models()
+        // the download job finds its model by id: one missing (page flattening, once) quietly fails at once
+        for (p in com.brainiac.booklark.vision.OcrPacks.ALL) assertEquals(p.id, p, m.pack(p.id))
+        assertEquals(Packs.SUPERTONIC_3, m.pack(Packs.SUPERTONIC_3.id))
+    }
 
     @Test fun beforeItIsDownloadedItHasNoVoicesAndSaysSo() = runBlocking {
         val engine = SupertonicVoices(models())

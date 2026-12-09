@@ -28,7 +28,8 @@ class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     override suspend fun doWork(): Result {
         val models = graph.models
-        val pack = models.pack(inputData.getString(PACK)) ?: return Result.failure()
+        val pack = models.pack(inputData.getString(PACK))
+            ?: return Result.failure(workDataOf(MESSAGE to "This model isn't one Booklark knows how to download"))
         val dir = models.dir(pack)
         val have = models.downloader.present(pack, dir)
         // room for what is still to come, and some to spare

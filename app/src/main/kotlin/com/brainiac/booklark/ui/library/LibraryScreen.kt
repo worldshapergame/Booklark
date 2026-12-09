@@ -50,7 +50,6 @@ import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.HeartBroken
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,11 +90,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brainiac.booklark.AppGraph
+import com.brainiac.booklark.R
 import com.brainiac.booklark.ui.audiobook.AudiobooksDialog
 import com.brainiac.booklark.ui.scan.ScanBanner
 import com.brainiac.booklark.ui.sources.DownloadBanner
@@ -429,7 +430,7 @@ private fun LibraryBar(
             when {
                 searching -> IconButton({ onSearch(false) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
                 inFolder -> IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up") }
-                else -> Icon(Icons.Outlined.LocalLibrary, null, Modifier.padding(horizontal = 12.dp))
+                else -> Icon(painterResource(R.drawable.ic_booklark_mark), null, Modifier.padding(horizontal = 12.dp).size(28.dp))
             }
         },
         title = {

@@ -32,6 +32,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
   - Library progress comes from the ribbon.
 
 - Page turns, themes and fonts (your own too), highlights and notes, search, Wiktionary and Wikipedia lookup, PDF reflow into flowing text, and reading statistics.
+- **Brightness** is the phone's own unless you choose another in the reader's settings. Sliding up or down along the page's left edge changes it until you close the book.
 
 **Reading aloud**
 - From any page, with the sentence and word being said highlighted and the pages turning along. Turn or jump to another page yourself and the voice goes there.

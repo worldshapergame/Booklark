@@ -166,7 +166,8 @@ class SettingsStore(private val context: Context) {
         val fullScreen = booleanPreferencesKey("reader_full_screen")
         val taps = stringPreferencesKey("reader_tap_layout")
         val turn = stringPreferencesKey("reader_page_turn")
-        val brightness = floatPreferencesKey("reader_brightness")
+        // a new name: a brightness kept under the old one (often set by a stray drag on the edge) is forgotten, and the phone's is used
+        val brightness = floatPreferencesKey("reader_brightness_chosen")
         val customFont = stringPreferencesKey("reader_custom_font")
         val spreads = booleanPreferencesKey("reader_spreads")
     }

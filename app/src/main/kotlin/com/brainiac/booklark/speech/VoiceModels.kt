@@ -46,8 +46,8 @@ class VoiceModels(
 ) {
     val downloader = ModelDownloader(http)
     val packs: List<ModelPack> by lazy {
-        listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) + OcrPacks.TEXT + OcrPacks.SCRIPTS.map { it.pack } +
-            translations.models.map(translations::pack)
+        // every model offered anywhere: one missing here can't be downloaded (its job finds no such model)
+        listOf(Packs.SUPERTONIC_3) + piper.voices.map(piper::pack) + OcrPacks.ALL + translations.models.map(translations::pack)
     }
     private val byId by lazy { packs.associateBy { it.id } }
 

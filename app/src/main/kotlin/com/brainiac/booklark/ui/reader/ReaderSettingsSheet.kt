@@ -246,13 +246,11 @@ private fun ControlsTab(prefs: ReaderPrefs, onChange: (ReaderPrefs) -> Unit) {
     SwitchRow("Status line", "Time, chapter, battery and page under the text", prefs.statusBar) { onChange(prefs.copy(statusBar = it)) }
 
     Heading("Brightness")
-    SwitchRow("Same as the phone", null, prefs.brightness < 0f) { system ->
+    SwitchRow("Same as the phone", "Sliding along the page's left edge changes it until you close the book", prefs.brightness < 0f) { system ->
         onChange(prefs.copy(brightness = if (system) -1f else 0.5f))
     }
     if (prefs.brightness >= 0f) {
         SettledSlider(prefs.brightness, 0.01f..1f, Modifier.fillMaxWidth()) { onChange(prefs.copy(brightness = it)) }
-        Text("Tip: slide up and down along the left edge of the page to change it while reading.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
