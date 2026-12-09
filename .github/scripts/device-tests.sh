@@ -12,6 +12,8 @@
 # the other twenty-odd tests in the same process: an emulator fault, which this keeps clear of. The first go's
 # results stand whatever happens after.
 set -u
+# nothing here reads from the terminal: a command that tries gets an empty input instead of waiting for ever
+exec < /dev/null
 out=app/build/device-logs
 mkdir -p "$out"
 
@@ -31,6 +33,11 @@ status=0
 failed() {
   echo "=== $1 failed"
   find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \;
+  echo "--- what the test task left"
+  find app/build/outputs/androidTest-results -type f -printf '%s %p\n' | head -n 40
+  find app/build/outputs/androidTest-results -type f \( -name '*.log' -o -name '*.txt' \) -size -200k -exec sh -c 'echo "--- $1"; tail -n 80 "$1"' _ {} \;
+  echo "--- the test runner's own lines"
+  grep -E "TestRunner|AndroidJUnitRunner|MonitoringInstr|TestRequestBuilder|ClassPathScanner|AndroidRuntime" "$out/logcat.txt" | tail -n 200
   echo "--- the device's log from the last test's start"
   from=$(grep -n "TestRunner: started:" "$out/logcat.txt" | tail -n 1 | cut -d: -f1)
   tail -n +"${from:-1}" "$out/logcat.txt" | grep -vE " V (WindowManager|WindowManagerShell)" | head -n 600
@@ -43,11 +50,12 @@ build=${ORG_GRADLE_PROJECT_booklarkTestBuildType:-debug}
 # what a go ran, from its JUnit report: a go that ran no test at all (Gradle still says it passed) counts as failed
 counted() {
   local xml tests=0 n
-  for xml in $(find app/build/outputs/androidTest-results -name '*.xml' 2>/dev/null); do
+  # the report's name has spaces in it ("TEST-test(AVD) - 16.xml")
+  while IFS= read -r -d '' xml; do
     grep -o '<testsuite [^>]*>' "$xml" | sed 's/^/    /'
     n=$(grep -o '<testsuite [^>]*>' "$xml" | grep -o ' tests="[0-9]*"' | grep -o '[0-9]*' | head -n 1)
     tests=$((tests + ${n:-0}))
-  done
+  done < <(find app/build/outputs/androidTest-results -name '*.xml' -print0 2>/dev/null)
   echo "    $tests tests ran"
   [ "$tests" -gt 0 ]
 }
