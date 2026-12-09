@@ -47,18 +47,22 @@ failed() {
 here() { [ "$(timeout 15 adb get-state 2>/dev/null)" = device ]; }
 # the build the tests run on: the job asks for the release build, as R8 leaves it
 build=${ORG_GRADLE_PROJECT_booklarkTestBuildType:-debug}
-# what a go ran, from its JUnit report: a go that ran no test at all (Gradle still says it passed) counts as failed
+# what a go ran, from its JUnit report. Gradle has said a go passed when it ran no test at all, and when its one
+# result was a failure (a suite "android-test", time 0): a go counts as failed unless tests ran and none failed
 counted() {
-  local xml tests=0 n
+  local xml tests=0 bad=0 head
   # the report's name has spaces in it ("TEST-test(AVD) - 16.xml")
   while IFS= read -r -d '' xml; do
-    grep -o '<testsuite [^>]*>' "$xml" | sed 's/^/    /'
-    n=$(grep -o '<testsuite [^>]*>' "$xml" | grep -o ' tests="[0-9]*"' | grep -o '[0-9]*' | head -n 1)
-    tests=$((tests + ${n:-0}))
+    while IFS= read -r head; do
+      echo "    $head"
+      tests=$((tests + $(attr tests "$head")))
+      bad=$((bad + $(attr failures "$head") + $(attr errors "$head")))
+    done < <(grep -o '<testsuite [^>]*>' "$xml")
   done < <(find app/build/outputs/androidTest-results -name '*.xml' -print0 2>/dev/null)
-  echo "    $tests tests ran"
-  [ "$tests" -gt 0 ]
+  echo "    $tests tests ran, $bad failed"
+  [ "$tests" -gt 0 ] && [ "$bad" -eq 0 ]
 }
+attr() { local n; n=$(echo "$2" | grep -o " $1=\"[0-9]*\"" | grep -o '[0-9]*' | head -n 1); echo "${n:-0}"; }
 run() {
   local name=$1; shift
   echo "=== $name"
@@ -67,7 +71,7 @@ run() {
     failed "$name"
     status=1
   elif ! counted; then
-    failed "$name (no test ran)"
+    failed "$name (no test ran, or the runner failed)"
     status=1
   fi
 }
