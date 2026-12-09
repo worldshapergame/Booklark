@@ -17,7 +17,11 @@ import androidx.work.workDataOf
 import com.brainiac.booklark.BooklarkApp
 import com.brainiac.booklark.MainActivity
 import com.brainiac.booklark.core.audiobook.AudiobookText
+import com.brainiac.booklark.speech.knownLanguageTag
+import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
@@ -35,23 +39,33 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val books = graph.audiobooks
         val book = graph.library.book(inputData.getLong(BOOK, -1)) ?: return failed("The book is no longer in the library")
         val part = inputData.getString(PART)
+        val target = inputData.getString(TARGET)
+        val bilingual = inputData.getBoolean(BILINGUAL, false)
+        val translation = target?.let { Translations.Choice(it, if (bilingual) Translator.Layout.SIDE_BY_SIDE else Translator.Layout.TRANSLATED) }
+        val firstChapter = inputData.getInt(FIRST_CHAPTER, -1)
+        val lastChapter = inputData.getInt(LAST_CHAPTER, -1)
+        val chapters = if (firstChapter >= 0 && lastChapter >= firstChapter) firstChapter..lastChapter else null
         foreground(info(waiting = true))
         setProgress(workDataOf(WAITING to true))
         return Audiobooks.one.withLock {
             books.dir.mkdirs()
             if (books.dir.usableSpace < SPACE) return@withLock failed("Not enough space: making an audiobook needs at least 200 MB free")
-            val name = Audiobooks.fileName(listOfNotNull(book.title, part).joinToString(" "), video)
+            val label = target?.let { languageLabel(it, bilingual, knownLanguageTag(book.language)) }
+            val name = Audiobooks.fileName(listOfNotNull(book.title, part, label).joinToString(" "), video)
             val file = File(books.dir, name)
             val part0 = File(books.dir, "$name.part")
             setProgress(workDataOf(WAITING to false, PROGRESS to 0f))
             foreground(info())
             var shown = 0L
             try {
-                val made = graph.audiobookMaker.make(book, inputData.getInt(FROM, 0), inputData.getInt(UNTIL, Int.MAX_VALUE), video, part, part0) { p ->
+                val made = graph.audiobookMaker.make(
+                    book, inputData.getInt(FROM, 0), inputData.getInt(UNTIL, Int.MAX_VALUE), video, part, part0,
+                    translation = translation, chapters = chapters, chapterCount = inputData.getInt(CHAPTER_COUNT, 0), pages = inputData.getInt(PAGES, 0), wifiOnly = graph.settings.modelsWifiOnly.first(),
+                ) { p ->
                     val now = SystemClock.elapsedRealtime()
                     if (now - shown >= 1000) {
                         shown = now
-                        setProgress(workDataOf(WAITING to false, PROGRESS to p.fraction, HEARD to p.heardMs, CHAPTER to p.chapter))
+                        setProgress(workDataOf(WAITING to false, PROGRESS to p.fraction, HEARD to p.heardMs, CHAPTER to p.chapter, STAGE to p.stage))
                         if (inForeground) setForegroundAsync(info(p))
                     }
                 }
@@ -120,6 +134,7 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     waiting -> "After the one being made"
                     saving -> "Saving it to ${graph.audiobooks.place.name()}"
                     p == null -> "Starting"
+                    p.stage != null -> "${p.stage} · ${(p.fraction * 100).toInt()}%"
                     else -> listOfNotNull("${(p.fraction * 100).toInt()}%", AudiobookText.timestamp(p.heardMs) + " so far", p.chapter).joinToString(" · ")
                 },
             )
@@ -161,6 +176,13 @@ class AudiobookWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val UNTIL = "until"
         const val VIDEO = "video"
         const val PART = "part"
+        const val TARGET = "target"
+        const val BILINGUAL = "bilingual"
+        const val FIRST_CHAPTER = "firstChapter"
+        const val LAST_CHAPTER = "lastChapter"
+        const val PAGES = "pages"
+        const val CHAPTER_COUNT = "chapterCount"
+        const val STAGE = "stage"
         const val WAITING = "waiting"
         const val PROGRESS = "progress"
         const val HEARD = "heard"

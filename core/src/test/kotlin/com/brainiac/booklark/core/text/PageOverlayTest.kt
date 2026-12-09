@@ -140,6 +140,16 @@ class PageOverlayTest {
         val tops = (first until first + translated.getValue(blocks[1]).length).map { heard.text.top(it) }.distinct()
         assertEquals(3, tops.size)
         assertEquals(1, heard.blocks.filterIsInstance<FlowBlock.Text>()[0].lines.size)
+
+        // both: each paragraph as it is, then its translation (one without a translation once)
+        val both = PageOverlay.spoken(page, translated, both = true).blocks.filterIsInstance<FlowBlock.Text>().map { it.lines.single().text }
+        assertEquals(
+            listOf(
+                "Chapter One", blocks[1].text, translated.getValue(blocks[1]),
+                "Wait! The boat is still out there.", "¡Espera! La barca sigue ahí fuera.",
+            ),
+            both,
+        )
     }
 
     @Test

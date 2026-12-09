@@ -3,6 +3,7 @@ package com.brainiac.booklark
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -17,10 +18,13 @@ import com.brainiac.booklark.audiobook.Yuv
 import com.brainiac.booklark.core.audiobook.Chapter
 import com.brainiac.booklark.core.audiobook.Part
 import com.brainiac.booklark.speech.Voice
+import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.Translations
 import com.brainiac.booklark.ui.audiobook.AudiobooksScreen
 import com.brainiac.booklark.ui.audiobook.BookToMake
 import com.brainiac.booklark.ui.audiobook.MakeAudiobookSheet
 import com.brainiac.booklark.ui.audiobook.PlaceDialog
+import com.brainiac.booklark.ui.audiobook.Translating
 import com.brainiac.booklark.ui.audiobook.YouTubeDialog
 import com.brainiac.booklark.ui.audiobook.partName
 import com.brainiac.booklark.ui.theme.BooklarkTheme
@@ -51,7 +55,7 @@ class AudiobookShots {
     private val chapters = listOf(
         Part("Prologue", 0, 0), Part("The Orchard", 3, 0), Part("The River", 19, 0), Part("The Lantern", 40, 0), Part("Epilogue", 61, 0),
     )
-    private val found = Result.success(BookToMake(chapters, 64, "Supertonic Female 1", 1.2f) { a, b -> chapters[a].page until (chapters.getOrNull(b + 1)?.page ?: 64) })
+    private val found = Result.success(BookToMake(chapters, 64, "Supertonic Female 1", 1.2f, { a, b -> chapters[a].page until (chapters.getOrNull(b + 1)?.page ?: 64) }))
 
     private val made = listOf(
         Audiobook(
@@ -76,7 +80,7 @@ class AudiobookShots {
         var made: Triple<Boolean, Int?, Int?>? = null
         var changing = false
         compose.setContent {
-            BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", { changing = true }) { v, a, b -> made = Triple(v, a, b) } }
+            BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", { changing = true }) { v, a, b, _ -> made = Triple(v, a, b) } }
         }
         compose.onNodeWithText("Saved to Downloads").assertExists()
         compose.onNodeWithText("Change").performClick()
@@ -92,16 +96,76 @@ class AudiobookShots {
     }
 
     @Test fun makeDialogWhileLooking() {
-        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", null, {}, "Downloads", {}) { _, _, _ -> } } }
+        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", null, {}, "Downloads", {}) { _, _, _, _ -> } } }
         compose.onNodeWithText("Looking through the book").assertExists()
         captureScreenRoboImage("build/shots/audiobook_make_looking.png")
     }
 
     @Test fun theWholeBookByDefault() {
         var made: Triple<Boolean, Int?, Int?>? = null
-        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", {}) { v, a, b -> made = Triple(v, a, b) } } }
+        var heard: Translations.Choice? = Translations.Choice("xx", Translator.Layout.TRANSLATED)
+        compose.setContent { BooklarkTheme { MakeAudiobookSheet("The Orchard Book", found, {}, "Downloads", {}) { v, a, b, t -> made = Triple(v, a, b); heard = t } } }
+        compose.onNodeWithText("Language").assertDoesNotExist()
         compose.onNodeWithText("Make").performClick()
         assertEquals(Triple(false, null, null), made)
+        assertEquals("a book that can't be translated is heard as written", null, heard)
+    }
+
+    private fun translatable(reading: Translations.Choice?) = Result.success(
+        BookToMake(
+            chapters, 64, "Supertonic Female 1", 1.2f, { a, b -> chapters[a].page until (chapters.getOrNull(b + 1)?.page ?: 64) },
+            Translating("en", listOf("es", "fr", "it"), "es", reading) { if (it == "fr") null else "Piper ${if (it == "es") "Carlota" else "Paola"}" },
+        ),
+    )
+
+    @Test fun heardInTheLanguageItIsReadIn() {
+        var heard: Translations.Choice? = null
+        compose.setContent {
+            BooklarkTheme {
+                MakeAudiobookSheet("The Orchard Book", translatable(Translations.Choice("es", Translator.Layout.TRANSLATED)), {}, "Downloads", {}) { _, _, _, t -> heard = t }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Into: Spanish").assertExists()
+        compose.onNodeWithText("Piper Carlota, at 1.2×", substring = true).assertExists()
+        captureScreenRoboImage("build/shots/audiobook_make_translated.png")
+        compose.onNodeWithText("Make").performClick()
+        assertEquals("as the book is read now", Translations.Choice("es", Translator.Layout.TRANSLATED), heard)
+    }
+
+    @Test fun heardInBothLanguages() {
+        var heard: Translations.Choice? = null
+        compose.setContent {
+            BooklarkTheme {
+                MakeAudiobookSheet("The Orchard Book", translatable(Translations.Choice("it", Translator.Layout.SIDE_BY_SIDE)), {}, "Downloads", {}) { _, _, _, t -> heard = t }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Each paragraph in English, then in Italian").assertExists()
+        compose.onNodeWithText("Supertonic Female 1 and Piper Paola", substring = true).assertExists()
+        compose.onNodeWithText("Into: Italian").performClick()
+        compose.onNodeWithText("French").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Make").assertIsNotEnabled()
+        compose.onNodeWithText("Into: French").performClick()
+        compose.onNodeWithText("Spanish").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("build/shots/audiobook_make_both.png")
+        compose.onNodeWithText("Make").performClick()
+        assertEquals(Translations.Choice("es", Translator.Layout.SIDE_BY_SIDE), heard)
+    }
+
+    @Test fun heardAsWrittenWhenChosen() {
+        var heard: Translations.Choice? = Translations.Choice("xx", Translator.Layout.TRANSLATED)
+        compose.setContent {
+            BooklarkTheme {
+                MakeAudiobookSheet("The Orchard Book", translatable(Translations.Choice("es", Translator.Layout.TRANSLATED)), {}, "Downloads", {}) { _, _, _, t -> heard = t }
+            }
+        }
+        compose.onNodeWithText("As written").performClick()
+        compose.onNodeWithText("Into: Spanish").assertDoesNotExist()
+        compose.onNodeWithText("Make").performClick()
+        assertEquals(null, heard)
     }
 
     @Test fun audiobooksList() {

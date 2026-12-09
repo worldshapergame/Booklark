@@ -760,6 +760,9 @@ class Narrator(
     /** The guesser that tells languages apart, when the settings ask for it. */
     val languageGuesser: LanguageGuesser? get() = if (prefs.detect) guesser else null
 
+    /** Tells each paragraph's language, whatever the settings say: for books heard in two languages. */
+    val paragraphGuesser: LanguageGuesser get() = guesser
+
     private fun told(p: String?) {
         if (p != null) problem(p) else if (_state.value?.problem == OFFLINE) problem(null)
     }

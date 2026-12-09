@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.brainiac.booklark.audiobook.languageLabel
 import com.brainiac.booklark.core.speech.Mark
 import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.MuBook
@@ -307,6 +308,53 @@ class TranslateTest {
             mods.remove("hum")
             dir.deleteRecursively()
             shown.close()
+        }
+    }
+
+    @Test fun audiobooksAreMadeInTheLanguageChosen() = runBlocking<Unit> {
+        val graph = app.graph
+        val catalog = TranslationCatalog.BUILT_IN
+        val pack = catalog.pack(catalog.model("en", "it")!!)
+        models.downloader.fetch(pack, models.dir(pack))
+        val mods = graph.mods
+        mods.ready()
+        mods.install(mods.open(ByteArrayInputStream(Fixtures.humMod(msPerLetter = 2, languages = listOf("en", "it")))))
+        val before = graph.settings.listen.first()
+        graph.settings.updateListen { it.copy(voice = "hum:hum", detect = false) }
+        val dir = File(app.cacheDir, "translate-audiobook").apply { deleteRecursively(); mkdirs() }
+        var pdfId: Long? = null
+        val id = graph.importer.importFile(Fixtures.storyEpub(File(dir, "story.epub")), "story.epub", null)!!
+        try {
+            val book = graph.library.book(id)!!
+            val stages = ArrayList<String>()
+            fun make(b: com.brainiac.booklark.data.BookEntity, choice: Translations.Choice?, name: String) = runBlocking {
+                graph.audiobookMaker.make(b, 0, Int.MAX_VALUE, false, null, File(dir, name), translation = choice) { p -> p.stage?.let { if (stages.lastOrNull() != it) stages += it } }
+            }
+            // translated all through first, then read in Italian
+            val italian = make(book, Translations.Choice("it", Translator.Layout.TRANSLATED), "it.m4b")
+            Log.i(TAG, "translated audiobook: ${italian.durationMs} ms, ${italian.chapters.map { it.title }}, stages $stages")
+            assertEquals("it", italian.language)
+            assertTrue(italian.durationMs > 1_000)
+            assertTrue("$stages", stages.any { it.startsWith("Translating it into Italian") })
+            // side by side: the book's own language, and each paragraph heard twice
+            val both = make(book, Translations.Choice("it", Translator.Layout.SIDE_BY_SIDE), "both.m4b")
+            assertEquals("en", both.language)
+            assertTrue("both languages take longer: ${both.durationMs} against ${italian.durationMs}", both.durationMs > italian.durationMs * 3 / 2)
+
+            // a PDF: each page heard in the translation drawn over it
+            val printed = Fixtures.printedPdf(File(dir, "printed.pdf"))
+            pdfId = graph.importer.importFile(printed.file, "printed.pdf", null)!!
+            graph.library.setLanguage(pdfId, "en")
+            val pdf = make(graph.library.book(pdfId)!!, Translations.Choice("it", Translator.Layout.TRANSLATED), "pdf.m4b")
+            assertEquals("it", pdf.language)
+            assertTrue(pdf.durationMs > 500)
+            assertEquals("(Italian)", languageLabel("it", false, "en"))
+            assertEquals("(English and Italian)", languageLabel("it", true, "en"))
+        } finally {
+            graph.library.deleteBooks(listOfNotNull(id, pdfId))
+            graph.settings.updateListen { before }
+            mods.remove("hum")
+            dir.deleteRecursively()
         }
     }
 

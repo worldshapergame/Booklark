@@ -53,9 +53,31 @@ import com.brainiac.booklark.audiobook.AudiobookRequest
 import com.brainiac.booklark.audiobook.AudiobookSource
 import com.brainiac.booklark.core.audiobook.Part
 import com.brainiac.booklark.data.BookEntity
+import com.brainiac.booklark.speech.knownLanguageTag
+import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.Translations
 
-/** What the dialog found in the book: its chapters, its page count, and the voice that will read it. */
-class BookToMake(val chapters: List<Part>, val pages: Int, val voice: String?, val speed: Float, val ranges: (Int, Int) -> IntRange)
+/**
+ * What the dialog found in the book: its chapters, its page count, the voice that will read it, and (when it can be
+ * translated) the languages it can be heard in.
+ */
+class BookToMake(
+    val chapters: List<Part>, val pages: Int, val voice: String?, val speed: Float, val ranges: (Int, Int) -> IntRange,
+    val translating: Translating? = null,
+)
+
+/**
+ * The languages a book can be heard in besides its own [language]: translated into one of [targets] (the first, or
+ * [suggested], offered), or both side by side. [reading] is how it is read now, which the audiobook follows unless
+ * changed; [voiceOf] names the voice that reads a language.
+ */
+class Translating(
+    val language: String?, val targets: List<String>, val suggested: String, val reading: Translations.Choice?,
+    val voiceOf: suspend (String) -> String?,
+)
+
+/** How an audiobook is heard: as the book is written, translated, or each paragraph in both languages. */
+enum class HeardIn { WRITTEN, TRANSLATED, BOTH }
 
 /**
  * Makes an audiobook of [book]: as audio or as a video, the whole book or some of its chapters, read by the voice it
@@ -69,8 +91,18 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
         value = runCatching {
             val src = AudiobookSource.open(graph.storage, book).also { source = it }
             val narrator = graph.narrator
-            val voice = narrator.readingVoice(narrator.bookLanguage(src.mu, book.language))
-            BookToMake(src.chapters, src.pages, voice?.let(AudiobookMaker::voiceName), narrator.listenPrefs.speed, src::pagesOf)
+            val language = narrator.bookLanguage(src.mu, book.language)
+            val voice = narrator.readingVoice(language)
+            val t = graph.translations
+            val translating = if (t.canTranslate(book)) {
+                val own = knownLanguageTag(book.language) ?: language
+                Translating(
+                    own, t.targets().filterNot { Translations.sameLanguage(it, own) }, t.suggestedTarget(book), t.choice(book.id),
+                ) { narrator.readingVoice(it)?.let(AudiobookMaker::voiceName) }
+            } else {
+                null
+            }
+            BookToMake(src.chapters, src.pages, voice?.let(AudiobookMaker::voiceName), narrator.listenPrefs.speed, src::pagesOf, translating)
         }
     }
     DisposableEffect(book.id) { onDispose { source?.close() } }
@@ -83,7 +115,7 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
     MakeAudiobookSheet(
         book.title, found, onClose = onClose,
         place = placeName, onChangePlace = { choosing = true },
-        onMake = { video, first, last ->
+        onMake = { video, first, last, translation ->
             val f = found?.getOrNull() ?: return@MakeAudiobookSheet
             val whole = first == null || last == null
             val pages = if (whole) 0 until f.pages else f.ranges(first!!, last!!)
@@ -95,7 +127,13 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
                 // asked now, while it is being made; without it the audiobook stays inside Booklark
                 ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
-            graph.audiobooks.make(AudiobookRequest(book.id, book.title, pages.first, pages.last + 1, video, part))
+            graph.audiobooks.make(
+                AudiobookRequest(
+                    book.id, book.title, pages.first, pages.last + 1, video, part,
+                    target = translation?.target, bilingual = translation?.layout == Translator.Layout.SIDE_BY_SIDE,
+                    chapters = if (whole) null else first!!..last!!, chapterCount = f.chapters.size, pages = f.pages,
+                ),
+            )
             onMade()
         },
     )
@@ -105,18 +143,42 @@ fun MakeAudiobookDialog(graph: AppGraph, book: BookEntity, onClose: () -> Unit, 
 fun partName(chapters: List<Part>, first: Int, last: Int): String =
     if (first == last) chapters[first].title else "${chapters[first].title} to ${chapters[last].title}"
 
-/** The dialog's face: the choices, and the rights to share what is made. [onMake] gets null chapters for the whole book. */
+/**
+ * The dialog's face: the choices, and the rights to share what is made. [onMake] gets null chapters for the whole
+ * book, and the translation to hear it in (null: as it is written).
+ */
 @Composable
 fun MakeAudiobookSheet(
     title: String, found: Result<BookToMake>?, onClose: () -> Unit,
     place: String, onChangePlace: () -> Unit,
-    onMake: (video: Boolean, first: Int?, last: Int?) -> Unit,
+    onMake: (video: Boolean, first: Int?, last: Int?, translation: Translations.Choice?) -> Unit,
 ) {
     var video by rememberSaveable { mutableStateOf(false) }
     var some by rememberSaveable { mutableStateOf(false) }
     var first by rememberSaveable { mutableIntStateOf(0) }
     var last by rememberSaveable { mutableIntStateOf(0) }
     val f = found?.getOrNull()
+    val tr = f?.translating
+    // as the book is read now, until another is chosen
+    var heardChosen by rememberSaveable { mutableStateOf<HeardIn?>(null) }
+    var targetChosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val heardIn = heardChosen ?: when (tr?.reading?.layout) {
+        Translator.Layout.TRANSLATED -> HeardIn.TRANSLATED
+        Translator.Layout.SIDE_BY_SIDE -> HeardIn.BOTH
+        null -> HeardIn.WRITTEN
+    }
+    val target = targetChosen ?: tr?.reading?.target?.takeIf { it in tr.targets } ?: tr?.suggested?.takeIf { it in tr.targets } ?: tr?.targets?.firstOrNull()
+    val translation = if (tr == null || target == null || heardIn == HeardIn.WRITTEN) null else {
+        Translations.Choice(target, if (heardIn == HeardIn.BOTH) Translator.Layout.SIDE_BY_SIDE else Translator.Layout.TRANSLATED)
+    }
+    val targetVoice by produceState<String?>(null, tr, target) { value = if (tr != null && target != null) tr.voiceOf(target) else null }
+    val voice = when {
+        f == null -> null
+        translation == null -> f.voice
+        heardIn == HeardIn.TRANSLATED -> targetVoice
+        f.voice != null && targetVoice != null -> listOf(f.voice, targetVoice).distinct().joinToString(" and ")
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Make an audiobook") },
@@ -147,12 +209,31 @@ fun MakeAudiobookSheet(
                         }
                     }
                 }
+                if (tr != null && target != null) {
+                    Label("Language")
+                    val own = tr.language?.let(Translations::name)
+                    val into = Translations.name(target)
+                    Choice("As written", own?.let { "In $it, as the book is" } ?: "In the book's own language", heardIn == HeardIn.WRITTEN) { heardChosen = HeardIn.WRITTEN }
+                    Choice("Translated", "Read in $into, translated on this phone", heardIn == HeardIn.TRANSLATED) { heardChosen = HeardIn.TRANSLATED }
+                    Choice("Both, side by side", "Each paragraph in ${own ?: "its own language"}, then in $into", heardIn == HeardIn.BOTH) { heardChosen = HeardIn.BOTH }
+                    if (heardIn != HeardIn.WRITTEN) {
+                        Column(Modifier.padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LanguagePick(tr.targets, target) { targetChosen = it }
+                            Text(
+                                "The book is translated first, and the models it needs downloaded if they aren't here yet.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 Label("Read by")
                 Text(
                     when {
                         f == null -> "The voice you listen with"
-                        f.voice == null -> "No voice can read it yet: choose one in the Listen settings"
-                        else -> "${f.voice}, at ${"%.2f".format(f.speed).trimEnd('0').trimEnd('.')}×, as you listen. Change it in the reader's Listen settings."
+                        voice == null && translation != null && heardIn == HeardIn.TRANSLATED ->
+                            "No voice can read ${Translations.name(translation.target)} yet: choose one in Voices and models"
+                        voice == null -> "No voice can read it yet: choose one in the Listen settings"
+                        else -> "$voice, at ${"%.2f".format(f.speed).trimEnd('0').trimEnd('.')}×, as you listen. Change it in the reader's Listen settings."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -174,7 +255,10 @@ fun MakeAudiobookSheet(
             }
         },
         confirmButton = {
-            TextButton({ if (some) onMake(video, first, last.coerceAtLeast(first)) else onMake(video, null, null) }, enabled = f?.voice != null) { Text("Make") }
+            TextButton(
+                { if (some) onMake(video, first, last.coerceAtLeast(first), translation) else onMake(video, null, null, translation) },
+                enabled = voice != null,
+            ) { Text("Make") }
         },
         dismissButton = { TextButton(onClose) { Text("Cancel") } },
     )
@@ -195,6 +279,19 @@ private fun Choice(name: String, detail: String, selected: Boolean, onClick: () 
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun LanguagePick(targets: List<String>, chosen: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+            Text("Into: ${Translations.name(chosen)}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
+            targets.forEach { t -> DropdownMenuItem({ Text(Translations.name(t)) }, { open = false; onPick(t) }) }
         }
     }
 }

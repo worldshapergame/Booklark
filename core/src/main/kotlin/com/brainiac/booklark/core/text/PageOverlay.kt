@@ -72,43 +72,50 @@ object PageOverlay {
      * [page] as it is heard while its translation is drawn over it: each of its paragraphs ([blocks]) as its translation
      * in [translated] where it has one (in sentence case, when it is set in capitals), else as it is, its letters laid
      * over the paragraph's box row by row so that where the voice is on the page is known. Its pictures are kept.
+     * With [both], each paragraph is heard as it is, then in its translation.
      */
-    fun spoken(page: FlowPage, translated: Map<OverlayBlock, String>): FlowPage {
+    fun spoken(page: FlowPage, translated: Map<OverlayBlock, String>, both: Boolean = false): FlowPage {
         val text = PageTextBuilder()
         val out = ArrayList<FlowBlock>()
         for (b in blocks(page)) {
             val t = translated.entries.firstOrNull { (k, _) -> k.x0 == b.x0 && k.y0 == b.y0 && k.x1 == b.x1 && k.text == b.text }?.value
-            val said = (if (t == null) b.text else if (b.capitals) sentenceCase(t) else t).trim()
-            if (said.isEmpty()) continue
-            val at = text.length
-            // the letters spread over the paragraph's rows, a row broken where a word ends
-            val rows = b.lines.coerceAtLeast(1)
-            val breaks = ArrayList<Int>()
-            for (r in 1 until rows) {
-                var i = (said.length.toLong() * r / rows).toInt().coerceAtLeast(breaks.lastOrNull() ?: 0)
-                while (i < said.length && !said[i].isWhitespace()) i++
-                breaks += i.coerceAtMost(said.length)
-            }
-            val starts = listOf(0) + breaks
-            val ends = breaks + said.length
-            val rowHeight = b.height / rows
-            for (r in starts.indices) {
-                val from = starts[r]
-                val to = ends[r]
-                val n = (to - from).coerceAtLeast(1)
-                val top = b.y0 + r * rowHeight
-                for (i in from until to) {
-                    val k = i - from
-                    val l = b.x0 + b.width * k / n
-                    text.char(said[i].code, l, top, b.x0 + b.width * (k + 1) / n, top + rowHeight)
-                }
-            }
-            val line = FlowLine(listOf(FlowSpan(said, b.size, b.y1, bold = b.bold, italic = b.italic, at = at, serif = b.serif)), b.x0, b.y0, b.x1, b.y1)
-            out += FlowBlock.Text(listOf(line), b.align)
-            text.lineBreak()
+                ?.let { if (b.capitals) sentenceCase(it) else it }
+            val heard = if (both && t != null) listOf(if (b.capitals) sentenceCase(b.text) else b.text, t) else listOf(t ?: b.text)
+            for (h in heard) spoken(b, h.trim(), text, out)
         }
         out += page.blocks.filterIsInstance<FlowBlock.Picture>()
         return FlowPage(page.index, page.width, page.height, out, text.build())
+    }
+
+    /** [said] laid over [b]'s box row by row in [text], and its block added to [out]. */
+    private fun spoken(b: OverlayBlock, said: String, text: PageTextBuilder, out: MutableList<FlowBlock>) {
+        if (said.isEmpty()) return
+        val at = text.length
+        // the letters spread over the paragraph's rows, a row broken where a word ends
+        val rows = b.lines.coerceAtLeast(1)
+        val breaks = ArrayList<Int>()
+        for (r in 1 until rows) {
+            var i = (said.length.toLong() * r / rows).toInt().coerceAtLeast(breaks.lastOrNull() ?: 0)
+            while (i < said.length && !said[i].isWhitespace()) i++
+            breaks += i.coerceAtMost(said.length)
+        }
+        val starts = listOf(0) + breaks
+        val ends = breaks + said.length
+        val rowHeight = b.height / rows
+        for (r in starts.indices) {
+            val from = starts[r]
+            val to = ends[r]
+            val n = (to - from).coerceAtLeast(1)
+            val top = b.y0 + r * rowHeight
+            for (i in from until to) {
+                val k = i - from
+                val l = b.x0 + b.width * k / n
+                text.char(said[i].code, l, top, b.x0 + b.width * (k + 1) / n, top + rowHeight)
+            }
+        }
+        val line = FlowLine(listOf(FlowSpan(said, b.size, b.y1, bold = b.bold, italic = b.italic, at = at, serif = b.serif)), b.x0, b.y0, b.x1, b.y1)
+        out += FlowBlock.Text(listOf(line), b.align)
+        text.lineBreak()
     }
 
     /** Whether [next] begins another paragraph than [prev]'s: another size, another column, or a gap between them. */

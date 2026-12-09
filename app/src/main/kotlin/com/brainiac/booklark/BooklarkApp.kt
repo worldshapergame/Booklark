@@ -90,7 +90,7 @@ class AppGraph(app: Application) {
 
     /** Audiobooks made from books, and those being made. */
     val audiobooks = Audiobooks(app)
-    val audiobookMaker by lazy { AudiobookMaker(narrator, storage, recognition) }
+    val audiobookMaker by lazy { AudiobookMaker(narrator, storage, recognition, translations, pageTranslations) }
 
     /** Books scanned with the camera or made from photos, and the job making them. */
     val scans by lazy { Scans(app, storage.scans, models, recognition) }

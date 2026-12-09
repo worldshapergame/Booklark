@@ -29,8 +29,10 @@ class AudiobookSource private constructor(val book: BookEntity, val mu: MuBook, 
         /** A phone's page at the usual type size: how long a page is only matters to how often progress moves on. */
         val LAYOUT = Layout(360f, 600f, 16f, null, true)
 
-        suspend fun open(storage: Storage, book: BookEntity): AudiobookSource {
-            val mu = MuBook.open(storage, book)
+        suspend fun open(storage: Storage, book: BookEntity): AudiobookSource = of(book, MuBook.open(storage, book))
+
+        /** [book] as [mu] has it (the book itself, or its translation), laid out as audiobooks are; [mu] is closed with it. */
+        suspend fun of(book: BookEntity, mu: MuBook): AudiobookSource {
             try {
                 if (mu.reflowable) mu.layout(LAYOUT.width, LAYOUT.height, LAYOUT.em, LAYOUT.css, LAYOUT.bookStyles)
                 val pages = mu.pageCount().coerceAtLeast(1)

@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,13 +23,35 @@ import java.io.File
 import java.io.InputStream
 import java.util.UUID
 
-/** What to make: pages [from] until [until] of [book], as a video or as an audiobook; [part] names them when not the whole book. */
-data class AudiobookRequest(val book: Long, val title: String, val from: Int, val until: Int, val video: Boolean, val part: String?)
+/**
+ * What to make: pages [from] until [until] of [book] (its chapters [chapters] of the [pages] it has, when chosen by
+ * chapter, of the [chapterCount] in its contents), as a video or as an audiobook; [part] names them when not the whole book. With [target], it is heard
+ * translated into that language, or with [bilingual] each paragraph in its own language and then translated.
+ */
+data class AudiobookRequest(
+    val book: Long, val title: String, val from: Int, val until: Int, val video: Boolean, val part: String?,
+    val target: String? = null, val bilingual: Boolean = false, val chapters: IntRange? = null, val chapterCount: Int = 0, val pages: Int = 0,
+)
+
+/**
+ * How an audiobook heard translated into [target] is named: "(Spanish)", or with [bilingual] "(English and Spanish)"
+ * when the book's language [from] is known and "(with Spanish)" when it isn't.
+ */
+fun languageLabel(target: String, bilingual: Boolean, from: String?): String {
+    val to = Translations.name(target)
+    return when {
+        !bilingual -> "($to)"
+        from != null -> "(${Translations.name(from)} and $to)"
+        else -> "(with $to)"
+    }
+}
 
 /** An audiobook being made, or waiting its turn, or one that couldn't be. */
 data class AudiobookJob(
     val id: UUID, val title: String, val video: Boolean, val state: State,
     val progress: Float = 0f, val heardMs: Long = 0, val chapter: String? = null, val message: String? = null,
+    /** What is being got ready before it is read: the book being translated, say. */
+    val stage: String? = null,
 ) {
     enum class State { WAITING, MAKING, FAILED }
 }
@@ -108,10 +131,13 @@ class Audiobooks(private val context: Context) {
             .setInputData(workDataOf(
                 AudiobookWorker.BOOK to r.book, AudiobookWorker.TITLE to r.title, AudiobookWorker.FROM to r.from,
                 AudiobookWorker.UNTIL to r.until, AudiobookWorker.VIDEO to r.video, AudiobookWorker.PART to r.part,
+                AudiobookWorker.TARGET to r.target, AudiobookWorker.BILINGUAL to r.bilingual,
+                AudiobookWorker.FIRST_CHAPTER to (r.chapters?.first ?: -1), AudiobookWorker.LAST_CHAPTER to (r.chapters?.last ?: -1),
+                AudiobookWorker.PAGES to r.pages, AudiobookWorker.CHAPTER_COUNT to r.chapterCount,
             ))
             .addTag(TAG)
             // what it is, for the list of those waiting (a request's own data isn't shown until it runs)
-            .addTag(TITLE_TAG + r.title + (r.part?.let { ": $it" } ?: ""))
+            .addTag(TITLE_TAG + r.title + (r.part?.let { ": $it" } ?: "") + (r.target?.let { " " + languageLabel(it, r.bilingual, null) } ?: ""))
             .apply { if (r.video) addTag(VIDEO_TAG) }
             .build()
         work.enqueueUniqueWork("$TAG-${request.id}", ExistingWorkPolicy.KEEP, request)
@@ -139,6 +165,7 @@ class Audiobooks(private val context: Context) {
                 info.id, title, video,
                 if (p.getBoolean(AudiobookWorker.WAITING, true)) AudiobookJob.State.WAITING else AudiobookJob.State.MAKING,
                 p.getFloat(AudiobookWorker.PROGRESS, 0f), p.getLong(AudiobookWorker.HEARD, 0), p.getString(AudiobookWorker.CHAPTER),
+                stage = p.getString(AudiobookWorker.STAGE),
             )
             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> AudiobookJob(info.id, title, video, AudiobookJob.State.WAITING)
             WorkInfo.State.FAILED -> AudiobookJob(info.id, title, video, AudiobookJob.State.FAILED, message = info.outputData.getString(AudiobookWorker.MESSAGE))

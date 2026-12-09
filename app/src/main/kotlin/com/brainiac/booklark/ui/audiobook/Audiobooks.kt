@@ -218,7 +218,8 @@ private fun JobCard(j: AudiobookJob, onStop: (UUID) -> Unit, onDismiss: (UUID) -
                     if (making) {
                         LinearProgressIndicator({ j.progress }, Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                         Text(
-                            listOfNotNull("${(j.progress * 100).toInt()}%", AudiobookText.timestamp(j.heardMs) + " made", j.chapter).joinToString(" · "),
+                            (j.stage?.let { listOf(it, "${(j.progress * 100).toInt()}%") }
+                                ?: listOfNotNull("${(j.progress * 100).toInt()}%", AudiobookText.timestamp(j.heardMs) + " made", j.chapter)).joinToString(" · "),
                             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     } else {

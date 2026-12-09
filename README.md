@@ -61,6 +61,7 @@ Published by **Brainiac**. App id `com.brainiac.booklark`.
 
 **Audiobooks:** select a book and choose ⋮ > **Make an audiobook**. In the reader it is in the ⋮ menu too.
 - Make the whole book, or the chapters from one to another, read by the voice you listen with, at your speed.
+- **In any language:** **Language** offers the book **As written**, **Translated** into any language the translation models cover (read by that language's voice), or **Both, side by side**: each paragraph in the book's language, then in the other, each read by its own voice. It starts as you read the book: translated if you read it translated, side by side if you read it side by side. The book is translated on the phone first (all of it, or for PDFs, scans and comics each page as it is reached), with the models downloaded if they aren't there yet, and the file is named after its language, as in "Title (Spanish)" or "Title (English and Spanish)".
 - **Audio** is an M4B audiobook: AAC at 44.1 kHz, the book's cover, its title and author, and its chapters. The chapters are written both as a Nero chapter list and as a QuickTime chapter track, so players such as Apple Books and VLC show them.
 - **Video** is a 1920×1080 MP4 for YouTube, to be read as well as heard (by people who can't listen, or learning the language):
   - it begins with a card: the cover, title, author, and the voice;
