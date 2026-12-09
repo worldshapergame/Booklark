@@ -314,8 +314,9 @@ class CopyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             .setSilent(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id))
             .build()
-        val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(note, n, type) else ForegroundInfo(note, n)
+        // translating a book's text is local file processing, which is what Android and Play's declaration call data sync
+        // (media processing is for pictures, sound and video)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(note, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(note, n)
     }
 
     private fun open(book: Long): PendingIntent = PendingIntent.getActivity(

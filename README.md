@@ -206,6 +206,12 @@ CI builds the APK and the Play bundle (`.aab`) and checks them; neither is uploa
 
 Locally the same key is taken from `BOOKLARK_UPLOAD_KEYSTORE` (the keystore's path) and the three others. Play signs the APKs it hands out with the app's own key; the upload key only shows Play the bundle came from you.
 
+### Google Play
+- **What Play Console asks for** (the listing's text, the privacy policy's address, Data safety, the content rating, the foreground services) is in [store/play-console.md](store/play-console.md), ready to paste.
+- **The privacy policy** is [docs/privacy.md](docs/privacy.md), published by GitHub Pages (Settings → Pages → `main`, `/docs`) at `https://worldshapergame.github.io/Booklark/privacy`. It lists every place the app connects to; keep it in step when that changes.
+- **A bundle for Play** carries a version code higher than the last one uploaded: `gradle -PbooklarkVersionCode=2026120901 -PbooklarkVersionName=1.0 :app:bundleRelease` (the date and a number, so each upload is higher than the one before).
+- **The store graphics** (512-pixel icon, 1024 × 500 feature graphic, phone screenshots of the library, Find books and Voices and models) come from a screenshot test that runs only when asked, into `app/build/store`: `BOOKLARK_STORE_GRAPHICS=1 gradle :app:recordRoborazziDebug --tests '*StoreGraphics*' --tests '*StoreLibraryShots*'`.
+
 ## Licence
 Booklark is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 

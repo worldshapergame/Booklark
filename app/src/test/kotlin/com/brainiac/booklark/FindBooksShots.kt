@@ -85,7 +85,7 @@ class FindBooksShots {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Covers painted here: the title (from the address) on a cloth colour of its own. */
-    private class PaintedCovers : Fetcher.Factory<Uri> {
+    internal class PaintedCovers : Fetcher.Factory<Uri> {
         override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher = object : Fetcher {
             override suspend fun fetch(): FetchResult {
                 val title = java.net.URLDecoder.decode(data.toString().substringAfterLast('/').substringBeforeLast('.'), "UTF-8")
