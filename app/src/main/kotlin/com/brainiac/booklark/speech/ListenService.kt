@@ -46,6 +46,9 @@ class ListenService : MediaSessionService() {
             // held for a call: pause shows, to stop it carrying on by itself after
             .setShowPlayButtonIfPlaybackIsSuppressed(false)
             .build()
+            // the notification is shown only for sessions the service has: added here, since the service is started by
+            // the reader rather than by something connecting to it
+            .also(::addSession)
         scope.launch {
             narrator.state.collect { s ->
                 (player.wrappedPlayer as NarratorPlayer).update()

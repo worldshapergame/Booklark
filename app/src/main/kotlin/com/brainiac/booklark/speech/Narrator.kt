@@ -27,7 +27,9 @@ import com.brainiac.booklark.core.speech.NarrationSettings
 import com.brainiac.booklark.core.speech.Part
 import com.brainiac.booklark.core.speech.Spot
 import com.brainiac.booklark.core.speech.Utterance
+import com.brainiac.booklark.core.text.FlowPage
 import com.brainiac.booklark.core.text.Normalized
+import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.data.BookEntity
 import com.brainiac.booklark.data.LibraryRepository
 import com.brainiac.booklark.data.ListenPrefs
@@ -39,6 +41,7 @@ import com.brainiac.booklark.doc.TocEntry
 import com.brainiac.booklark.mods.ModVoiceProvider
 import com.brainiac.booklark.mods.Mods
 import com.brainiac.booklark.translate.Translator
+import com.brainiac.booklark.translation.PageTranslations
 import com.brainiac.booklark.translation.Translations
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +120,8 @@ data class Listening(
     val translated: Translations.Choice? = null,
     /** When the copy of the translated book the voice reads was written: the reader shows that one too. */
     val written: Long? = null,
+    /** Read in the translation into this language drawn over the book's pages (they are the book's own). */
+    val over: String? = null,
 )
 
 /**
@@ -137,6 +142,7 @@ class Narrator(
     private val piper: PiperVoices,
     private val recognition: Recognition,
     private val translations: Translations,
+    private val pageTranslations: PageTranslations,
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -173,6 +179,8 @@ class Narrator(
         val entity: BookEntity, var mu: MuBook, val reflowed: Boolean, val printed: Boolean, var layout: Layout?, var language: String,
         /** Read translated as this says, from a copy of the translated book written at [written], the job's [version] of it. */
         val translated: Translations.Choice? = null,
+        /** Read in the translation into this language drawn over its pages. */
+        val over: String? = null,
     ) {
         var written = 0L
         var version = 0
@@ -243,18 +251,19 @@ class Narrator(
     /**
      * Starts reading [book] aloud from [from] (a letter of a page, as the reader has its pages: laid out at [layout] for
      * a reflowable book, [reflowed] when a PDF is shown as flowing text, [translated] when the book is shown translated:
-     * then it is the translated book that is read, in the language it was translated into).
+     * then it is the translated book that is read, in the language it was translated into; [over] when the
+     * translation into that language is drawn over the pages: then each page is read in its translation).
      */
-    fun start(book: BookEntity, reflowed: Boolean, layout: Layout?, from: Mark, translated: Translations.Choice? = null) {
+    fun start(book: BookEntity, reflowed: Boolean, layout: Layout?, from: Mark, translated: Translations.Choice? = null, over: String? = null) {
         scope.launch {
             lock.withLock {
                 voiceLists = emptyMap()
-                val o = openBook(book, reflowed, layout, translated) ?: return@withLock
+                val o = openBook(book, reflowed, layout, translated, over) ?: return@withLock
                 heard = Heard()
                 _state.value = Listening(
                     book.id, book.title, book.author, playing = true, waiting = true, utterance = null,
                     sleep = _state.value?.takeIf { it.book == book.id }?.sleep, reflowed = reflowed, language = o.language,
-                    translated = translated, written = o.written.takeIf { translated != null },
+                    translated = translated, written = o.written.takeIf { translated != null }, over = over,
                 )
                 begin(o, from)
             }
@@ -434,9 +443,11 @@ class Narrator(
 
     // ---- the book ----
 
-    private suspend fun openBook(book: BookEntity, reflowed: Boolean, layout: Layout?, translated: Translations.Choice? = null): Open? {
+    private suspend fun openBook(
+        book: BookEntity, reflowed: Boolean, layout: Layout?, translated: Translations.Choice? = null, over: String? = null,
+    ): Open? {
         open?.let { o ->
-            if (o.entity.id == book.id && o.reflowed == reflowed && o.translated == translated) {
+            if (o.entity.id == book.id && o.reflowed == reflowed && o.translated == translated && o.over == over) {
                 if (layout != null && o.mu.reflowable && o.layout != layout) lay(o, layout)
                 return o
             }
@@ -462,12 +473,13 @@ class Narrator(
             return null
         }
         val known = knownLanguageTag(book.language)
-        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null), translated = translated)
+        val o = Open(book, mu, reflowed, printed = !mu.reflowable, layout = null, language = known ?: languageTag(null), translated = translated, over = over)
         if (view != null) copied(o, view)
         if (mu.reflowable) lay(o, layout ?: Layout(360f, 600f, 16f, null, true)) else refresh(o)
         // translated, it is in the language it was translated into (side by side, in both: each paragraph is heard in
         // its own); a book that doesn't say which language it is in: the language of its first pages, not the phone's
         if (translated?.layout == Translator.Layout.TRANSLATED) o.language = translated.target
+        else if (over != null) o.language = over
         else if (known == null) guessLanguage(o.mu, o.pages)?.let { o.language = it }
         open = o
         return o
@@ -614,9 +626,11 @@ class Narrator(
         val settings = NarrationSettings(prefs.running, prefs.notes)
         // other languages told apart only when asked to; other alphabets always
         val languages = Languages(o.language, if (prefs.detect || o.translated?.layout == Translator.Layout.SIDE_BY_SIDE) guesser else null)
-        val pictures = recognition.pictures(o.entity, o.mu, { o.scanLanguage }) { page ->
+        val recognised = recognition.pictures(o.entity, o.mu, { o.scanLanguage }) { page ->
             _state.value = _state.value?.copy(recognising = page)
         }
+        // the translation drawn over the pages: each page heard in it
+        val pictures = o.over?.let { target -> Script.Pictures { page -> overPage(o, page, target, recognised) } } ?: recognised
         val script = Script(o.mu, o.printed, settings, languages, heard, from, pictures).also { this.script = it }
         var last: Part? = null
         var said = 0
@@ -641,6 +655,19 @@ class Narrator(
             if (said == 0) problem(NOTHING_TO_READ)
         } finally {
             out.close()
+        }
+    }
+
+    /**
+     * [page] as heard in its translation into [target], as the reader draws it over the page (a page that is a picture
+     * of text recognised first). A page whose translation models aren't here yet is read as it is.
+     */
+    private suspend fun overPage(o: Open, page: FlowPage, target: String, recognised: Script.Pictures): FlowPage {
+        if (o.scanLanguage != null) _state.value = _state.value?.copy(recognising = null)
+        return when (val t = pageTranslations.page(o.entity, o.mu, page.index, target, o.scanLanguage)) {
+            is PageTranslations.Page.Ready -> PageOverlay.spoken(t.flow ?: page, t.blocks.associate { it.block to it.translation })
+            is PageTranslations.Page.Picture -> throw Recognition.Needed(page.index, t.language, t.missing)
+            is PageTranslations.Page.Needs -> recognised.of(page)
         }
     }
 

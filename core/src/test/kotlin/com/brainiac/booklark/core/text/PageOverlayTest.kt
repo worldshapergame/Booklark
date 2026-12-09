@@ -92,6 +92,57 @@ class PageOverlayTest {
     }
 
     @Test
+    fun aPageIsHeardInItsTranslationWhereItHasOne() {
+        val heading = line("Chapter One", 54f, 60f, 200f, size = 20f, bold = true)
+        val body = lines(
+            100f, 11f,
+            Triple("The old fisherman walked slowly to the har-", 70f, 378f),
+            Triple("bour, where his boat lay on the grey water", 54f, 378f),
+            Triple("of the morning.", 54f, 140f),
+        )
+        val balloon = lines(400f, 9f, Triple("WAIT! THE BOAT IS", 30f, 110f), Triple("STILL OUT THERE.", 26f, 114f))
+        val page = FlowPage(
+            3, 432f, 648f,
+            listOf(FlowBlock.Text(listOf(heading)), FlowBlock.Text(body), FlowBlock.Text(balloon), FlowBlock.Picture(0, 50f, 450f, 300f, 600f)),
+        )
+        val blocks = PageOverlay.blocks(page)
+        assertEquals(3, blocks.size)
+        // the heading left as it is (already in the language, say); the others translated
+        val translated = mapOf(
+            blocks[1] to "El viejo pescador caminó despacio hasta el puerto, donde su barca yacía sobre el agua gris de la mañana.",
+            blocks[2] to "¡ESPERA! LA BARCA SIGUE AHÍ FUERA.",
+        )
+        val heard = PageOverlay.spoken(page, translated)
+        assertEquals(3, heard.index)
+        val texts = heard.blocks.filterIsInstance<FlowBlock.Text>().map { b -> b.lines.joinToString(" ") { it.text } }
+        assertEquals(
+            listOf("Chapter One", translated.getValue(blocks[1]), "¡Espera! La barca sigue ahí fuera."),
+            texts,
+        )
+        assertEquals(1, heard.blocks.filterIsInstance<FlowBlock.Picture>().size)
+        // the page's text holds what is said, and each paragraph's letters lie inside its box, row by row
+        val t = heard.text.text
+        for ((b, said) in blocks.zip(texts)) {
+            val at = t.indexOf(said)
+            assertTrue(at >= 0, said)
+            for (i in at until at + said.length) {
+                assertTrue(heard.text.left(i) >= b.x0 - 0.01f && heard.text.right(i) <= b.x1 + 0.01f, "letter $i of $said")
+                assertTrue(heard.text.top(i) >= b.y0 - 0.01f && heard.text.bottom(i) <= b.y1 + 0.01f, "letter $i of $said")
+            }
+        }
+        // the spans point at where their letters begin
+        for (b in heard.blocks.filterIsInstance<FlowBlock.Text>()) {
+            val span = b.lines.single().spans.single()
+            assertEquals(span.text, t.substring(span.at, span.at + span.text.length))
+        }
+        // the long paragraph's letters fill its three rows, a row ending where a word does
+        val first = t.indexOf("El viejo")
+        val tops = (first until first + translated.getValue(blocks[1]).length).map { heard.text.top(it) }.distinct()
+        assertEquals(3, tops.size)
+        assertEquals(1, heard.blocks.filterIsInstance<FlowBlock.Text>()[0].lines.size)
+    }
+
+    @Test
     fun alignmentIsToldFromTheLinesEdges() {
         val left = lines(0f, 10f, Triple("one two three four", 50f, 300f), Triple("five six", 50f, 160f), Triple("seven eight nine", 50f, 280f))
         assertEquals(FlowAlign.LEFT, PageOverlay.align(left))

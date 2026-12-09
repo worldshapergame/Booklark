@@ -244,7 +244,8 @@ class TranslateTest {
 
     /**
      * A book read translated is read aloud translated: in Italian, with the Italian voice, from the translated book's
-     * pages (the copy of it the reader shows); side by side, each paragraph in its own language's voice.
+     * pages (the copy of it the reader shows); side by side, each paragraph in its own language's voice; and a PDF with
+     * the translation drawn over its pages, in that translation.
      */
     @Test fun aTranslatedBookIsReadAloudInItsLanguage() = runBlocking<Unit> {
         val graph = app.graph
@@ -263,6 +264,7 @@ class TranslateTest {
         translations.open(book).use { o -> translations.translation(book, o, "it").translate(BookTranslation.Place(0)) }
         // the speaker is given to an app on screen
         val shown = ActivityScenario.launch(MainActivity::class.java)
+        var pdfId: Long? = null
         try {
             val translated = Translations.Choice("it", Translator.Layout.TRANSLATED)
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0), translated)
@@ -281,10 +283,26 @@ class TranslateTest {
             Log.i(TAG, "side by side: $mixed")
             assertTrue("$mixed", mixed.any { it.first == "en" && it.second.contains("fisherman") })
             assertTrue("$mixed", mixed.any { it.first == "it" && it.second.contains("pescatore", ignoreCase = true) })
+
+            // a PDF with the translation drawn over its pages: each page heard in it, in Italian, the pages its own
+            val printed = Fixtures.printedPdf(File(dir, "printed.pdf"))
+            pdfId = graph.importer.importFile(printed.file, "printed.pdf", null)!!
+            graph.library.setLanguage(pdfId, "en")
+            val pdf = graph.library.book(pdfId)!!
+            graph.narrator.start(pdf, reflowed = false, layout = null, Mark(0, 0), over = "it")
+            val over = listen(pdfId) { said -> said.size >= 2 }
+            Log.i(TAG, "drawn over: $over")
+            val o = graph.narrator.state.value!!
+            assertEquals("it", o.over)
+            assertEquals("it", o.language)
+            assertTrue("$over", over.all { it.first == "it" })
+            val things = listOf("frutteto", "fiume", "lanterna", "prato", "porto", "camino", "salice", "ciottol", "cardo", "rame", "cancello", "parte")
+            assertTrue("$over", over.any { (_, t) -> things.any { t.contains(it, ignoreCase = true) } })
+            assertFalse("$over", over.any { it.second.contains("tells of the") })
         } finally {
             graph.narrator.stop()
             withTimeoutOrNull(5_000) { graph.narrator.state.first { it == null } }
-            graph.library.deleteBooks(listOf(id))
+            graph.library.deleteBooks(listOfNotNull(id, pdfId))
             graph.settings.updateListen { before }
             mods.remove("hum")
             dir.deleteRecursively()

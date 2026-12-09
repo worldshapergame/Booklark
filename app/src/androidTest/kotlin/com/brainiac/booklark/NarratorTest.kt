@@ -1,8 +1,13 @@
 package com.brainiac.booklark
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
+import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,8 +31,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
- * On a real Android: a book read aloud goes on under another app's notification sound, waits out a call and carries
- * on, and goes a page on or back with the notification's buttons.
+ * On a real Android: a book read aloud shows its notification, goes on under another app's notification sound, waits
+ * out a call and carries on, and goes a page on or back with the notification's buttons.
  */
 @RunWith(AndroidJUnit4::class)
 class NarratorTest {
@@ -41,6 +46,19 @@ class NarratorTest {
         assertNotNull("$what (${graph.narrator.state.value})", s)
         Log.i(TAG, "done: $what")
         return s!!
+    }
+
+    /** The app's media notification (the one with a media session), once it is posted; null if it isn't within 10 s. */
+    private suspend fun mediaNotification(): StatusBarNotification? {
+        val notes = app.getSystemService(NotificationManager::class.java)
+        return withTimeoutOrNull(10_000) {
+            var found: StatusBarNotification? = null
+            while (found == null) {
+                found = notes.activeNotifications.firstOrNull { it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
+                if (found == null) delay(200)
+            }
+            found
+        }
     }
 
     private fun focus(gain: Int, usage: Int) = AudioFocusRequest.Builder(gain)
@@ -58,6 +76,9 @@ class NarratorTest {
         val made = Fixtures.printedPdf(File(dir, "printed.pdf"))
         val id = graph.importer.importFile(made.file, "printed.pdf", null)!!
         val book = graph.library.book(id)!!
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
         // Android 16 gives the speaker only to an app on screen (or one already playing in the background)
         Log.i(TAG, "showing the app")
         val shown = ActivityScenario.launch(MainActivity::class.java)
@@ -65,6 +86,11 @@ class NarratorTest {
             Log.i(TAG, "starting to read")
             graph.narrator.start(book, reflowed = false, layout = null, Mark(0, 0))
             until("it reads the first page") { it.book == id && it.playing && !it.waiting && it.page == 0 }
+
+            // the notification with the voice's buttons, named for the book
+            val posted = mediaNotification()
+            assertNotNull("the reading-aloud notification", posted)
+            assertEquals(book.title, posted!!.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
 
             // another app's notification sound: the voice goes on, only lower
             Log.i(TAG, "a notification sound")

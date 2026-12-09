@@ -86,7 +86,7 @@ class AppGraph(app: Application) {
     val recognition = Recognition(models, storage)
 
     /** Reading aloud: made when first needed (it starts the phone's speech engine). */
-    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper, recognition, translations) }
+    val narrator by lazy { Narrator(app, library, storage, settings, mods, models, supertonic, piper, recognition, translations, pageTranslations) }
 
     /** Audiobooks made from books, and those being made. */
     val audiobooks = Audiobooks(app)
