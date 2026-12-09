@@ -217,14 +217,21 @@ internal fun FixedPage(
     val density = LocalDensity.current
     val wPx = with(density) { frameWidth.dp.roundToPx() }
     val hPx = with(density) { frameHeight.dp.roundToPx() }
-    val box by produceState<PageBox?>(null, index, trim) {
+    // a page drawn lately (on screen before, or drawn ahead into a newer copy of the book) shows at once
+    val box by produceState(drawnPages.box(mu, index, trim), index, trim) {
+        drawnPages.box(mu, index, trim)?.let { value = it; return@produceState }
         value = runCatching { if (trim) mu.trimmedBox(index) else mu.bounds(index) }.getOrNull()
+            ?.also { drawnPages.keepBox(mu, index, trim, it) }
     }
     // drawn again when the page looks different (its pictures enhanced)
     val looks by mu.looks.collectAsState()
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, box, looks.of(index)) {
+    val look = looks.of(index)
+    val image by produceState(drawnPages.image(mu, index, wPx, hPx, theme, tone, true, trim, look), index, wPx, hPx, theme, tone, box, look) {
+        drawnPages.image(mu, index, wPx, hPx, theme, tone, true, trim, look)?.let { value = it; return@produceState }
         val b = box ?: return@produceState
+        val since = drawnPages.generation(mu)
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone, b) }.getOrNull()
+            ?.also { drawnPages.keep(mu, index, wPx, hPx, theme, tone, true, trim, look, since, it) }
     }
     val img = image
     LaunchedEffect(zoom, img) {

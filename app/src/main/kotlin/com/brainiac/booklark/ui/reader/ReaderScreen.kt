@@ -97,6 +97,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -360,8 +361,8 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     /** Closes the translated books shown before [now] (laid out and drawn instead of them by now). */
     fun closeHidden(now: MuBook) {
         val gone = synchronized(views) { views.keys.filter { it !== now && it !== shownView }.onEach { views.remove(it) } }
-        for (m in gone) m.close()
-        retired.filter { it.mu !== now && it.mu !== base }.forEach { retired.remove(it); it.close() }
+        for (m in gone) { drawnPages.forget(m); m.close() }
+        retired.filter { it.mu !== now && it.mu !== base }.forEach { retired.remove(it); drawnPages.forget(it.mu); it.close() }
     }
 
     /**
@@ -369,6 +370,8 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
      * and works out where to open: the ribbon or the last page the first time, the same text afterwards.
      */
     suspend fun relayout(mu: MuBook, width: Float, height: Float, em: Float, css: String?, publisherCss: Boolean): Laid {
+        // its pages drawn before are other pages now
+        if (mu.reflowable) drawnPages.forget(mu)
         mu.layout(width, height, em, css, publisherCss)
         val pages = mu.pageCount().coerceAtLeast(1)
         val ribbonPage = ribbon?.let { mu.pageOf(it) }?.coerceIn(0, pages - 1)
@@ -378,7 +381,14 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
         return Laid(++version, mu, pages, start, ribbonPage, toc, Layout(width, height, em, css, publisherCss))
     }
 
+    /** [l], opening where the reader is now (it may have turned on while [l] was being made). */
+    suspend fun startHere(l: Laid): Laid {
+        val here = anchor?.let { l.mu.pageOf(it) }?.coerceIn(0, l.pages - 1) ?: return l
+        return if (here == l.start) l else Laid(l.version, l.mu, l.pages, here, l.ribbon, l.toc, l.layout)
+    }
+
     fun close() {
+        drawnPages.clear()
         pdf.close()
         reflowed?.close()
         part?.close()
@@ -576,11 +586,25 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
         val em = prefs.type.size.toFloat()
         var laid by remember { mutableStateOf<Laid?>(null) }
         var busy by remember { mutableStateOf(false) }
+        val density = LocalDensity.current
         LaunchedEffect(s.mu, s.ready, frame.pageWidth, frame.height, css, em, prefs.type.bookStyles) {
             if (!s.ready) return@LaunchedEffect
             if (laid != null) delay(120) // a burst of changes lays out once
             busy = true
-            val l = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            var l = s.relayout(s.mu, frame.pageWidth, frame.height, em, css, prefs.type.bookStyles)
+            // a newer copy of the book in place of the one on show (the next part of its reflowed text, the whole of it,
+            // more of its translation): the pages it opens at drawn first, so it comes in without a blank moment, at
+            // the page the reader has got to meanwhile
+            if (laid != null) {
+                try {
+                    warm(l, frame, density, prefs.theme, tone, prefs.trimMargins, s.book.format)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w("Reader", "the pages to come couldn't be drawn ahead", e)
+                }
+                l = s.startHere(l)
+            }
             laid = l
             busy = false
             // translated books shown before this one: closed once nothing draws them any more
@@ -676,6 +700,18 @@ private fun Reader(graph: AppGraph, s: Session, prefs: ReaderPrefs, onClose: () 
 private sealed interface MarkDialog {
     data class New(val page: Int, val suggested: String) : MarkDialog
     data class Edit(val bookmark: BookmarkEntity, val page: Int) : MarkDialog
+}
+
+/** Draws the pages [l] opens at into [PageCache], as [Pages] will draw them, so that they show at once. */
+private suspend fun warm(l: Laid, frame: Frame, density: Density, theme: ReaderTheme, tone: Boolean, trimMargins: Boolean, format: String) {
+    val fixed = !l.mu.reflowable
+    val trim = fixed && trimMargins && format !in naturalFormats
+    val spreads = Spreads(l.pages, double = frame.twoUp, coverAlone = fixed)
+    // side by side, both halves are the same size
+    val f = if (frame.twoUp) frame.halves().first else frame
+    val w = with(density) { f.width.dp.roundToPx() }
+    val h = with(density) { f.height.dp.roundToPx() }
+    for (p in spreads.pagesOf(spreads.sheetOf(l.start))) drawnPages.draw(l.mu, p, w, h, theme, tone, fixed, trim)
 }
 
 /** Draws page [index] for the reader: reflowable type in the theme's ink, or a fixed page fitted and toned. */
@@ -1607,8 +1643,13 @@ private fun PageImage(mu: MuBook, index: Int, frame: Frame, theme: ReaderTheme, 
     val wPx = with(density) { frame.width.dp.roundToPx() }
     val hPx = with(density) { frame.height.dp.roundToPx() }
     val looks by mu.looks.collectAsState()
-    val image by produceState<ImageBitmap?>(null, index, wPx, hPx, theme, tone, looks.of(index)) {
+    val look = looks.of(index)
+    // a page drawn lately (on screen before, or drawn ahead into a newer copy of the book) shows at once
+    val image by produceState(drawnPages.image(mu, index, wPx, hPx, theme, tone, false, false, look), index, wPx, hPx, theme, tone, look) {
+        drawnPages.image(mu, index, wPx, hPx, theme, tone, false, false, look)?.let { value = it; return@produceState }
+        val since = drawnPages.generation(mu)
         value = runCatching { renderPage(mu, index, wPx, hPx, theme, tone) }.getOrNull()
+            ?.also { drawnPages.keep(mu, index, wPx, hPx, theme, tone, false, false, look, since, it) }
     }
     val bounds by produceState<PageBox?>(null, index) { value = runCatching { mu.bounds(index) }.getOrNull() }
     val img = image

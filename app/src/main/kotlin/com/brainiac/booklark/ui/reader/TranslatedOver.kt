@@ -22,6 +22,7 @@ import com.brainiac.booklark.core.text.PageOverlay
 import com.brainiac.booklark.doc.PageBox
 import com.brainiac.booklark.translation.PageTranslations
 import java.util.Locale
+import java.util.WeakHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -47,6 +48,23 @@ internal class SetBlock(
 internal object OverDrawing {
     /** The type is set this many pixels a point, and drawn scaled to the page's size on screen (so it stays sharp). */
     const val PX_PER_PT = 4f
+
+    /**
+     * Each page picture's translation as set over it last (the very picture: see [PageCache]), for as long as the
+     * picture is kept anywhere.
+     */
+    private val kept = WeakHashMap<ImageBitmap, Triple<OverPage, PageBox, List<SetBlock>>>()
+
+    /** [over] as it was set lately over [image], if it was. */
+    fun lately(over: OverPage?, image: ImageBitmap?, box: PageBox?): List<SetBlock>? {
+        if (over == null || image == null || box == null) return null
+        val (o, b, set) = synchronized(kept) { kept[image] } ?: return null
+        return set.takeIf { o === over && b == box }
+    }
+
+    fun keep(over: OverPage, image: ImageBitmap, box: PageBox, set: List<SetBlock>) {
+        synchronized(kept) { kept[image] = Triple(over, box, set) }
+    }
 
     /**
      * [over]'s paragraphs set to be drawn over [page], a picture of the page's [box] (in its points); their colours are
@@ -147,12 +165,15 @@ internal object OverDrawing {
  */
 @Composable
 internal fun TranslatedOver(over: OverPage?, image: ImageBitmap?, box: PageBox?, map: () -> PageMap?) {
-    val set by produceState<List<SetBlock>?>(null, over, image, box) {
+    // a page put on screen anew (its picture found among the pages drawn lately) has its translation over it at once
+    val set by produceState(OverDrawing.lately(over, image, box), over, image, box) {
         val o = over
         val img = image
         val b = box
         value = if (o == null || img == null || b == null) null
-        else withContext(Dispatchers.Default) { runCatching { OverDrawing.set(o, img.asAndroidBitmap(), b) }.getOrNull() }
+        else OverDrawing.lately(o, img, b) ?: withContext(Dispatchers.Default) {
+            runCatching { OverDrawing.set(o, img.asAndroidBitmap(), b) }.getOrNull()
+        }?.also { OverDrawing.keep(o, img, b, it) }
     }
     val blocks = set?.takeIf { over != null && it.isNotEmpty() } ?: return
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
