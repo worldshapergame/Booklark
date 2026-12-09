@@ -37,6 +37,21 @@ data class CatalogEntry(
     val borrowable: Boolean = false,
     /** Which catalogue it came from, when a list mixes several (the app's id for it). */
     val source: String? = null,
+    /** The subjects a library filed it under ("Fantasy fiction", "Juvenile fiction"). */
+    val subjects: List<String> = emptyList(),
+    /** How many pages it has, when the catalogue knows (a scan's page count, a printed edition's length). */
+    val pages: Int? = null,
+    /** Readers' average rating, out of five, and how many rated it. */
+    val rating: Double? = null,
+    val ratings: Int? = null,
+    /** How many have downloaded or shelved it, in the catalogue's own count (not comparable between catalogues). */
+    val popularity: Long? = null,
+    /** When the catalogue added it, as an ISO date ("2018-01-31"). */
+    val added: String? = null,
+    /** The kinds of file it is known to have before its [files] are listed (a list that names them). */
+    val formats: Set<BookFormat> = emptySet(),
+    /** The parts of a [BookFilter] the catalogue itself checked this book against (so they are taken as met). */
+    val checked: Set<Facet> = emptySet(),
 ) {
     val isBook get() = section == null
 }

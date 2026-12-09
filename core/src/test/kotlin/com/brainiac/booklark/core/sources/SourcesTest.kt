@@ -233,7 +233,7 @@ class SourcesTest {
 
     @Test fun openLibrarySearch() {
         val url = OpenLibrary.searchUrl("alice in wonderland")
-        assertTrue(url.startsWith("https://openlibrary.org/search.json?q=alice+in+wonderland&fields="), url)
+        assertTrue(url.startsWith("https://openlibrary.org/search.json?q=alice+in+wonderland+ebook_access%3A%28public+OR+borrowable%29&fields="), url)
         assertTrue("has_fulltext=true" in url)
         val page = OpenLibrary.parseSearch(bytes("openlibrary-search.json"), "alice in wonderland")
         // the print-disabled copy and the one with no copy are left out

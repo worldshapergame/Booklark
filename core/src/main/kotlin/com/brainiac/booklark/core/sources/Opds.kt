@@ -83,6 +83,8 @@ object Opds {
             thumbnail = books.firstNotNullOfOrNull { it.thumbnail },
             page = books.firstNotNullOfOrNull { it.page },
             borrowable = books.all { it.borrowable },
+            subjects = books.flatMap { it.subjects }.distinct(),
+            pages = books.firstNotNullOfOrNull { it.pages },
         )
     }
 
@@ -148,8 +150,24 @@ object Opds {
             section = if (isBook) null else section,
             page = page,
             borrowable = borrowable && found.isEmpty(),
+            subjects = categories(e),
+            pages = e.kids.firstOrNull { it.name == "extent" }?.textContent?.let(::pagesIn),
         ).takeIf { isBook || section != null }
     }
+
+    /**
+     * An entry's subjects: its categories, but not library shelf marks (LCC's "PR") or what kind of thing it is
+     * ("Text"), which say nothing of what it is about.
+     */
+    private fun categories(e: Element): List<String> = e.kids.filter { it.name == "category" }.mapNotNull { c ->
+        val scheme = c.at("scheme").orEmpty()
+        if ("LCC" in scheme || "DCMIType" in scheme) return@mapNotNull null
+        (c.at("label")?.takeIf { it.isNotBlank() } ?: c.at("term"))?.trim()?.takeIf { it.isNotEmpty() }
+    }.distinct()
+
+    /** The pages in an extent ("245 pages", "xii, 245 p."): the largest number before "p", if any. */
+    internal fun pagesIn(extent: String): Int? =
+        Regex("(\\d+)\\s*(?:p\\b|p\\.|pages?|pp)", RegexOption.IGNORE_CASE).findAll(extent).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull()
 
     private fun isCatalog(type: String?) = type != null && ("application/atom+xml" in type || "opds" in type)
 
@@ -235,6 +253,8 @@ object Opds {
             files = found,
             page = page,
             borrowable = borrowable && found.isEmpty(),
+            subjects = subjects(m["subject"]),
+            pages = (m["numberOfPages"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.takeIf { it > 0 },
         ).takeIf { found.isNotEmpty() || borrowable || files.isNotEmpty() }
     }
 
@@ -244,6 +264,14 @@ object Opds {
         "{?query}" in href -> href.replace("{?query}", "?query={searchTerms}")
         "{&query}" in href -> href.replace("{&query}", "&query={searchTerms}")
         else -> href
+    }
+
+    /** OPDS 2's subjects: names, or objects with a name. */
+    private fun subjects(e: JsonElement?): List<String> = when (e) {
+        null -> emptyList()
+        is JsonArray -> e.flatMap { subjects(it) }
+        is JsonObject -> listOfNotNull(str(e["name"]))
+        else -> listOfNotNull(str(e))
     }
 
     private fun contributors(e: JsonElement?): List<String> = when (e) {
