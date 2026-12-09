@@ -222,6 +222,8 @@ private class Session(val book: BookEntity, private val pdf: MuBook, translation
     val original: MuBook get() = pdf
     /** The model the book's pictures are enhanced with as it is read, or null: they aren't. */
     var enhance by mutableStateOf<Upscaler.Kind?>(null)
+    /** The book's pages are cleaned up as they are drawn: paper white, type dark and crisp. */
+    var clean by mutableStateOf(false)
     /** Counts the times what was enhanced was forgotten: it is made again. */
     var enhanceEpoch by mutableIntStateOf(0)
     /** The translated books opened, and how each is translated; those no longer shown are closed once nothing draws them. */
@@ -433,7 +435,11 @@ fun ReaderScreen(graph: AppGraph, bookId: Long, onClose: () -> Unit) {
                 // notification, say): then as it is, this time, so the voice goes on
                 val listening = graph.narrator.state.value?.book == bookId
                 val translated = translations.choice(bookId)?.takeIf { translations.canTranslate(book) && !listening }
-                Session(book, m, translated).also { it.enhance = graph.enhancement.choice(bookId); made = it }
+                Session(book, m, translated).also {
+                    it.enhance = graph.enhancement.choice(bookId)
+                    it.clean = graph.enhancement.cleans(bookId)
+                    made = it
+                }
             }
             awaitDispose { made?.close() ?: mu?.close() }
         }
@@ -672,7 +678,7 @@ private sealed interface MarkDialog {
 /** Draws page [index] for the reader: reflowable type in the theme's ink, or a fixed page fitted and toned. */
 internal suspend fun renderPage(mu: MuBook, index: Int, widthPx: Int, heightPx: Int, theme: ReaderTheme, tone: Boolean, box: PageBox? = null): ImageBitmap =
     if (mu.reflowable) mu.renderInk(index, widthPx).asImageBitmap()
-    else mu.renderFit(index, widthPx, heightPx, box).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
+    else mu.renderFit(index, widthPx, heightPx, box, clean = true).let { if (tone) PageTones.apply(it, theme) else it.bitmap }.asImageBitmap()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1030,6 +1036,8 @@ private fun Pages(
     val enhancer = remember(s.enhance, s.enhanceEpoch, mu) {
         s.enhance?.takeIf { !mu.reflowable && mu === s.original }?.let { graph.enhancement.open(s.book, mu, it) }
     }
+    // the book's own pages cleaned up as they are drawn
+    LaunchedEffect(s.clean) { s.original.cleaned = s.clean }
     DisposableEffect(enhancer) {
         if (enhancer != null) mu.swaps = enhancer
         val job = enhancer?.start(scope)
@@ -1462,31 +1470,35 @@ private fun Pages(
         var forgotten by remember { mutableIntStateOf(0) }
         val stored by produceState(0L, forgotten, enhancing) { value = graph.enhancement.size(s.book) }
         val pageLooks by mu.looks.collectAsState()
-        val canCompare by produceState(false, enhancer, turner.page, pageLooks.of(turner.page)) {
-            value = enhancer?.on(turner.page)?.pictures?.isNotEmpty() == true
+        val canCompare by produceState(false, enhancer, turner.page, pageLooks.of(turner.page), s.clean) {
+            value = s.clean || enhancer?.on(turner.page)?.pictures?.isNotEmpty() == true
         }
+        var copyModel by remember { mutableStateOf(s.enhance ?: Upscaler.Kind.FAITHFUL) }
         // a copy of the book with all its pictures enhanced: what it is, and how large with the model chosen
         val copyKind by produceState<CopyPlan.Kind?>(null, mu) { value = graph.enhancement.copyKind(s.book, mu) }
         val copyPlace by produceState("Downloads") { value = withContext(Dispatchers.IO) { graph.audiobooks.place.name() } }
-        val estimate by produceState<Long?>(null, s.enhance, copyKind, forgotten) {
+        val estimate by produceState<Long?>(null, copyModel, copyKind, forgotten) {
             value = null
-            val k = s.enhance
-            if (k != null && copyKind != null) value = runCatching { graph.enhancement.estimate(s.book, mu, k) }.getOrNull()
+            if (copyKind != null) value = runCatching { graph.enhancement.estimate(s.book, mu, copyModel) }.getOrNull()
         }
         val enhancedCopies by graph.enhancement.copies.collectAsStateWithLifecycle()
         EnhanceDialog(
-            EnhanceState(s.enhance, runsOn, unavailable, canCompare, stored, copyKind, copyPlace, estimate, enhancedCopies[id]),
-            onChoose = { k -> s.enhance = k; graph.enhancement.choose(id, k) },
+            EnhanceState(
+                s.enhance, runsOn, unavailable, canCompare, stored, copyKind, copyPlace, estimate, enhancedCopies[id], s.clean, copyModel,
+            ),
+            onChoose = { k -> s.enhance = k; graph.enhancement.choose(id, k); if (k != null) copyModel = k },
+            onClean = { on -> s.clean = on; graph.enhancement.setCleans(id, on) },
+            onCopyModel = { copyModel = it },
             onCompare = { enhanceAsked = false; compareAsked = turner.page },
             onForget = { scope.launch { graph.enhancement.forget(s.book); forgotten++; s.enhanceEpoch++ } },
             onDismiss = { enhanceAsked = false; graph.enhancement.forgetCopy(id) },
-            onSaveCopy = { val k = s.enhance; val c = copyKind; if (k != null && c != null) graph.enhancement.saveCopy(s.book, k, c) },
+            onSaveCopy = { val c = copyKind; if (c != null) graph.enhancement.saveCopy(s.book, copyModel, c) },
             onStopCopy = { graph.enhancement.stopCopy(id) },
         )
     }
     compareAsked?.let { index ->
         val e = enhancer
-        CompareDialog(load = { w, h -> if (e == null) null else comparePictures(mu, e, index, w, h) }, onDismiss = { compareAsked = null })
+        CompareDialog(load = { w, h -> comparePictures(mu, e, index, w, h) }, onDismiss = { compareAsked = null })
     }
     if (translateAsked) {
         val target = translateTo ?: s.translation?.target ?: translations.suggestedTarget(s.book)

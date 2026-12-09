@@ -15,8 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -55,15 +55,18 @@ class EnhanceShots {
 
     private fun dialog(
         state: EnhanceState, onChoose: (Upscaler.Kind?) -> Unit = {}, onCompare: () -> Unit = {}, onForget: () -> Unit = {},
-        onSaveCopy: () -> Unit = {}, onStopCopy: () -> Unit = {},
+        onSaveCopy: () -> Unit = {}, onStopCopy: () -> Unit = {}, onClean: (Boolean) -> Unit = {}, onCopyModel: (Upscaler.Kind) -> Unit = {},
     ) {
-        compose.setContent { BooklarkTheme { EnhanceDialog(state, onChoose, onCompare, onForget, onDismiss = {}, onSaveCopy, onStopCopy) } }
+        compose.setContent {
+            BooklarkTheme { EnhanceDialog(state, onChoose, onCompare, onForget, onDismiss = {}, onSaveCopy, onStopCopy, onClean, onCopyModel) }
+        }
     }
 
     @Test fun offAtFirstOnTheGraphicsChip() {
         val chosen = ArrayList<Upscaler.Kind?>()
-        dialog(EnhanceState(null, "Adreno (TM) 740"), onChoose = { chosen += it })
-        compose.onNodeWithText("Enhance pictures").assertExists()
+        val cleaned = ArrayList<Boolean>()
+        dialog(EnhanceState(null, "Adreno (TM) 740"), onChoose = { chosen += it }, onClean = { cleaned += it })
+        compose.onNodeWithText("Enhance pages").assertExists()
         compose.onNodeWithText("graphics chip, Adreno (TM) 740", substring = true).assertExists()
         compose.onNodeWithText("Compare").assertDoesNotExist()
         compose.onNodeWithText("Forget").assertDoesNotExist()
@@ -72,6 +75,18 @@ class EnhanceShots {
         compose.onNodeWithText("Sharp").performClick()
         compose.onNodeWithText("Off").performClick()
         assertEquals(listOf(Upscaler.Kind.FAITHFUL, Upscaler.Kind.SHARP, null), chosen)
+        // cleaning the pages up: one tap, at once
+        compose.onNodeWithText("Clean and sharpen").performClick()
+        assertEquals(listOf(true), cleaned)
+    }
+
+    @Test fun pagesCleanedUpWithNothingMadeLarger() {
+        val cleaned = ArrayList<Boolean>()
+        dialog(EnhanceState(null, "Adreno (TM) 740", canCompare = true, cleaned = true), onClean = { cleaned += it })
+        compose.onNodeWithText("This page, before and after").assertExists()
+        captureScreenRoboImage("build/shots/enhance_dialog_clean.png")
+        compose.onNodeWithText("Clean and sharpen").performClick()
+        assertEquals(listOf(false), cleaned)
     }
 
     @Test fun onWithPicturesToCompareOnTheProcessor() {
@@ -98,11 +113,18 @@ class EnhanceShots {
         assertEquals(1, saved)
     }
 
-    @Test fun aCopyNeedsAModelChosen() {
-        dialog(EnhanceState(null, "", copyKind = CopyPlan.Kind.COMIC))
-        compose.onNodeWithText("comic book (CBZ)", substring = true).assertExists()
-        compose.onNodeWithText("Choose Faithful or Sharp first", substring = true).assertExists()
-        compose.onNodeWithText("Save").assertIsNotEnabled()
+    @Test fun aCopyHasItsOwnModelEvenWithNoneWhileReading() {
+        val models = ArrayList<Upscaler.Kind>()
+        var saved = 0
+        dialog(EnhanceState(null, "", copyKind = CopyPlan.Kind.COMIC, estimate = 0), onCopyModel = { models += it }, onSaveCopy = { saved++ })
+        compose.onNodeWithText("comic book (CBZ)", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("sharp enough already", substring = true).assertExists()
+        // the copy's model chips: the radio button's "Sharp" comes first, the chip after it
+        compose.onAllNodesWithText("Sharp")[1].performScrollTo().performClick()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        assertEquals(listOf(Upscaler.Kind.SHARP), models)
+        assertEquals(1, saved)
+        captureScreenRoboImage("build/shots/enhance_copy_model.png")
     }
 
     @Test fun noCopyOfFlowingText() {
@@ -134,7 +156,7 @@ class EnhanceShots {
     @Test fun notOnThisPhone() {
         val chosen = ArrayList<Upscaler.Kind?>()
         dialog(EnhanceState(null, null, unavailable = true), onChoose = { chosen += it })
-        compose.onNodeWithText("can't be enhanced on this phone", substring = true).assertExists()
+        compose.onNodeWithText("can't run on this phone", substring = true).assertExists()
         // the models can't be chosen; off still can
         compose.onNodeWithText("Faithful").performClick()
         compose.onNodeWithText("Off").performClick()
@@ -163,7 +185,7 @@ class EnhanceShots {
 
     @Test fun nothingToCompareYet() {
         compose.setContent { BooklarkTheme { CompareDialog(load = { _, _ -> null }, onDismiss = {}) } }
-        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("no enhanced pictures", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Nothing on this page has been enhanced", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** A line of a poor scan, enlarged smoothly (before) and drawn sharp (after), filling [w]×[h]. */

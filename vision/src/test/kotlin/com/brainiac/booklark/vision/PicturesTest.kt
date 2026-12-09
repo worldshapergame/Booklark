@@ -104,4 +104,21 @@ class PicturesTest {
         assertTrue(UpscalePlan.worth(Upscaler.Kind.SHARP, Pictures.Kind.PHOTOGRAPH))
         assertTrue(UpscalePlan.worth(Upscaler.Kind.SHARP, Pictures.Kind.TYPE_OR_DRAWING))
     }
+
+    @Test
+    fun aPictureUnderAFinerOneIsLeftAsItIs() {
+        // a layered scan: the paper at 133 pixels to the inch, the type over it at 400
+        val paper = UpscalePlan.Placed(0f, 0f, 595f, 842f, 133f)
+        val type = UpscalePlan.Placed(0f, 0f, 595f, 842f, 400f)
+        assertTrue(UpscalePlan.hidden(listOf(paper, type), 0))
+        assertFalse(UpscalePlan.hidden(listOf(paper, type), 1))
+        // the same two the other way round: the fine one is under, the coarse one shows
+        assertFalse(UpscalePlan.hidden(listOf(type, paper), 0))
+        // a picture beside another, or under one of about its own fineness, shows
+        val plate = UpscalePlan.Placed(100f, 100f, 300f, 300f, 90f)
+        assertFalse(UpscalePlan.hidden(listOf(plate, UpscalePlan.Placed(300f, 100f, 500f, 300f, 400f)), 0))
+        assertFalse(UpscalePlan.hidden(listOf(plate, UpscalePlan.Placed(100f, 100f, 300f, 300f, 120f)), 0))
+        // only half covered: it shows
+        assertFalse(UpscalePlan.hidden(listOf(plate, UpscalePlan.Placed(100f, 100f, 300f, 200f, 400f)), 0))
+    }
 }

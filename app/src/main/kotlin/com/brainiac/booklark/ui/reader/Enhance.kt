@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,7 +72,7 @@ import com.brainiac.booklark.ui.library.size
 import com.brainiac.booklark.vision.Upscaler
 import kotlin.math.roundToInt
 
-/** What the Enhance pictures dialog shows. */
+/** What the Enhance pages dialog shows. */
 internal data class EnhanceState(
     /** The model the book's pictures are enhanced with as it is read, or null: they aren't. */
     val chosen: Upscaler.Kind?,
@@ -89,12 +92,16 @@ internal data class EnhanceState(
     val estimate: Long? = null,
     /** The copy being made, or how the last one went. */
     val copy: Enhancement.Copy? = null,
+    /** The pages are cleaned up as they are drawn. */
+    val cleaned: Boolean = false,
+    /** The model a copy is made with. */
+    val copyModel: Upscaler.Kind = chosen ?: Upscaler.Kind.FAITHFUL,
 )
 
 /**
- * Reader ⋮ → Enhance pictures: which model makes the book's pictures larger and sharper as it is read (or none),
- * what it runs on, comparing this page's pictures with how they were, forgetting what was made, and saving a copy of
- * the book with all its pictures enhanced.
+ * Reader ⋮ → Enhance pages: cleaning the pages up as they are drawn (instant), which model makes the book's small
+ * pictures larger as it is read (or none), what it runs on, comparing this page with how it was, forgetting what was
+ * made, and saving a copy of the book with all its pictures enhanced.
  */
 @Composable
 internal fun EnhanceDialog(
@@ -105,30 +112,47 @@ internal fun EnhanceDialog(
     onDismiss: () -> Unit,
     onSaveCopy: () -> Unit = {},
     onStopCopy: () -> Unit = {},
+    onClean: (Boolean) -> Unit = {},
+    onCopyModel: (Upscaler.Kind) -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onDismiss) { Text("Close") } },
         icon = { Icon(Icons.Outlined.AutoFixHigh, null) },
-        title = { Text("Enhance pictures") },
+        title = { Text("Enhance pages") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Makes small or blurry pictures larger and sharper as you read, a few pages ahead: scanned pages, " +
-                        "comics, drawings. It's done on this phone; nothing is sent anywhere.",
+                    "All done on this phone; nothing is sent anywhere.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(
+                    Modifier.fillMaxWidth().toggleable(state.cleaned, role = Role.Switch, onValueChange = onClean),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Clean and sharpen", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Instant, on every page: yellowed or grey paper made white, the type darker and crisper. " +
+                                "Photographs are left as they are.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(state.cleaned, null)
+                }
+                HorizontalDivider()
+                Text("Make small pictures larger", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    when {
-                        state.unavailable -> "Pictures can't be enhanced on this phone."
+                    "With AI, a few pages ahead as you read: only pictures with too few pixels for the screen, as in " +
+                        "low-resolution scans and comics. " + when {
+                        state.unavailable -> "It can't run on this phone."
                         state.runsOn == null -> "Looking for the phone's graphics chip…"
-                        state.runsOn.isEmpty() -> "On this phone's processor (it has no graphics chip to use): a page can take a minute."
-                        else -> "On this phone's graphics chip, ${state.runsOn}."
+                        state.runsOn.isEmpty() -> "It runs on this phone's processor: a page can take a while."
+                        else -> "It runs on this phone's graphics chip, ${state.runsOn}."
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (state.unavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                HorizontalDivider()
                 val can = !state.unavailable
                 Choice("Off", "The pictures as they are", state.chosen == null, true) { onChoose(null) }
                 Choice(
@@ -136,12 +160,12 @@ internal fun EnhanceDialog(
                     state.chosen == Upscaler.Kind.FAITHFUL, can,
                 ) { onChoose(Upscaler.Kind.FAITHFUL) }
                 Choice(
-                    "Sharp", "Sharper still, and photographs too, though fine detail may be made up.",
+                    "Sharp", "Sharper still, and photographs too, though fine detail may be made up. Twice as slow.",
                     state.chosen == Upscaler.Kind.SHARP, can,
                 ) { onChoose(Upscaler.Kind.SHARP) }
                 if (state.canCompare || state.stored > 0) HorizontalDivider()
                 if (state.canCompare) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("This page's pictures, before and after", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text("This page, before and after", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onCompare) { Text("Compare") }
                 }
                 if (state.stored > 0) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +178,7 @@ internal fun EnhanceDialog(
                     }
                     TextButton(onForget) { Text("Forget") }
                 }
-                if (state.copyKind != null && !state.unavailable) SaveCopy(state, onSaveCopy, onStopCopy)
+                if (state.copyKind != null && !state.unavailable) SaveCopy(state, onSaveCopy, onStopCopy, onCopyModel)
             }
         },
     )
@@ -162,7 +186,7 @@ internal fun EnhanceDialog(
 
 /** Saving a copy of the book with all its pictures enhanced: what it is, how large, how it is going, where it went. */
 @Composable
-private fun SaveCopy(state: EnhanceState, onSave: () -> Unit, onStop: () -> Unit) {
+private fun SaveCopy(state: EnhanceState, onSave: () -> Unit, onStop: () -> Unit, onModel: (Upscaler.Kind) -> Unit) {
     val copy = state.copy
     HorizontalDivider()
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,14 +198,21 @@ private fun SaveCopy(state: EnhanceState, onSave: () -> Unit, onStop: () -> Unit
                     CopyPlan.Kind.COMIC -> "A comic book (CBZ) of its pages with their pictures enhanced"
                     else -> "The picture enhanced"
                 } + ", saved in ${state.copyPlace} and put in your library. " + when {
-                    state.chosen == null -> "Choose Faithful or Sharp first."
                     state.estimate == null -> "Working out its size…"
+                    state.estimate == 0L -> "Its pictures are sharp enough already."
                     else -> "Up to about ${size(state.estimate)}."
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (copy?.running != true) TextButton(onSave, enabled = state.chosen != null) { Text("Save") }
+        if (copy?.running != true) TextButton(onSave) { Text("Save") }
+    }
+    if (copy?.running != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("With", style = MaterialTheme.typography.bodyMedium)
+        for (k in listOf(Upscaler.Kind.FAITHFUL, Upscaler.Kind.SHARP)) FilterChip(
+            state.copyModel == k, { onModel(k) },
+            { Text(if (k == Upscaler.Kind.FAITHFUL) "Faithful" else "Sharp") },
+        )
     }
     when {
         copy == null -> {}
@@ -249,7 +280,7 @@ internal fun CompareDialog(load: suspend (width: Int, height: Int) -> Pair<Image
             when {
                 shots == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
                 pair == null -> Text(
-                    "This page has no enhanced pictures yet", Modifier.align(Alignment.Center).padding(32.dp),
+                    "Nothing on this page has been enhanced yet", Modifier.align(Alignment.Center).padding(32.dp),
                     color = Color.White, style = MaterialTheme.typography.bodyLarge,
                 )
                 else -> {
@@ -294,20 +325,22 @@ private fun Label(text: String, modifier: Modifier) {
 
 /**
  * The largest enhanced picture on page [index], drawn [width]×[height] pixels about its middle as it was and as it
- * is now, at two screen pixels to each of the original's pixels so the difference shows; null if the page has none.
+ * is now, at two screen pixels to each of the original's pixels so the difference shows; when none is (only the
+ * page's clean-up is on), the page's middle at twice the size it fits. Null if neither changes the page.
  */
-internal suspend fun comparePictures(mu: MuBook, pictures: BookPictures, index: Int, width: Int, height: Int): Pair<ImageBitmap, ImageBitmap>? {
-    val done = pictures.on(index)?.pictures.orEmpty().map { p ->
+internal suspend fun comparePictures(mu: MuBook, pictures: BookPictures?, index: Int, width: Int, height: Int): Pair<ImageBitmap, ImageBitmap>? {
+    val done = pictures?.on(index)?.pictures.orEmpty().map { p ->
         PagePicture(p.w, p.h, Matrix(p.at[0], p.at[1], p.at[2], p.at[3], p.at[4], p.at[5]))
     }
-    val p = done.maxByOrNull { it.widthPt * it.heightPt } ?: return null
     val page = mu.bounds(index)
     val fit = minOf(width / page.width, height / page.height)
-    val scale = maxOf(fit, 2f * p.width / p.widthPt.coerceAtLeast(1f))
-    val box = p.box
+    val p = done.maxByOrNull { it.widthPt * it.heightPt }
+    if (p == null && !mu.cleaned) return null
+    val scale = if (p == null) fit * 2f else maxOf(fit, 2f * p.width / p.widthPt.coerceAtLeast(1f))
+    val box = p?.box ?: page
     val x = (((box.x0 + box.x1) / 2 - page.x0) * scale - width / 2f).roundToInt()
     val y = (((box.y0 + box.y1) / 2 - page.y0) * scale - height / 2f).roundToInt()
     val before = mu.renderArea(index, page, scale, x, y, width, height, swapped = false).bitmap
-    val after = mu.renderArea(index, page, scale, x, y, width, height, swapped = true).bitmap
+    val after = mu.renderArea(index, page, scale, x, y, width, height, swapped = true, clean = true).bitmap
     return before.asImageBitmap() to after.asImageBitmap()
 }

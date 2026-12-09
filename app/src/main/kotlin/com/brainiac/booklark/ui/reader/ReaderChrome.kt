@@ -136,7 +136,7 @@ internal fun ReaderTopBar(
                         { Text("Translate…") }, { menu = false; onTranslate() }, leadingIcon = { Icon(Icons.Outlined.Translate, null) },
                     )
                     if (onEnhance != null) DropdownMenuItem(
-                        { Text("Enhance pictures…") }, { menu = false; onEnhance() }, leadingIcon = { Icon(Icons.Outlined.AutoFixHigh, null) },
+                        { Text("Enhance pages…") }, { menu = false; onEnhance() }, leadingIcon = { Icon(Icons.Outlined.AutoFixHigh, null) },
                     )
                     DropdownMenuItem({ Text(autoLabel) }, { menu = false; onAuto() }, leadingIcon = { Icon(Icons.Outlined.Timer, null) })
                     DropdownMenuItem({ Text("Reading statistics") }, { menu = false; onStats() }, leadingIcon = { Icon(Icons.Outlined.BarChart, null) })

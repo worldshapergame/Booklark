@@ -252,7 +252,7 @@ internal fun FixedPage(
             val y1 = minOf(qy + hPx, img.height * s).roundToInt()
             if (x1 - x0 < 2 || y1 - y0 < 2) return@collectLatest
             val total = img.width / b.width * s
-            val drawn = runCatching { mu.renderArea(index, b, total, x0, y0, x1 - x0, y1 - y0) }.getOrNull() ?: return@collectLatest
+            val drawn = runCatching { mu.renderArea(index, b, total, x0, y0, x1 - x0, y1 - y0, clean = true) }.getOrNull() ?: return@collectLatest
             val bitmap = if (tone) PageTones.apply(drawn, theme) else drawn.bitmap
             closeUp = CloseUp(bitmap.asImageBitmap(), Offset(x0 - qx, y0 - qy), s, o)
         }

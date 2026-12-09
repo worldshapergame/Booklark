@@ -15,6 +15,7 @@ import com.artifex.mupdf.fitz.RectI
 import com.artifex.mupdf.fitz.StructuredTextWalker
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.brainiac.booklark.core.format.BookFormat
+import com.brainiac.booklark.core.reading.PageClean
 import com.brainiac.booklark.core.reading.PageTrim
 import com.brainiac.booklark.core.reading.ReadingPosition
 import com.brainiac.booklark.core.reading.Relocate
@@ -99,6 +100,20 @@ class MuBook private constructor(
             _looks.update { Looks(it.all + 1, emptyMap()) }
         }
 
+    /**
+     * Pages drawn for reading are cleaned up as they are drawn (see [PageClean]): the paper made white, the type darker
+     * and crisper, photographs left as they are.
+     */
+    @Volatile var cleaned: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            _looks.update { Looks(it.all + 1, emptyMap()) }
+        }
+
+    /** Each page's paper and type, from the first time it was drawn whole, so its close-ups are cleaned alike. */
+    private val cleanTones = java.util.concurrent.ConcurrentHashMap<Int, PageClean.Tones>()
+
     private val _looks = MutableStateFlow(Looks(0, emptyMap()))
 
     /** Changes when what pages look like changes (their pictures enhanced, or no longer), so they are drawn again. */
@@ -175,20 +190,33 @@ class MuBook private constructor(
      * Draws page [index] (or just its [box], in points) as large as fits in [maxWidth]×[maxHeight] pixels, on white,
      * with where its pictures are so a theme can recolour the page around them.
      */
-    suspend fun renderFit(index: Int, maxWidth: Int, maxHeight: Int, box: PageBox? = null, swapped: Boolean = true): RenderedPage {
+    suspend fun renderFit(
+        index: Int, maxWidth: Int, maxHeight: Int, box: PageBox? = null, swapped: Boolean = true, clean: Boolean = false,
+    ): RenderedPage {
         val b = box ?: bounds(index)
         val scale = minOf(maxWidth / b.width, maxHeight / b.height)
-        return renderArea(index, b, scale, 0, 0, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), swapped)
+        return renderArea(index, b, scale, 0, 0, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), swapped, clean)
     }
 
     /**
      * Draws part of page [index]: the page's [box] scaled by [scale] makes a picture whose top-left is (0, 0), and
      * the [width]×[height] pixels from ([x], [y]) of it are drawn (white where the page doesn't reach). For sharp
      * close-ups when zoomed in. Pictures come back in the drawn bitmap's pixels. Pictures with enhanced copies (see
-     * [swaps]) are drawn as those, unless [swapped] is false.
+     * [swaps]) are drawn as those, unless [swapped] is false. With [clean], the page is cleaned up when [cleaned] is
+     * on (for the reader's own pages: not for recognising or copying them).
      */
     suspend fun renderArea(
         index: Int, box: PageBox, scale: Float, x: Int, y: Int, width: Int, height: Int, swapped: Boolean = true,
+        clean: Boolean = false,
+    ): RenderedPage {
+        val drawn = drawArea(index, box, scale, x, y, width, height, swapped)
+        if (!clean || !swapped || !cleaned) return drawn
+        val whole = x <= 0 && y <= 0 && width >= box.width * scale - 2f && height >= box.height * scale - 2f
+        return withContext(Dispatchers.Default) { cleanUp(index, drawn, whole) }
+    }
+
+    private suspend fun drawArea(
+        index: Int, box: PageBox, scale: Float, x: Int, y: Int, width: Int, height: Int, swapped: Boolean,
     ): RenderedPage = run { d ->
         val page = d.loadPage(index)
         try {
@@ -203,6 +231,33 @@ class MuBook private constructor(
             } finally { dev.destroy() }
             RenderedPage(bmp, pictures(page, m, x, y))
         } finally { page.destroy() }
+    }
+
+    /**
+     * [drawn] cleaned up in place (see [PageClean]), its photographs put back as they were. The page's tones are
+     * taken from it when it is the [whole] page, and kept for its close-ups.
+     */
+    private fun cleanUp(index: Int, drawn: RenderedPage, whole: Boolean): RenderedPage {
+        val bmp = drawn.bitmap
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        // the photographs on it, kept as they are
+        val photos = drawn.pictures.mapNotNull { r ->
+            val c = android.graphics.Rect(r)
+            if (!c.intersect(0, 0, w, h) || c.width() < 8 || c.height() < 8) return@mapNotNull null
+            val step = maxOf(1, (c.width() * c.height() / 4000.0).let { kotlin.math.sqrt(it) }.toInt())
+            val samples = ArrayList<Int>()
+            for (yy in c.top until c.bottom step step) for (xx in c.left until c.right step step) samples += px[yy * w + xx]
+            if (!com.brainiac.booklark.core.reading.PagePicture.isPhoto(samples.toIntArray())) return@mapNotNull null
+            c to IntArray(c.width() * c.height()).also { bmp.getPixels(it, 0, c.width(), c.left, c.top, c.width(), c.height()) }
+        }
+        val tones = cleanTones[index] ?: PageClean.tones(px).also { if (whole) cleanTones[index] = it }
+        PageClean.apply(px, w, h, tones)
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+        for ((c, kept) in photos) bmp.setPixels(kept, 0, c.width(), c.left, c.top, c.width(), c.height())
+        return drawn
     }
 
     private fun pictures(page: com.artifex.mupdf.fitz.Page, m: Matrix, x: Int, y: Int): List<android.graphics.Rect> {

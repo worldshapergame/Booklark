@@ -13,7 +13,6 @@ import com.brainiac.booklark.data.Storage
 import com.brainiac.booklark.doc.MuBook
 import com.brainiac.booklark.vision.Ncnn
 import com.brainiac.booklark.vision.Raster
-import com.brainiac.booklark.vision.UpscalePlan
 import com.brainiac.booklark.vision.Upscaler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +56,13 @@ class Enhancement(private val context: Context, private val storage: Storage) : 
         prefs.edit().apply { if (kind == null) remove(CHOICE + book) else putString(CHOICE + book, kind.name) }.apply()
     }
 
+    /** Whether [book]'s pages are cleaned up as they are drawn (see [com.brainiac.booklark.core.reading.PageClean]). */
+    fun cleans(book: Long): Boolean = prefs.getBoolean(CLEAN + book, false)
+
+    fun setCleans(book: Long, on: Boolean) {
+        prefs.edit().apply { if (on) putBoolean(CLEAN + book, true) else remove(CLEAN + book) }.apply()
+    }
+
     private var where: String? = null
 
     /** What pictures are made larger on: the graphics chip's name, or "" for the processor (null: it can't be loaded). */
@@ -77,7 +83,8 @@ class Enhancement(private val context: Context, private val storage: Storage) : 
             Ncnn.load()
             val param = context.assets.open("upscale/${kind.file}.param").use { it.readBytes() }
             val weights = context.assets.open("upscale/${kind.file}.bin").use { it.readBytes() }
-            Upscaler.open(param, weights, kind).also { open = it }
+            // half the processor's cores at most, so the page being read keeps turning smoothly
+            Upscaler.open(param, weights, kind, threads = THREADS).also { open = it }
         }
         try {
             upscaler.upscale(picture, factor, cancelled, progress)
@@ -160,7 +167,7 @@ class Enhancement(private val context: Context, private val storage: Storage) : 
         val sampled = CopyPlan.samples(count).map { i ->
             val done = withContext(Dispatchers.IO) { pages.page(i) }
             done?.pictures?.sumOf { File(pages.dir, it.file).length() }
-                ?: mu.pictures(i).sumOf { p -> UpscalePlan.factor(p.width, p.height, p.widthPt, p.heightPt).let { f -> if (f > 1) CopyPlan.bytesFor(p.width, p.height, f) else 0L } }
+                ?: BookPictures.wanted(mu.pictures(i)).sumOf { (p, f) -> CopyPlan.bytesFor(p.width, p.height, f) }
         }
         return CopyPlan.estimate(withContext(Dispatchers.IO) { storage.book(book.openName).length() }, count, sampled)
     }
@@ -191,6 +198,8 @@ class Enhancement(private val context: Context, private val storage: Storage) : 
         const val TAG = "enhance"
         private const val PREFS = "enhance"
         private const val CHOICE = "choice."
+        private const val CLEAN = "clean."
+        private val THREADS = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
         private const val IDLE_MS = 90_000L
 
         /** The most room enhanced pictures take, all books together. */

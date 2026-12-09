@@ -137,11 +137,9 @@ class BookPictures internal constructor(
         _working.value = Working(index, 0f)
         try {
             val found = mu.pictures(index)
-            // those set small enough on the page for their pixels, and how much each needs
-            val wanted = found.mapNotNull { p ->
-                val factor = UpscalePlan.factor(p.width, p.height, p.widthPt, p.heightPt)
-                if (factor > 1) p to factor else null
-            }
+            // those set small enough on the page for their pixels, and how much each needs (not those under a finer
+            // picture, as the paper of a layered scan is under its type: they don't show)
+            val wanted = wanted(found)
             val total = wanted.sumOf { (p, _) -> p.width.toDouble() * p.height }.coerceAtLeast(1.0)
             var before = 0.0
             val made = ArrayList<EnhancedPages.Picture>()
@@ -201,6 +199,22 @@ class BookPictures internal constructor(
     }
 
     companion object {
+        /**
+         * Of a page's pictures ([found], in the order they are drawn), those worth making larger and by how much: set
+         * small enough on the page for their pixels, and not under a finer picture (the paper of a layered scan,
+         * under its type, doesn't show).
+         */
+        fun wanted(found: List<PagePicture>): List<Pair<PagePicture, Int>> {
+            val placed = found.map { p -> p.box.let { b -> UpscalePlan.Placed(b.x0, b.y0, b.x1, b.y1, ppi(p)) } }
+            return found.withIndex().mapNotNull { (i, p) ->
+                val factor = UpscalePlan.factor(p.width, p.height, p.widthPt, p.heightPt)
+                if (factor > 1 && !UpscalePlan.hidden(placed, i)) p to factor else null
+            }
+        }
+
+        private fun ppi(p: PagePicture) =
+            minOf(p.width / (p.widthPt / 72f).coerceAtLeast(0.01f), p.height / (p.heightPt / 72f).coerceAtLeast(0.01f))
+
         /** Pages ahead of the one being read that are made ready. */
         const val AHEAD = 2
         private const val KEEP_LOADED = 6

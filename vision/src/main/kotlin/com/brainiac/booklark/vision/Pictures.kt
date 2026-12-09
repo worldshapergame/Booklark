@@ -62,6 +62,28 @@ object UpscalePlan {
         }
     }
 
+    /** A picture as placed on its page: the box it covers, in points, and its pixels to the inch there. */
+    class Placed(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val ppi: Float) {
+        val area get() = max(0f, x1 - x0) * max(0f, y1 - y0)
+    }
+
+    /**
+     * Whether picture [at] of a page's [placed] pictures (in the order they are drawn) is mostly under a later one
+     * with far more pixels to the inch: the paper of a layered scan under its type, say. What shows there is the one
+     * on top, so making the one below larger changes nothing that is seen.
+     */
+    fun hidden(placed: List<Placed>, at: Int): Boolean {
+        val p = placed[at]
+        if (p.area <= 0f) return false
+        for (q in placed.subList(at + 1, placed.size)) {
+            if (q.ppi < p.ppi * 1.5f) continue
+            val w = minOf(p.x1, q.x1) - maxOf(p.x0, q.x0)
+            val h = minOf(p.y1, q.y1) - maxOf(p.y0, q.y0)
+            if (w > 0f && h > 0f && w * h >= p.area * 0.85f) return true
+        }
+        return false
+    }
+
     /** Whether [model] is worth running on a picture that [looks] like this: the sharp one does photographs too. */
     fun worth(model: Upscaler.Kind, looks: Pictures.Kind): Boolean =
         model == Upscaler.Kind.SHARP || looks == Pictures.Kind.TYPE_OR_DRAWING
