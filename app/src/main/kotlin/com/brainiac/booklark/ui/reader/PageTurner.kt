@@ -236,15 +236,18 @@ internal fun PageTurner(
     Box(modifier.onSizeChanged { turner.size = it }) {
         val t = turner.turn
         val shown = turner.sheet
-        for (i in shown - 1..shown + 1) {
-            if (i !in 0 until turner.sheets) continue
-            val role = when {
-                t == null -> if (i == shown) Role.SHOWN else Role.HIDDEN
-                i == t.top -> Role.TOP
-                i == t.under -> Role.UNDER
-                else -> Role.HIDDEN
-            }
+        // each sheet keyed by its number, with nothing but the key in the loop's body: a `continue` (or any branch)
+        // there gives every pass its own group, and a sheet moving to another pass (every turn) would be drawn anew,
+        // blank until its page is rendered again
+        val near = (shown - 1..shown + 1).filter { it in 0 until turner.sheets }
+        for (i in near) {
             key(i) {
+                val role = when {
+                    t == null -> if (i == shown) Role.SHOWN else Role.HIDDEN
+                    i == t.top -> Role.TOP
+                    i == t.under -> Role.UNDER
+                    else -> Role.HIDDEN
+                }
                 val look = when {
                     role == Role.HIDDEN -> Modifier.graphicsLayer { alpha = 0f }
                     t == null || role == Role.SHOWN -> Modifier
