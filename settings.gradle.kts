@@ -29,6 +29,13 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // CI: Robolectric's native runtime (165 MB) from a local Maven repository kept between runs
+        // (.github/scripts/robolectric-files.sh); any version not there still comes from Maven Central
+        providers.gradleProperty("booklarkLocalMaven").orNull?.let { local ->
+            maven(java.io.File(local).toURI()) {
+                content { includeModule("org.robolectric", "nativeruntime-dist-compat") }
+            }
+        }
         google()
         mavenCentral()
         // MuPDF's Android library (fitz) is published by Artifex here

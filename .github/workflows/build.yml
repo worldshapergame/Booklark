@@ -77,6 +77,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+      # Robolectric's native runtime (165 MB) and Android 15 for the JVM (207 MB): Maven Central often answers GitHub's
+      # machines "too many requests" for files this size, and setup-gradle's cache entry with the first one in has not
+      # been saved since Dec 8 (its key is "reserved"), so each run fetched every dependency again. Both are kept here
+      # instead, in a local Maven repository that Gradle (for the runtime only) and Robolectric read
+      - name: Robolectric's files cache
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('.github/scripts/robolectric-files.sh') }}
+      - name: Robolectric's files
+        run: |
+          .github/scripts/robolectric-files.sh "$HOME/.m2/repository"
+          echo "ORG_GRADLE_PROJECT_booklarkLocalMaven=$HOME/.m2/repository" >> "$GITHUB_ENV"
+      - name: Robolectric's files saved
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('.github/scripts/robolectric-files.sh') }}
       - name: Licences
         # every library and native submodule must allow selling the app alongside AGPL code
         run: |
